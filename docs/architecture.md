@@ -458,7 +458,7 @@ bubblewrap sandbox.
 
 ## Agents: computer use
 
-`cutefish-computer-use` is an MCP server, written in Rust, that lets agent
+`cutefish-computer-use` is an MCP server, written in C++, that lets agent
 applications such as Claude Code and Codex see the screen and use the pointer
 and keyboard. It is the only client of the compositor's
 `cutefish_computer_control_v1`, and captures through

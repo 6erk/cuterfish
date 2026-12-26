@@ -55,7 +55,7 @@ Terminal icons pinned to the dock open nothing.
   PDFium for cutefish-framework, and libghostty-vt with the Zig compiler
   that builds it for terminal.
 - Optional components: Qt 6 for qt-plugins, libmpv 0.35 or newer for
-  video-player, Rust and Cargo for cutefish-computer-use.
+  video-player.
 - gettext's `msgfmt` for the translations. Without it everything still
   builds, in English only.
 
@@ -97,7 +97,7 @@ Add these for the optional components you want:
 | disk-utility | none beyond the list above |
 | preview | none beyond the list above |
 | system-monitor | none beyond the list above |
-| cutefish-computer-use | `rustc cargo librust-wayland-client-dev librust-wayland-scanner-dev librust-wayland-protocols-dev librust-wayland-backend-dev librust-serde-json-dev librust-png-dev librust-jpeg-encoder-dev librust-base64-dev librust-bitflags-dev librust-libc-dev librust-memmap2-dev` |
+| cutefish-computer-use | none beyond the list above |
 
 To build the tests as well, add `libgtest-dev` and configure with
 `-DBUILD_TESTING=ON` instead of `OFF` in step 3.
@@ -190,7 +190,7 @@ cd ~/cutefish
 for repo in cutefish-toolkit cutefish-framework qt-plugins icons cutefish-core \
     cutefish-dm filemanager terminal xdg-desktop-portal-cutefish settings \
     system-monitor text-editor video-player calendar calculator clock disk-utility \
-    preview cutefish-compositor wallpapers; do
+    preview cutefish-compositor cutefish-computer-use wallpapers; do
     [ -d "$repo" ] || continue
     cmake -S "$repo" -B "build/$repo" -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_TESTING=OFF || break
@@ -202,15 +202,7 @@ done
 The loop stops at the first failure; fix it, usually a missing package, and
 run it again. cutefish-toolkit takes the longest, since it builds Skia.
 
-cutefish-computer-use is built with Cargo instead:
-
-```shell
-cd ~/cutefish/cutefish-computer-use
-cargo build --release
-sudo install target/release/cutefish-computer-use /usr/bin/
-```
-
-To let an agent use it, see
+To let an agent use cutefish-computer-use, see
 [Letting agents use the desktop](https://cutefish.org/blog/letting-agents-use-the-desktop).
 
 To build the compositor without X11 application support, which also drops
@@ -264,8 +256,7 @@ To go back, run the same commands with the names swapped.
 ## Updating
 
 Pull the workspace and every component, fetch Skia and PDFium again in case their pinned
-revisions changed, and run the loop in step 3 again, along with the Cargo build of
-cutefish-computer-use if you have it:
+revisions changed, and run the loop in step 3 again:
 
 ```shell
 cd ~/cutefish
@@ -290,7 +281,6 @@ cd ~/cutefish
 for manifest in build/*/install_manifest.txt; do
     xargs -d '\n' sudo rm -f -- < "$manifest"
 done
-sudo rm -f /usr/bin/cutefish-computer-use
 sudo rm -rf /usr/lib/cutefish-ghostty-vt /usr/include/cutefish-ghostty-vt \
     /usr/share/pkgconfig/cutefish-ghostty-vt.pc
 ```
@@ -320,10 +310,6 @@ provides each module below; on Fedora, `sudo dnf install
 | video-player | `mpv` (>= 2.0, from libmpv 0.35) |
 | calendar | `libcurl`, `libical` |
 | qt-plugins | Qt 6 Core, Gui, Widgets, DBus, Quick and their private headers; `librsvg-2.0` |
-
-cutefish-computer-use's `.cargo/config.toml` builds offline against Debian's
-packaged crates in `/usr/share/cargo/registry`. Elsewhere, delete that file
-and Cargo fetches the same crates from crates.io.
 
 Besides libraries, the build needs `git`, `cmake`, `ninja`, `pkg-config`,
 `clang`, `python3`, gettext (for translations), `gtk-update-icon-cache`
