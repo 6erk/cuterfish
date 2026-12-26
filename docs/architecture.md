@@ -500,7 +500,7 @@ correct one.
 
 ## Building and shipping
 
-Every repository builds with CMake (the computer-use server with Cargo), and
+Every repository builds with CMake, and
 the toolkit builds its pinned Skia with GN and Ninja.
 
 Packages are built by public GitHub Actions workflows in the `packaging`
