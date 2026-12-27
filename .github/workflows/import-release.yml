@@ -1,0 +1,70 @@
+name: Import release sources
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download cuterfish-1.1.0.tar.gz
+        run: |
+          set -euo pipefail
+          SHA=48ef03ac168dac4951d1e532bdea88fa0d54d6a6d918dffa2056e8330721781c
+          PAGE=https://tmpfiles.org/wkAzxJmMNwJG/cuterfish-1.1.0.tar.gz
+          URL=$(curl -fsSL -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36" "$PAGE" | grep -o 'https://tmpfiles.org/dl/[^"]*' | head -n1)
+          test -n "$URL"
+          curl -fsSL --retry 3 -o /tmp/cuterfish-1.1.0.tar.gz "$URL"
+          echo "$SHA  /tmp/cuterfish-1.1.0.tar.gz" | sha256sum -c -
+      - name: Replace sources, commit and push
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cf
+          tar -xzf /tmp/cuterfish-1.1.0.tar.gz -C /tmp/cf --strip-components=1
+          # Keep .git, .github and the upstream root files; everything else comes from the archive.
+          for entry in $(ls -A | grep -v -E '^\.git$|^\.github$|^AGENTS\.md$|^CONTRIBUTING\.md$|^LICENSE$'); do rm -rf -- "$entry"; done
+          cp -a /tmp/cf/. ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Sources already up to date."
+          else
+            git commit -m "release: Cuterfish 1.1.0 — Firefox Glass, German UI, MacShell login screen on display-off, Debian 13 install"
+            git push origin main
+          fi
+      - name: Create release and upload the archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/notes.md <<'EOF'
+          **Cuterfish 1.1.0** — Firefox Glass, German UI, MacShell login screen on automatic display-off, Debian 13 install.
+
+          ### New
+          - **Firefox Glass**: Safari-style layout for Firefox — capsule tabs (28 px pills in a 34 px strip), one glass URL pill with the reload button inside, **+** and the tab overview at the end of the tab strip, Cutefish glass window buttons on a glass toolbar. Follows the system light and dark mode.
+          - **MacShell login screen on automatic display-off**: when the display turns off by itself and you wake it with a key or the mouse, the session hands over to greetd and the real MacShell login screen appears instead of the Cutefish greeter. This closes open apps; `Super+L` still locks without closing apps, and wake from suspend is not covered.
+          - **German (de_DE) translations** for everything Cuterfish adds: compositor (Launchpad delete menu, **Mehrere löschen**, app info card, menu bar settings, control center tiles), settings app (Login Manager page, Shortcuts descriptions) and the MacShell login screen.
+
+          ### Installer
+          - Works on Arch Linux/CachyOS, Debian/Ubuntu, Fedora and openSUSE: theme scripts, Kvantum/Firefox Glass setup and the MacShell login screen install with pacman, apt-get, dnf and zypper.
+          - **Tested on Debian 13 (trixie)** in a KVM virtual machine: complete `./install.sh -y` run from a clean system.
+          - Rerunning `install.sh` after an interrupted install works (dirty clones are reset, shallow clones switch to the latest upstream commit).
+          - `overlay/cutefish-toolkit/src/ui/line_breaks.cpp` builds against current Skia and older Skia.
+
+          ### Docs and page
+          - New screenshots from the running laptop in German (desktop, control center, Login Manager, Firefox Glass) and a 17 s tour video on https://6erk.github.io/cuterfish/ .
+          - Cutefish Study removed from the repository, installer, README and page.
+
+          **Full changelog**: https://github.com/6erk/cuterfish/compare/v1.0.0...v1.1.0
+          EOF
+          gh release view v1.1.0 --repo 6erk/cuterfish >/dev/null 2>&1 || \
+            gh release create v1.1.0 /tmp/cuterfish-1.1.0.tar.gz --repo 6erk/cuterfish --target main --title "Cuterfish 1.1.0" --notes-file /tmp/notes.md
+          gh release upload v1.1.0 /tmp/cuterfish-1.1.0.tar.gz --repo 6erk/cuterfish --clobber
+          gh release view v1.1.0 --repo 6erk/cuterfish --json tagName,assets --jq '{tag: .tagName, assets: [.assets[].name]}'
