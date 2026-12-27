@@ -17,14 +17,8 @@ jobs:
         run: |
           set -euo pipefail
           SHA=7d325fecab4fa5b738242dabd5ad39a5dac0ffdd5ce3f35b15d753df4031f832
-          for url in \
-            https://temp.sh/TDsli/cuterfish-1.0.0.tar.gz \
-            https://tmpfiles.org/dl/wAApxpuU9RLU/cuterfish-1.0.0.tar.gz; do
-            if curl -fsSL --retry 3 -o /tmp/cuterfish.tar.gz "$url" && echo "$SHA  /tmp/cuterfish.tar.gz" | sha256sum -c -; then
-              exit 0
-            fi
-          done
-          exit 1
+          curl -fsSL --retry 3 -o /tmp/cuterfish.tar.gz "https://tmpfiles.org/dl/1798383017.4c31576d40e6aefc/wAApxpuU9RLU/cuterfish-1.0.0.tar.gz"
+          echo "$SHA  /tmp/cuterfish.tar.gz" | sha256sum -c -
       - name: Unpack, commit and push
         run: |
           set -euo pipefail
