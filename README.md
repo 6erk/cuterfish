@@ -1,10 +1,10 @@
 # Cuterfish
 
-**Cuterfish** is Cutefish 1.0 Wayland with the changes made for the
-macOS-like "MacShell" setup on a Surface Laptop 2 running CachyOS: a reworked
-compositor, toolkit, settings app and core services, the Cutefish Study app,
-the glass theme for Cutefish, GTK, Qt/KDE and Firefox, and the MacShell login
-screen. One installer builds and installs all of it from source.
+**Cuterfish** is Cutefish 1.0 Wayland with my own changes made, as I want to use
+cutefish, even though currently, it seems a little lacking: a reworked
+compositor, toolkit, settings app and core services the glass theme for Cutefish,
+GTK, Qt/KDE and Firefox, and the MacShell login screen. 
+One installer builds and installs all of it from source.
 
 ```bash
 git clone https://github.com/6erk/cuterfish.git
@@ -53,18 +53,6 @@ needs to.
   GTK theme (`Cutefish-Light` / Adwaita wrapper) so GTK apps get the glass look
   in both modes.
 
-### Cutefish Study
-
-A native Qt 6 app (no Electron, no WebEngine): notes with live LaTeX
-(Tectonic), PDF annotate and organise (Poppler Qt6, Cairo, qpdf), planner with
-exam countdowns and `.ics` export, offline study helper "Buffy" (F10) and a
-CASIO fx-991DE CW calculator sideline (F9). The window is frameless with
-Cutefish window buttons inside the top card, a collapsible nav rail whose
-sidebar toggle sits on the rail itself, and a PDF editor with smooth natural
-scrolling (eased touchpad scrolling with a short glide on release, one step
-per notch for a mouse wheel). Shortcuts: `Ctrl+1..4`, `F8` sidebar, `F9`
-calculator, `F10` helper.
-
 ### Theme scripts (`system/`)
 
 `60-apply-theme.sh` (Cutefish glass, Kvantum `CutefishGlass`, KDE colours, GTK,
@@ -107,7 +95,6 @@ screen.
 | `--full` | Default. Core desktop, all Cutefish desktop apps (file manager, terminal, text editor, calendar, calculator, clock, system monitor, video player, disk utility, preview, Qt plugins) and Cutefish Study. |
 | `--minimal` | Core desktop only (toolkit, framework, icons, core, file manager, terminal, portal, settings, compositor, wallpapers). Does not build the extra apps or Study. |
 | `--skip-desktop` | Do not clone, build or install Cutefish. Use it to install or update only Study, the theme and the greeter on a machine that already runs Cutefish. |
-| `--skip-study` | Do not build and install Cutefish Study. |
 | `--skip-enhancements` | Do not run the theme / GTK / SDDM setup scripts in `system/`. |
 | `--no-greeter` | Do not install the MacShell login screen (greetd, sway, quickshell). |
 | `--no-xwayland` | Build the compositor without XWayland and skip `xorg-xwayland` / `xwayland`. |
@@ -158,15 +145,13 @@ overlay already contains those changes.
 | `install.sh` | The all-distro installer (this is the release script). |
 | `overlay/` | The Cuterfish sources copied over the Cutefish clones. |
 | `greeter/` | MacShell login screen: `macshell-greeter` (greetd entry point that writes the sway config and starts the greeter), `run-greeter.sh`, `shell.qml`, `LockScreen.qml`, `Glyph.qml`, `I18n.js`, and `macshell-greeter-sync` (copies name, picture, wallpaper, clock and language into `/var/lib/macshell-greeter/users/<user>/profile.json`). |
-| `study/` | Cutefish Study source (`CMakeLists.txt`, `src/`, `resources/`, `tests/`, `install-study.sh`). |
 | `system/` | Theme and desktop scripts, patches, SDDM themes, GTK/Kvantum/Firefox theme files. |
 | `docs/` | GitHub Pages site (`index.html`, `style.css`, screenshots). |
 
 ## What gets installed where
 
 - `/usr/bin/cutefish-*`, `/usr/share/cutefish-*`, `/usr/share/wayland-sessions/cutefish-wayland.desktop`
-  (Cutefish desktop and apps), `/usr/local/bin/cutefish-study` and its desktop
-  entry and icon (Study).
+  (Cutefish desktop and apps)
 - `/usr/local/bin/macshell-greeter`, `/usr/local/bin/macshell-greeter-sync`,
   `/usr/local/share/macshell-greeter/*` (login screen), `/var/lib/macshell-greeter/`
   (login screen state: `users/<user>/profile.json` and `touchpad`),
@@ -189,9 +174,6 @@ Verified on the CachyOS laptop (x86_64, Cutefish 1.0 Wayland, CachyOS):
 - The Cuterfish compositor, settings, toolkit and core sources build and run
   as part of this session's desktop changes; the binaries were installed and
   the next login loads them.
-- Cutefish Study builds and its app smoke test passes (`app_smoke`: 43 checks,
-  0 failures). The PDF editor screenshots in `docs/img/` are from the
-  installed build.
 - `install.sh` passes `bash -n` and its `--dry-run`, `--help` and bad-option
   paths were run.
 
@@ -203,8 +185,8 @@ Not verified here:
   laptop; the package names for apt, dnf and zypper are best effort. If a
   package name differs on your distribution, install the matching development
   package yourself and rerun with `--skip-deps`.
-- The theme scripts (`system/`) and `study/install-study.sh` are written for
-  Arch/CachyOS (pacman). On other distributions the installer skips them with
+- The theme scripts (`system/`) are written for Arch/CachyOS (pacman).
+- On other distributions the installer skips them with
   a warning; the theme files stay available in `system/themes/`.
 - The MacShell login screen needs `greetd`, `sway` and `quickshell` (`qs`).
   When `qs` or `sway` is missing, the installer skips the greeter with a
