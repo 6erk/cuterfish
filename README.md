@@ -228,8 +228,9 @@ Not verified here:
   was tested on Debian 13. If a package name differs on your distribution,
   install the matching development package yourself and rerun with
   `--skip-deps`.
-- The display-off handover and the new compositor translation strings take
-  effect after the next login (or reboot) on the laptop.
+- The display-off handover and the new compositor translation strings are
+  compiled, not yet seen running. They take effect after the next login (or
+  reboot) on the laptop.
 - Wake from suspend is not covered by the display-off handover.
 - The upstream Cutefish repositories move (`main` branch). If an overlay file
   no longer matches upstream after a change, the build stops with a CMake or

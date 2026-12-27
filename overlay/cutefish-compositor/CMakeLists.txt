@@ -1,3 +1,7 @@
+# Pinned copy of the upstream cutefish-compositor CMakeLists.txt (snapshot of
+# 2026-12-27). Upstream removed src/decoration/caption_overlay.cpp and .h, but
+# the Cuterfish overlay still carries those files, so the two lines are added
+# below. When syncing this file with upstream again, keep those two lines.
 cmake_minimum_required(VERSION 3.22)
 
 project(cutefish-compositor
