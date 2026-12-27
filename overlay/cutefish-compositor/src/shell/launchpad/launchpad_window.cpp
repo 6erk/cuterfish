@@ -27,7 +27,7 @@ LaunchpadWindow::LaunchpadWindow(Shell *shell, std::unique_ptr<Launchpad> launch
     , m_wallpaper(std::make_unique<LaunchpadWallpaper>(wallpaper))
 {
     m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Launchpad);
-    auto view = std::make_unique<LaunchpadView>(*m_launchpad, *m_wallpaper, shell->badges());
+    auto view = std::make_unique<LaunchpadView>(*m_launchpad, *m_wallpaper, shell->badges(), shell->host());
     m_view = view.get();
     m_window->setContentView(std::move(view));
     m_window->window()->setBackgroundColor(ui::Color {0, 0, 0, 0});

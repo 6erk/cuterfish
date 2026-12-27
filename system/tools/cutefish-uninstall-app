@@ -1,0 +1,1201 @@
+#!/usr/bin/env python3
+"""Delete an installed desktop application, whatever its installation source.
+
+Usage: cutefish-uninstall-app [--dry-run] <desktop-id|path-to.desktop>
+
+The helper is called by the Launchpad's "Delete App" menu. It finds the
+.desktop entry across the XDG, Flatpak, Snap and local application folders,
+works out where the app came from (Flatpak, Snap, pacman, AppImage or a local
+install), and removes the app with the matching package manager or file
+cleanup. Root-only steps run through the installer's sudoers rule without a
+password prompt, with pkexec (the graphical polkit prompt) as fallback.
+"""
+
+import datetime
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+RUNNER_NAMES = {
+    "sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "busybox",
+    "python", "python2", "python3", "pypy", "perl", "ruby", "node", "nodejs",
+    "deno", "bun", "java", "javaw", "jshell", "electron", "wine",
+    "wine64", "mono", "dotnet", "env", "flatpak", "snap", "xdg-open",
+    "gtk-launch", "gio", "kioclient", "kioclient5", "exo-open", "sensible-browser",
+    "x-www-browser", "gnome-terminal", "konsole", "xterm", "kitty",
+}
+CRITICAL_NAMES = {
+    "sh", "bash", "dash", "zsh", "fish", "env", "coreutils", "systemd",
+    "dbus", "dbus-daemon", "sudo", "su", "pkexec", "polkitd", "pacman",
+    "flatpak", "snap", "snapd", "systemctl", "loginctl", "mount", "umount",
+    "rm", "mv", "cp", "chmod", "chown", "ln", "ls", "cat", "dd", "mkfs",
+    "fdisk", "parted", "sshd", "login", "passwd", "useradd", "usermod",
+    "init", "kernel", "linux", "glibc", "python", "python3", "perl", "ruby",
+    "node", "java", "Xorg", "wayland", "cutefish-compositor",
+}
+FORBIDDEN_PATHS = {
+    "/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/opt",
+    "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr",
+    "/usr/bin", "/usr/sbin", "/usr/lib", "/usr/lib64", "/usr/local",
+    "/usr/local/bin", "/usr/local/sbin", "/usr/local/lib", "/usr/local/share",
+    "/usr/share", "/usr/share/applications", "/usr/share/icons", "/usr/share/pixmaps",
+    "/var", "/var/lib", "/var/cache",
+}
+ICON_EXTS = (".png", ".svg", ".xpm", ".webp", ".ico", ".icns")
+ALLOWED_ROOT_COMMANDS = {"pacman", "flatpak", "snap", "update-desktop-database"}
+ALLOWED_DIR_PARENTS = (
+    "/opt", "/usr/local/lib", "/usr/local/share", "/usr/local/opt",
+    "/usr/lib", "/usr/share", "/var/lib",
+)
+ALLOWED_ROOT_FILE_PREFIXES = (
+    "/usr/bin", "/usr/sbin", "/usr/games", "/usr/lib", "/usr/lib64",
+    "/usr/local", "/usr/share", "/opt", "/var/lib", "/var/cache",
+    "/var/opt", "/snap",
+)
+SYSTEM_DESKTOP_DIRS = (
+    "/usr/local/share/applications",
+    "/usr/share/applications",
+    "/var/lib/flatpak/exports/share/applications",
+    "/var/lib/snapd/desktop/applications",
+)
+
+
+def home_dir():
+    return os.environ.get("HOME") or os.path.expanduser("~")
+
+
+def norm_app_id(raw):
+    raw = (raw or "").strip()
+    if raw.endswith(".desktop"):
+        raw = raw[:-8]
+    return raw
+
+
+def safe_name(value):
+    return re.sub(r"[^a-z0-9]", "", value.lower())
+
+
+def is_within(path, parent):
+    try:
+        path = os.path.normpath(os.path.abspath(path))
+        parent = os.path.normpath(os.path.abspath(parent))
+        return os.path.commonpath([path, parent]) == parent
+    except (ValueError, OSError):
+        return False
+
+
+def user_writable(path):
+    parent = os.path.dirname(os.path.normpath(path)) or "/"
+    try:
+        if not os.path.isdir(parent):
+            return False
+        return os.access(parent, os.W_OK | os.X_OK)
+    except OSError:
+        return False
+
+
+def desktop_dirs():
+    dirs = []
+    seen = set()
+
+    def add(path):
+        path = os.path.normpath(os.path.abspath(os.path.expanduser(path)))
+        if path not in seen:
+            seen.add(path)
+            dirs.append(path)
+
+    add(os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(home_dir(), ".local", "share")),
+                     "applications"))
+    add(os.path.join(home_dir(), ".local", "share", "applications"))
+    xdg = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
+    for base in xdg.split(":"):
+        if base.strip():
+            add(os.path.join(base.strip(), "applications"))
+    add("/usr/local/share/applications")
+    add("/usr/share/applications")
+    add("/var/lib/flatpak/exports/share/applications")
+    add(os.path.join(home_dir(), ".local", "share", "flatpak", "exports", "share", "applications"))
+    add("/var/lib/snapd/desktop/applications")
+    return dirs
+
+
+def parse_desktop(path):
+    data = {}
+    section = None
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            for raw in handle:
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("[") and line.endswith("]"):
+                    section = line[1:-1].strip()
+                    continue
+                if section != "Desktop Entry" or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip()
+                if key and key not in data:
+                    data[key] = value
+    except OSError:
+        return {}
+    return data
+
+
+def find_desktop_files(app_id, explicit_path=None, system_only=False):
+    paths = []
+    if explicit_path:
+        if os.path.isfile(explicit_path):
+            return [os.path.normpath(os.path.abspath(explicit_path))]
+        return []
+    base = app_id + ".desktop"
+    folders = SYSTEM_DESKTOP_DIRS if system_only else desktop_dirs()
+    for folder in folders:
+        candidate = os.path.join(folder, base)
+        if os.path.isfile(candidate):
+            paths.append(os.path.normpath(candidate))
+    if paths:
+        return paths
+    # Subdirectories (for example Wine menus or nested local entries).
+    for folder in folders:
+        if not os.path.isdir(folder):
+            continue
+        for root, dirs, files in os.walk(folder):
+            depth = root[len(folder):].count(os.sep)
+            if depth >= 5:
+                dirs[:] = []
+                continue
+            if base in files:
+                path = os.path.normpath(os.path.join(root, base))
+                if path not in paths:
+                    paths.append(path)
+    if paths:
+        return paths
+    # Last resort: a Flatpak desktop id can differ from the export file name,
+    # and a user copy may carry the id in X-Flatpak.
+    for folder in folders:
+        if not os.path.isdir(folder):
+            continue
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        for name in names:
+            if not name.endswith(".desktop"):
+                continue
+            path = os.path.join(folder, name)
+            if not os.path.isfile(path):
+                continue
+            entry = parse_desktop(path)
+            if entry.get("X-Flatpak") == app_id or entry.get("StartupWMClass") == app_id:
+                if path not in paths:
+                    paths.append(path)
+    return paths
+
+
+def strip_field_codes(value):
+    out = []
+    i = 0
+    while i < len(value):
+        if value[i] == "%" and i + 1 < len(value):
+            code = value[i + 1]
+            if code == "%":
+                out.append("%")
+            i += 2
+            continue
+        out.append(value[i])
+        i += 1
+    return "".join(out)
+
+
+def split_exec(raw):
+    raw = strip_field_codes(raw or "").strip()
+    if not raw:
+        return []
+    try:
+        tokens = shlex.split(raw, posix=True)
+    except ValueError:
+        tokens = raw.split()
+    # Leading env assignments and env(1) wrappers.
+    while tokens:
+        first = tokens[0]
+        if first == "env" or first.endswith("/env"):
+            tokens.pop(0)
+            while tokens and (tokens[0].startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0])):
+                opt = tokens.pop(0)
+                if opt in ("-u", "--unset") and tokens:
+                    tokens.pop(0)
+            continue
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", first):
+            tokens.pop(0)
+            continue
+        break
+    if tokens and tokens[0] == "env" and tokens:
+        tokens.pop(0)
+    return tokens
+
+
+def command_path(token, entry):
+    if not token:
+        return None
+    expanded = os.path.expanduser(token)
+    if os.path.sep in expanded:
+        if not os.path.isabs(expanded) and entry.get("Path"):
+            expanded = os.path.join(entry["Path"], expanded)
+        if os.path.lexists(expanded):
+            return os.path.abspath(expanded)
+        return expanded if os.path.isabs(expanded) else None
+    found = shutil.which(token, path=os.environ.get("PATH", os.defpath))
+    if found:
+        return os.path.abspath(found)
+    return None
+
+
+def flatpak_id_from_exec(tokens):
+    for index, token in enumerate(tokens):
+        if os.path.basename(token) != "flatpak":
+            continue
+        rest = tokens[index + 1:]
+        if rest and rest[0] == "run":
+            rest = rest[1:]
+        elif "run" in rest:
+            rest = rest[rest.index("run") + 1:]
+        else:
+            continue
+        skip_next = False
+        for token in rest:
+            if skip_next:
+                skip_next = False
+                continue
+            if token.startswith("-"):
+                if token in ("--arch", "--branch", "--command", "--runtime", "--env", "--filesystem",
+                             "--socket", "--share", "--unshare", "--metadata", "--app-path"):
+                    skip_next = True
+                continue
+            if re.match(r"^[A-Za-z_][A-Za-z0-9_.-]*$", token):
+                return token
+            break
+    return None
+
+
+def snap_name_from_exec(tokens):
+    if tokens and os.path.basename(tokens[0]) == "snap":
+        rest = tokens[1:]
+        if rest and rest[0] == "run":
+            rest = rest[1:]
+            for token in rest:
+                if token.startswith("-"):
+                    continue
+                if re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", token):
+                    return token
+                break
+    for token in tokens:
+        if token.startswith("/snap/bin/"):
+            name = token[len("/snap/bin/"):].strip("/")
+            if re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", name):
+                return name
+    return None
+
+
+def is_runner(token):
+    base = os.path.basename(token or "")
+    if base in RUNNER_NAMES:
+        return True
+    return bool(re.match(r"^(python|pypy|electron|node|java|mono|dotnet|ruby|perl)([0-9.]*)$", base))
+
+
+def payload_paths(tokens, entry):
+    """The files/bundles an Exec line points at, ignoring interpreters."""
+    results = []
+
+    def add(path):
+        if not path:
+            return
+        expanded = os.path.expanduser(path)
+        if os.path.isabs(expanded):
+            candidate = os.path.normpath(expanded)
+        elif entry.get("Path"):
+            candidate = os.path.normpath(os.path.join(entry["Path"], expanded))
+        else:
+            return
+        if candidate not in results and os.path.lexists(candidate):
+            results.append(candidate)
+
+    if not tokens:
+        return results
+    first = tokens[0]
+    if not is_runner(first):
+        path = command_path(first, entry)
+        if path:
+            add(path)
+    # A later token may be the real file for wrappers, e.g. python3 app.py
+    # or java -jar /opt/App/app.jar or sh -c 'exec /opt/App/App'.
+    for token in tokens[1:]:
+        clean = token.strip().strip("'\"")
+        if not clean or clean.startswith("-"):
+            continue
+        if clean.startswith("/") or clean.startswith("~/") or clean.startswith("./") or clean.startswith("../"):
+            add(clean)
+        elif entry.get("Path") and os.path.sep in clean:
+            add(clean)
+    tryexec = entry.get("TryExec")
+    if tryexec:
+        path = command_path(tryexec.split()[0] if tryexec.split() else tryexec, entry)
+        if path:
+            add(path)
+    return results
+
+
+def run_quiet(args, timeout=30):
+    try:
+        proc = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, timeout=timeout)
+        return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+    except FileNotFoundError:
+        return 127, "", "not found"
+    except subprocess.TimeoutExpired:
+        return 124, "", "timed out"
+    except OSError as exc:
+        return 126, "", str(exc)
+
+
+def pacman_owner(path):
+    if not path or not shutil.which("pacman"):
+        return None
+    candidates = [os.path.normpath(path)]
+    if os.path.lexists(path):
+        real = os.path.realpath(path)
+        if real and real not in candidates:
+            candidates.append(real)
+    for candidate in candidates:
+        rc, out, _err = run_quiet(["pacman", "-Qoq", candidate], timeout=15)
+        if rc == 0 and out:
+            pkg = out.splitlines()[0].strip()
+            if pkg and not pkg.startswith("-"):
+                return pkg
+    return None
+
+
+def is_flatpak_desktop(path):
+    norm = os.path.normpath(path)
+    return "/flatpak/exports/share/applications/" in norm or norm.startswith(
+        os.path.join(home_dir(), ".local", "share", "flatpak", "exports"))
+
+
+def is_snap_desktop(path):
+    return os.path.normpath(path).startswith("/var/lib/snapd/desktop/applications/")
+
+
+def entry_icon_names(entry, app_id):
+    names = set()
+    icon = entry.get("Icon", "")
+    if icon and not os.path.isabs(icon):
+        names.add(os.path.basename(icon))
+        if icon.endswith(ICON_EXTS):
+            names.add(os.path.splitext(os.path.basename(icon))[0])
+    names.add(app_id)
+    if app_id.endswith(".desktop"):
+        names.add(app_id[:-8])
+    name = entry.get("Name", "")
+    if name:
+        compact = safe_name(name)
+        if compact:
+            names.add(compact)
+    return {name for name in names if name and not name.startswith(".")}
+
+
+def icon_files(entry, app_id):
+    """Icon files that clearly belong to this app."""
+    found = []
+    icon = entry.get("Icon", "")
+    if icon and os.path.isabs(icon):
+        if os.path.lexists(icon):
+            found.append(os.path.normpath(icon))
+        return found
+    names = entry_icon_names(entry, app_id)
+    home = home_dir()
+
+    def matches(filename):
+        stem = filename
+        ext = ""
+        for suffix in ICON_EXTS:
+            if filename.lower().endswith(suffix):
+                stem = filename[:-len(suffix)]
+                ext = suffix
+                break
+        if not ext:
+            return False
+        if stem in names:
+            return True
+        return safe_name(stem) in {safe_name(n) for n in names} and len(safe_name(stem)) >= 3
+
+    user_roots = [os.path.join(home, ".local", "share", "icons"), os.path.join(home, ".icons")]
+    for root in user_roots:
+        if not os.path.isdir(root):
+            continue
+        for current, dirs, files in os.walk(root):
+            rel = os.path.relpath(current, root)
+            parts = rel.split(os.sep)
+            if "apps" not in parts and "pixmaps" not in parts and len(parts) > 2:
+                continue
+            for filename in files:
+                if matches(filename):
+                    found.append(os.path.normpath(os.path.join(current, filename)))
+
+    # System icon locations only when the file is not owned by a package
+    # (package removal handles its own icons).
+    system_roots = ["/usr/local/share/icons", "/usr/share/icons", "/usr/share/pixmaps",
+                    "/usr/local/share/pixmaps"]
+    for root in system_roots:
+        if not os.path.isdir(root):
+            continue
+        for current, dirs, files in os.walk(root):
+            rel = os.path.relpath(current, root)
+            parts = rel.split(os.sep)
+            if root.endswith("/pixmaps"):
+                if current != root:
+                    dirs[:] = []
+                    continue
+            elif "apps" not in parts:
+                continue
+            for filename in files:
+                if not matches(filename):
+                    continue
+                path = os.path.normpath(os.path.join(current, filename))
+                if pacman_owner(path):
+                    continue
+                if path not in found:
+                    found.append(path)
+    return found
+
+
+class Plan:
+    def __init__(self, app_id):
+        self.app_id = app_id
+        self.method = ""
+        self.notes = []
+        self.root_commands = []
+        self.user_commands = []
+        self.root_files = []
+        self.user_files = []
+        self.root_dirs = []
+        self.user_dirs = []
+        self.root_post = []
+        self.user_post = []
+
+    def add_file(self, path, force_root=None):
+        if not path:
+            return
+        path = os.path.normpath(os.path.abspath(path))
+        if path in FORBIDDEN_PATHS:
+            return
+        if not os.path.lexists(path):
+            return
+        if os.path.isdir(path) and not os.path.islink(path):
+            return
+        root = (not user_writable(path)) if force_root is None else force_root
+        target = self.root_files if root else self.user_files
+        if path not in target:
+            target.append(path)
+
+    def add_dir(self, path, force_root=None):
+        if not path:
+            return
+        path = os.path.normpath(os.path.abspath(path))
+        if path in FORBIDDEN_PATHS or not os.path.isdir(path):
+            return
+        base = os.path.basename(path)
+        if not base or safe_name(base) in CRITICAL_NAMES:
+            return
+        parent = os.path.dirname(path)
+        if not ((parent in ALLOWED_DIR_PARENTS or is_within(parent, home_dir()))):
+            return
+        if is_within(home_dir(), path):
+            return
+        root = (not user_writable(path)) if force_root is None else force_root
+        target = self.root_dirs if root else self.user_dirs
+        if path not in target:
+            target.append(path)
+
+    def add_command(self, command, root=False):
+        if not command:
+            return
+        if command[0] not in ALLOWED_ROOT_COMMANDS:
+            return
+        target = self.root_commands if root else self.user_commands
+        if command not in target:
+            target.append(list(command))
+
+    def prune(self):
+        # Files inside a directory that will be removed are redundant.
+        all_dirs = [os.path.normpath(p) for p in self.root_dirs + self.user_dirs]
+        for attr in ("root_files", "user_files"):
+            kept = []
+            for path in getattr(self, attr):
+                if any(path != d and is_within(path, d) for d in all_dirs):
+                    continue
+                kept.append(path)
+            setattr(self, attr, kept)
+
+    def is_empty(self):
+        return not any((self.root_commands, self.user_commands, self.root_files, self.user_files,
+                        self.root_dirs, self.user_dirs, self.root_post, self.user_post))
+
+    def describe(self):
+        lines = []
+        for cmd in self.user_commands:
+            lines.append("PLAN user command: " + " ".join(shlex.quote(c) for c in cmd))
+        for cmd in self.root_commands:
+            lines.append("PLAN root command: " + " ".join(shlex.quote(c) for c in cmd))
+        for path in self.user_files:
+            lines.append("PLAN user file: " + path)
+        for path in self.root_files:
+            lines.append("PLAN root file: " + path)
+        for path in self.user_dirs:
+            lines.append("PLAN user directory: " + path)
+        for path in self.root_dirs:
+            lines.append("PLAN root directory: " + path)
+        for cmd in self.user_post:
+            lines.append("PLAN user post: " + " ".join(shlex.quote(c) for c in cmd))
+        for cmd in self.root_post:
+            lines.append("PLAN root post: " + " ".join(shlex.quote(c) for c in cmd))
+        return lines
+
+
+def validate_plan(plan):
+    if not isinstance(plan, dict):
+        raise ValueError("plan is not an object")
+    for key in ("root_commands", "root_files", "root_dirs", "root_post"):
+        if key not in plan or not isinstance(plan[key], list):
+            raise ValueError("bad plan field " + key)
+    for cmd in plan["root_commands"] + plan["root_post"]:
+        if not isinstance(cmd, list) or not cmd or cmd[0] not in ALLOWED_ROOT_COMMANDS:
+            raise ValueError("refused command")
+        for part in cmd[1:]:
+            if not isinstance(part, str) or "\n" in part or "\x00" in part:
+                raise ValueError("bad command argument")
+    for path in plan["root_files"]:
+        if not isinstance(path, str) or not os.path.isabs(path) or os.path.normpath(path) in FORBIDDEN_PATHS:
+            raise ValueError("refused file " + str(path))
+        if ".." in path.split(os.sep):
+            raise ValueError("refused file " + path)
+        normal = os.path.normpath(path)
+        if not any(is_within(normal, prefix) for prefix in ALLOWED_ROOT_FILE_PREFIXES):
+            raise ValueError("refused file " + path)
+    for path in plan["root_dirs"]:
+        if not isinstance(path, str) or not os.path.isabs(path) or os.path.normpath(path) in FORBIDDEN_PATHS:
+            raise ValueError("refused directory " + str(path))
+        if ".." in path.split(os.sep):
+            raise ValueError("refused directory " + path)
+        parent = os.path.dirname(os.path.normpath(path))
+        if parent not in ALLOWED_DIR_PARENTS:
+            raise ValueError("refused directory parent " + parent)
+        if safe_name(os.path.basename(path)) in CRITICAL_NAMES:
+            raise ValueError("refused directory " + path)
+    return plan
+
+
+def build_plan(app_id, desktop_paths):
+    plan = Plan(app_id)
+    entries = []
+    for path in desktop_paths:
+        entries.append((path, parse_desktop(path)))
+    primary_path, primary = entries[0] if entries else (None, {})
+    for path, entry in entries:
+        if entry.get("X-Flatpak"):
+            primary_path, primary = path, entry
+            break
+
+    tokens = split_exec(primary.get("Exec", ""))
+    cmd_path = command_path(tokens[0], primary) if tokens else None
+    payloads = payload_paths(tokens, primary)
+    display_name = primary.get("Name") or app_id
+    plan.notes.append("desktop: " + (primary_path or "(not found)"))
+    plan.notes.append("exec: " + (primary.get("Exec") or "(none)"))
+
+    flatpak_id = primary.get("X-Flatpak") or flatpak_id_from_exec(tokens)
+    if not flatpak_id and primary_path and is_flatpak_desktop(primary_path):
+        stem = os.path.basename(primary_path)
+        if stem.endswith(".desktop"):
+            stem = stem[:-8]
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_.-]*$", stem):
+            flatpak_id = stem
+
+    snap_name = snap_name_from_exec(tokens)
+    if not snap_name and primary_path and is_snap_desktop(primary_path):
+        stem = os.path.basename(primary_path)
+        if stem.endswith(".desktop"):
+            stem = stem[:-8]
+        snap_name = stem.split("_")[0]
+
+    # --- Flatpak ---------------------------------------------------------
+    if flatpak_id:
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_.-]*$", flatpak_id):
+            plan.notes.append("invalid Flatpak app id, leaving it alone")
+        else:
+            plan.method = "flatpak"
+            flatpak = shutil.which("flatpak")
+            installed_user = installed_system = False
+            if flatpak:
+                rc, _out, _err = run_quiet([flatpak, "info", "--user", flatpak_id], timeout=20)
+                installed_user = rc == 0
+                rc, _out, _err = run_quiet([flatpak, "info", "--system", flatpak_id], timeout=20)
+                installed_system = rc == 0
+            if installed_user:
+                plan.add_command(["flatpak", "uninstall", "--user", "-y", "--delete-data", flatpak_id])
+            if installed_system:
+                plan.add_command(["flatpak", "uninstall", "--system", "-y", "--delete-data", flatpak_id],
+                                 root=True)
+            if not installed_user and not installed_system:
+                plan.notes.append("Flatpak app is not installed; cleaning stale entries only")
+            for path, entry in entries:
+                if is_flatpak_desktop(path):
+                    continue
+                if pacman_owner(path):
+                    continue
+                plan.add_file(path)
+            for path in icon_files(primary, app_id):
+                plan.add_file(path)
+            for path, _entry in entries:
+                if not is_flatpak_desktop(path):
+                    db = os.path.dirname(path)
+                    if shutil.which("update-desktop-database") and os.path.isdir(db):
+                        if user_writable(path):
+                            plan.user_post.append(["update-desktop-database", db])
+                        else:
+                            plan.root_post.append(["update-desktop-database", db])
+            return plan, display_name
+
+    # --- Snap ------------------------------------------------------------
+    if snap_name:
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", snap_name):
+            plan.notes.append("invalid Snap name, leaving it alone")
+        else:
+            plan.method = "snap"
+            plan.add_command(["snap", "remove", snap_name], root=True)
+            for path, entry in entries:
+                if is_snap_desktop(path):
+                    continue
+                if pacman_owner(path):
+                    continue
+                plan.add_file(path)
+            for path in icon_files(primary, app_id):
+                plan.add_file(path)
+            return plan, display_name
+
+    # --- pacman package ---------------------------------------------------
+    package = None
+    for path, _entry in entries:
+        if is_flatpak_desktop(path) or is_snap_desktop(path):
+            continue
+        owner = pacman_owner(path)
+        if owner:
+            package = owner
+            break
+    if not package:
+        for path in payloads:
+            owner = pacman_owner(path)
+            if owner:
+                package = owner
+                break
+    if not package and tokens and not is_runner(tokens[0]) and cmd_path:
+        owner = pacman_owner(cmd_path)
+        if owner:
+            package = owner
+    if package and (package in CRITICAL_NAMES or safe_name(package) in CRITICAL_NAMES):
+        # A launcher that runs a generic tool ("true", "python3", "sh", ...)
+        # must never turn into the removal of a base system package.
+        plan.notes.append("refusing to remove a base system package: " + package)
+        package = None
+    if package:
+        if not re.match(r"^[A-Za-z0-9@._+-][A-Za-z0-9@._+-]*$", package):
+            plan.notes.append("invalid package name, leaving it alone")
+        else:
+            plan.method = "pacman"
+            plan.add_command(["pacman", "-Rns", "--noconfirm", package], root=True)
+            # Remove any user copy or local launcher that shadowed the
+            # package and was not owned by it.
+            for path, _entry in entries:
+                if pacman_owner(path):
+                    continue
+                plan.add_file(path)
+            for path in icon_files(primary, app_id):
+                if not pacman_owner(path):
+                    plan.add_file(path)
+            return plan, display_name
+
+    # --- AppImage ---------------------------------------------------------
+    appimage_file = None
+    appimage_symlinks = []
+    has_appimage_key = any(key.startswith("X-AppImage") for key in primary)
+    candidates = []
+    for path in payloads + ([cmd_path] if cmd_path else []):
+        candidates.append(path)
+        if os.path.islink(path):
+            candidates.append(os.path.realpath(path))
+    for path in candidates:
+        if not path:
+            continue
+        if path.lower().endswith(".appimage") and os.path.lexists(path):
+            appimage_file = os.path.realpath(path) if os.path.islink(path) else os.path.normpath(path)
+            break
+    if appimage_file or has_appimage_key:
+        if appimage_file:
+            plan.method = "appimage"
+            plan.add_file(appimage_file)
+            for token in tokens:
+                p = command_path(token, primary)
+                if p and os.path.islink(p):
+                    try:
+                        if os.path.realpath(p) == os.path.realpath(appimage_file):
+                            appimage_symlinks.append(p)
+                    except OSError:
+                        pass
+            for p in appimage_symlinks:
+                plan.add_file(p)
+            # Symlinks in the usual per-user bin folders pointing at this
+            # AppImage (appimaged and manual integrations).
+            for bindir in (os.path.join(home_dir(), ".local", "bin"), os.path.join(home_dir(), "bin")):
+                if not os.path.isdir(bindir):
+                    continue
+                try:
+                    for name in os.listdir(bindir):
+                        p = os.path.join(bindir, name)
+                        if os.path.islink(p):
+                            try:
+                                if os.path.realpath(p) == os.path.realpath(appimage_file):
+                                    plan.add_file(p)
+                            except OSError:
+                                pass
+                except OSError:
+                    pass
+        else:
+            plan.method = "appimage"
+            plan.notes.append("AppImage metadata present but executable file not found")
+        for path, _entry in entries:
+            if pacman_owner(path) or is_flatpak_desktop(path) or is_snap_desktop(path):
+                continue
+            plan.add_file(path)
+        for path in icon_files(primary, app_id):
+            if not pacman_owner(path):
+                plan.add_file(path)
+        plan.prune()
+        return plan, display_name
+
+    # --- Local / manual installation -------------------------------------
+    plan.method = "local"
+    for path, _entry in entries:
+        if is_flatpak_desktop(path) or is_snap_desktop(path):
+            continue
+        if pacman_owner(path):
+            continue
+        plan.add_file(path)
+
+    remove_targets = []
+    for path in payloads:
+        if path and os.path.lexists(path) and path not in remove_targets:
+            remove_targets.append(path)
+    if cmd_path and not (tokens and is_runner(tokens[0])):
+        if cmd_path not in remove_targets:
+            remove_targets.append(cmd_path)
+
+    install_roots = set()
+    protected_names = {safe_name(n) for n in (app_id, primary.get("Name", ""), primary.get("Icon", ""),
+                                               os.path.basename(tokens[0]) if tokens else "") if n}
+    protected_names.discard("")
+
+    for original in remove_targets:
+        if not original or not os.path.lexists(original):
+            continue
+        base_name = os.path.basename(original)
+        if safe_name(base_name) in CRITICAL_NAMES or base_name in CRITICAL_NAMES:
+            plan.notes.append("refusing to delete a system program: " + original)
+            continue
+        real = os.path.realpath(original) if os.path.islink(original) else original
+        real = os.path.normpath(real)
+        # Remove the launcher symlink when it points elsewhere, as well as the
+        # real payload.
+        if os.path.islink(original):
+            plan.add_file(original)
+        if not os.path.lexists(real) or os.path.isdir(real):
+            continue
+        real_base = os.path.basename(real)
+        if real_base in CRITICAL_NAMES or safe_name(real_base) in CRITICAL_NAMES:
+            plan.notes.append("refusing to delete a system program: " + real)
+            continue
+        if is_within(real, home_dir()):
+            plan.add_file(real)
+            continue
+        # /opt/<App>/... and /usr/local/{lib,share,opt}/<App>/... are app
+        # bundles; delete the bundle directory instead of leaving it behind.
+        if real.startswith("/opt/"):
+            parts = real.split(os.sep)
+            if len(parts) >= 3 and parts[2]:
+                root = os.path.join("/opt", parts[2])
+                if root not in FORBIDDEN_PATHS:
+                    install_roots.add(root)
+                    continue
+        matched_bundle = False
+        for prefix in ("/usr/local/lib/", "/usr/local/share/", "/usr/local/opt/",
+                       "/usr/lib/", "/usr/lib64/", "/usr/share/", "/var/lib/"):
+            if real.startswith(prefix):
+                rest = real[len(prefix):].split(os.sep)
+                if len(rest) >= 2 and rest[0]:
+                    root = prefix + rest[0]
+                    if prefix.startswith("/usr/local/") or safe_name(rest[0]) in protected_names or any(
+                            safe_name(rest[0]) and (safe_name(rest[0]) in p or p in safe_name(rest[0]))
+                            for p in protected_names):
+                        install_roots.add(root)
+                        matched_bundle = True
+                break
+        if matched_bundle:
+            continue
+        # A manually installed binary (usually /usr/local/bin, /usr/bin or
+        # another path outside the package manager).
+        if any(is_within(real, p) for p in ("/usr/bin", "/usr/sbin", "/bin", "/sbin", "/usr/games")):
+            # Never remove a binary owned by a package.
+            if pacman_owner(real):
+                plan.notes.append("package-owned binary left to its package: " + real)
+                continue
+        plan.add_file(real)
+
+    for root in install_roots:
+        if os.path.isdir(root):
+            plan.add_dir(root)
+        # Anything directly inside /opt/<App> is covered by removing the dir;
+        # separately remove launchers outside it.
+    for path in icon_files(primary, app_id):
+        if not pacman_owner(path):
+            plan.add_file(path)
+    for path, _entry in entries:
+        db = os.path.dirname(path)
+        if shutil.which("update-desktop-database") and os.path.isdir(db):
+            if user_writable(path):
+                plan.user_post.append(["update-desktop-database", db])
+            else:
+                plan.root_post.append(["update-desktop-database", db])
+    # Also clean user launchers/applications directory cache if entries were
+    # removed there even when the desktop file was in a system folder.
+    user_apps = os.path.join(home_dir(), ".local", "share", "applications")
+    if os.path.isdir(user_apps) and shutil.which("update-desktop-database"):
+        if ["update-desktop-database", user_apps] not in plan.user_post:
+            if any(is_within(p, user_apps) for p in plan.user_files):
+                plan.user_post.append(["update-desktop-database", user_apps])
+    plan.prune()
+    return plan, display_name
+
+
+def log_line(message):
+    cache = os.path.join(home_dir(), ".cache")
+    path = os.path.join(cache, "cutefish-uninstall.log")
+    stamp = datetime.datetime.now().isoformat(timespec="seconds")
+    try:
+        os.makedirs(cache, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{stamp} {message}\n")
+    except OSError:
+        pass
+
+
+def notify(summary, body):
+    if not shutil.which("notify-send"):
+        return
+    try:
+        subprocess.run(["notify-send", "-a", "Delete App", "-t", "5000", summary, body],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def remove_file(path):
+    try:
+        if os.path.lexists(path):
+            os.unlink(path)
+        return True, ""
+    except OSError as exc:
+        return False, f"{path}: {exc}"
+
+
+def remove_dir(path):
+    # Re-validate at removal time (also used by the root helper).
+    norm = os.path.normpath(path)
+    if norm in FORBIDDEN_PATHS or safe_name(os.path.basename(norm)) in CRITICAL_NAMES:
+        return False, f"refused {path}"
+    if os.path.islink(norm):
+        return remove_file(norm)
+    if not os.path.isdir(norm):
+        return True, ""
+    try:
+        shutil.rmtree(norm)
+        return True, ""
+    except OSError as exc:
+        return False, f"{path}: {exc}"
+
+
+def run_command(cmd, timeout=600):
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, timeout=timeout)
+        return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+    except FileNotFoundError:
+        return 127, "", f"{cmd[0]}: not found"
+    except subprocess.TimeoutExpired:
+        return 124, "", f"{cmd[0]}: timed out"
+    except OSError as exc:
+        return 126, "", str(exc)
+
+
+def apply_section(section_prefix, plan, log):
+    """Run commands, then remove files/dirs, then post commands."""
+    commands = plan[f"{section_prefix}_commands"]
+    files = plan[f"{section_prefix}_files"]
+    dirs = plan[f"{section_prefix}_dirs"]
+    post = plan[f"{section_prefix}_post"]
+    for cmd in commands:
+        log("run: " + " ".join(shlex.quote(c) for c in cmd))
+        rc, out, err = run_command(cmd)
+        if out:
+            log("  " + out.replace("\n", "\n  "))
+        if err:
+            log("  " + err.replace("\n", "\n  "))
+        if rc != 0:
+            log(f"FAILED ({rc}): {' '.join(cmd)}")
+            return False
+    for path in dirs:
+        log("remove directory: " + path)
+        ok, message = remove_dir(path)
+        if message:
+            log("  " + message)
+        if not ok:
+            return False
+    for path in files:
+        log("remove file: " + path)
+        ok, message = remove_file(path)
+        if message:
+            log("  " + message)
+        if not ok:
+            return False
+    for cmd in post:
+        rc, _out, _err = run_command(cmd, timeout=60)
+        if rc != 0:
+            log(f"note: {' '.join(cmd)} returned {rc}")
+    return True
+
+
+def root_apply(plan_path):
+    if os.geteuid() != 0:
+        print("cutefish-uninstall-app: root helper must run as root", file=sys.stderr)
+        return 1
+    try:
+        with open(plan_path, "r", encoding="utf-8") as handle:
+            plan = validate_plan(json.load(handle))
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"cutefish-uninstall-app: bad plan: {exc}", file=sys.stderr)
+        return 1
+    messages = []
+
+    def log(message):
+        messages.append(message)
+
+    ok = apply_section("root", plan, log)
+    print("\n".join(messages))
+    return 0 if ok else 1
+
+
+def root_delete(app_id):
+    """Uninstall a system-installed app as root without a password prompt.
+
+    Only the system desktop folders are read, so the plan cannot be steered by
+    a user-made launcher or a hand-written plan file.
+    """
+    if os.geteuid() != 0:
+        print("cutefish-uninstall-app: root helper must run as root", file=sys.stderr)
+        return 1
+    app_id = norm_app_id(app_id)
+    if not app_id or not re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.@+-]*$", app_id):
+        print(f"cutefish-uninstall-app: invalid application id: {app_id!r}", file=sys.stderr)
+        return 2
+    desktop_paths = find_desktop_files(app_id, system_only=True)
+    if not desktop_paths:
+        print(f"cutefish-uninstall-app: no system desktop entry found for {app_id}", file=sys.stderr)
+        return 1
+    plan, display_name = build_plan(app_id, desktop_paths)
+    plan.prune()
+    try:
+        plan_data = validate_plan(plan.__dict__)
+    except ValueError as exc:
+        print(f"cutefish-uninstall-app: bad plan: {exc}", file=sys.stderr)
+        return 1
+    messages = []
+
+    def log(message):
+        messages.append(message)
+
+    ok = apply_section("root", plan_data, log)
+    print("\n".join(messages))
+    return 0 if ok else 1
+
+
+def main(argv):
+    log = log_line
+    args = list(argv[1:])
+    dry_run = False
+    explicit_path = None
+    app_id = None
+    root_plan_path = None
+    root_delete_id = None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("--help", "-h"):
+            print(__doc__.strip())
+            return 0
+        if arg == "--dry-run":
+            dry_run = True
+        elif arg == "--root-apply":
+            if i + 1 >= len(args):
+                print("--root-apply needs a plan file", file=sys.stderr)
+                return 2
+            root_plan_path = args[i + 1]
+            i += 1
+        elif arg == "--root-delete":
+            if i + 1 >= len(args):
+                print("--root-delete needs an application id", file=sys.stderr)
+                return 2
+            root_delete_id = args[i + 1]
+            i += 1
+        elif arg.startswith("-"):
+            print(f"cutefish-uninstall-app: unknown option {arg}", file=sys.stderr)
+            return 2
+        elif app_id is None:
+            app_id = arg
+            if os.path.isfile(arg) and arg.endswith(".desktop"):
+                explicit_path = os.path.abspath(arg)
+        else:
+            print("cutefish-uninstall-app: too many arguments", file=sys.stderr)
+            return 2
+        i += 1
+
+    if root_delete_id is not None:
+        if root_plan_path is not None or app_id is not None or dry_run:
+            print("cutefish-uninstall-app: too many arguments", file=sys.stderr)
+            return 2
+        return root_delete(root_delete_id)
+    if root_plan_path is not None:
+        if app_id is not None or dry_run:
+            print("cutefish-uninstall-app: too many arguments", file=sys.stderr)
+            return 2
+        return root_apply(root_plan_path)
+    if not app_id:
+        print("usage: cutefish-uninstall-app [--dry-run] <desktop-id|path-to.desktop>", file=sys.stderr)
+        return 2
+
+    app_id = norm_app_id(app_id)
+    if not app_id or app_id in (".", "..") or "/" in app_id:
+        print(f"cutefish-uninstall-app: invalid application id: {app_id!r}", file=sys.stderr)
+        return 2
+
+    desktop_paths = find_desktop_files(app_id, explicit_path)
+    plan, display_name = build_plan(app_id, desktop_paths)
+    plan.prune()
+    plan_data = plan.__dict__
+    validate_plan(plan_data)
+
+    if dry_run:
+        print(f"App: {display_name} ({app_id})")
+        print(f"Method: {plan.method or 'unknown'}")
+        for note in plan.notes:
+            print("NOTE " + note)
+        for line in plan.describe():
+            print(line)
+        if plan.is_empty():
+            print("PLAN nothing")
+        return 0
+
+    log(f"delete app id={app_id} name={display_name!r} method={plan.method or 'unknown'}")
+    for note in plan.notes:
+        log("  " + note)
+    for line in plan.describe():
+        log("  " + line)
+    if not desktop_paths:
+        log("desktop entry not found")
+        notify("Delete App", f"Could not find the launcher for {app_id}")
+        print(f"cutefish-uninstall-app: no desktop entry found for {app_id}", file=sys.stderr)
+        return 1
+
+    root_needed = any((plan.root_commands, plan.root_files, plan.root_dirs, plan.root_post))
+    if root_needed:
+        ok = False
+        if os.geteuid() == 0:
+            ok = apply_section("root", plan_data, log)
+        else:
+            script = os.path.abspath(sys.argv[0])
+            sudo = shutil.which("sudo")
+            installed_helper = "/usr/local/bin/cutefish-uninstall-app"
+            if sudo and os.path.isfile(installed_helper):
+                log("try passwordless root helper: " + app_id)
+                try:
+                    proc = subprocess.run([sudo, "-n", installed_helper, "--root-delete", app_id],
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                    if proc.stdout.strip():
+                        log("root output:\n" + proc.stdout.strip())
+                    if proc.stderr.strip():
+                        log("root stderr:\n" + proc.stderr.strip())
+                    ok = proc.returncode == 0
+                    if not ok:
+                        log(f"passwordless step did not run (exit code {proc.returncode})")
+                except OSError as exc:
+                    log(f"passwordless step error: {exc}")
+            if not ok:
+                pkexec = shutil.which("pkexec")
+                if not pkexec:
+                    log("pkexec is not installed; cannot remove system-owned files")
+                    notify("Delete App", f"Could not delete {display_name}: pkexec is missing")
+                    print("cutefish-uninstall-app: pkexec is required for system-wide files", file=sys.stderr)
+                    return 1
+                fd, temp_path = tempfile.mkstemp(prefix="cutefish-uninstall-", suffix=".json")
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                        json.dump(validate_plan(plan_data), handle)
+                    os.chmod(temp_path, 0o600)
+                    log("escalate via pkexec: " + " ".join(plan.describe()))
+                    proc = subprocess.run([pkexec, script, "--root-apply", temp_path],
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                    if proc.stdout.strip():
+                        log("root output:\n" + proc.stdout.strip())
+                    if proc.stderr.strip():
+                        log("root stderr:\n" + proc.stderr.strip())
+                    ok = proc.returncode == 0
+                    if not ok:
+                        log(f"pkexec step failed with exit code {proc.returncode}")
+                except (OSError, ValueError, json.JSONDecodeError) as exc:
+                    log(f"pkexec step error: {exc}")
+                    ok = False
+                finally:
+                    try:
+                        os.unlink(temp_path)
+                    except OSError:
+                        pass
+        if not ok:
+            notify("Delete App", f"Could not delete {display_name}. See ~/.cache/cutefish-uninstall.log")
+            print(f"cutefish-uninstall-app: failed to delete {display_name}", file=sys.stderr)
+            return 1
+
+    if not apply_section("user", plan_data, log):
+        notify("Delete App", f"Could not delete {display_name}. See ~/.cache/cutefish-uninstall.log")
+        print(f"cutefish-uninstall-app: failed to delete {display_name}", file=sys.stderr)
+        return 1
+
+    log(f"done: {display_name} removed")
+    notify("Delete App", f"Deleted {display_name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

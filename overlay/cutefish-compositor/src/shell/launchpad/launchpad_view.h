@@ -25,6 +25,7 @@
 namespace cutefish::ui {
 class Label;
 class Menu;
+class Window;
 } // namespace cutefish::ui
 
 namespace cutefish::base {
@@ -35,7 +36,9 @@ namespace cutefish::shell {
 
 class ApplicationBadges;
 class Launchpad;
-class LaunchpadInfoOverlay;
+class LaunchpadInfoCard;
+class LaunchpadInfoScrim;
+class ShellHost;
 class LaunchpadCell;
 class LaunchpadConfirmOverlay;
 class LaunchpadEditButton;
@@ -51,7 +54,8 @@ public:
     // Carries the desktop id as UTF-8.
     static constexpr const char *kDesktopIdMimeType = "application/x-cutefish-desktop-id";
 
-    LaunchpadView(Launchpad &launchpad, LaunchpadWallpaper &wallpaper, ApplicationBadges &badges);
+    LaunchpadView(Launchpad &launchpad, LaunchpadWallpaper &wallpaper, ApplicationBadges &badges,
+                  ShellHost *host);
     ~LaunchpadView() override;
 
     void setMargins(const LaunchpadMetrics::Margins &margins);
@@ -140,6 +144,8 @@ private:
     void dismissConfirm();
     void showInfo(const std::string &id);
     void closeInfo();
+    void layoutInfoWindow();
+    void applyInfoGlass();
     void startInfoProcess(std::vector<std::string> args,
                           std::function<void(int exitCode, const std::string &output)> done);
     void updateEditJiggle();
@@ -174,6 +180,7 @@ private:
     void backgroundMoved(ui::PointF position);
     void backgroundReleased(ui::PointF position);
 
+    ShellHost *m_host = nullptr;
     Launchpad &m_launchpad;
     LaunchpadWallpaper &m_wallpaper;
     ApplicationBadges &m_badges;
@@ -191,7 +198,11 @@ private:
     LaunchpadEditButton *m_editButton = nullptr;
     LaunchpadSelectionBar *m_selectionBar = nullptr;
     LaunchpadConfirmOverlay *m_confirm = nullptr;
-    LaunchpadInfoOverlay *m_info = nullptr;
+    LaunchpadInfoScrim *m_infoScrim = nullptr;
+    // The info card lives in a popup window of its own, on glass.
+    LaunchpadInfoCard *m_info = nullptr;
+    std::unique_ptr<ui::Window> m_infoWindow;
+    bool m_infoOpen = false;
     std::unique_ptr<base::Process> m_infoProcess;
     uint64_t m_infoGeneration = 0;
     bool m_editMode = false;

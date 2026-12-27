@@ -8,6 +8,12 @@ the MacShell login screen and lock screen, and a full **German translation**
 of everything Cuterfish adds. One installer builds and installs all of it from
 source on Arch Linux/CachyOS, Debian/Ubuntu, Fedora and openSUSE.
 
+New in this release: a **live menu bar** you configure in Settings, **window
+tiling**, a **Launchpad that manages your apps** (info card, delete one or many
+apps), a **notification center with one-click clear-all**, and a reworked
+**Firefox Glass** layout with equal-width tabs, a clean URL bar and the system
+accent colour.
+
 ```bash
 git clone https://github.com/6erk/cuterfish.git
 cd cuterfish
@@ -24,7 +30,8 @@ copies the Cuterfish sources over them, builds everything with CMake/Ninja and
 installs it into `/usr`. Run it as your normal user; it calls `sudo` when it
 needs to.
 
-Screenshots and a short tour video: <https://6erk.github.io/cuterfish/>.
+Screenshots, six feature videos and the full feature guide:
+<https://6erk.github.io/cuterfish/>.
 
 ## What Cuterfish adds
 
@@ -40,8 +47,41 @@ Screenshots and a short tour video: <https://6erk.github.io/cuterfish/>.
   34 px strip), one glass URL pill with the reload button inside it, and **+**
   plus the tab overview at the end of the tab strip. The close, minimize and
   maximize buttons are Cutefish glass circles inside the Firefox window, on a
-  glass toolbar. Follows the system light and dark mode. `apply-firefox.sh`
+  glass toolbar. Follows the system light and dark mode. **Equal-width tabs**:
+  every tab keeps the same length whatever their number, and the active tab is
+  underlined in the accent colour. **Clean URL bar**: clicking the pill expands
+  it into a normal rounded address bar with a focus ring — no grey rectangle
+  cuts its bottom edge — and the glass suggestion panel opens below it.
+  **System accent colour**: the focus ring and the selected suggestion use the
+  Cutefish accent colour instead of Firefox purple. `apply-firefox.sh`
   applies it to every Firefox profile (Thunderbird profiles are skipped).
+- **Live menu bar**: the new **Settings › Menu Bar** page changes the running
+  menu bar at once. Profile picture: profile photo, **Distro logo** or
+  **Cutefish logo**. Menu bar items: Wi-Fi, Bluetooth, Battery, Sound,
+  Caffeine, **Tiling** and **Screenshot** on or off; right-click an item in the
+  bar to remove it. Size and Magnification sliders, Glass effect slider (more
+  clear ↔ more tinted), style **Floating** (detached glass pill) or **Docked**,
+  and the **Show menu bar background** switch.
+- **Tiling and windows**: **Command+Ctrl+← / →** snaps the active window to the
+  left or right half. The **Tiling** icon in the menu bar toggles tiling mode:
+  new windows tile themselves (with three windows two share the top half and
+  the newest spans the lower half); utility windows such as Calculator stay
+  floating.
+- **Notification center**: the clock opens a glass panel with the month
+  calendar and the notification list. **Do Not Disturb** toggle: switched off,
+  notifications pop up as banners in the top-right corner and collect in the
+  list; switched on, banners stay away. The **trash button** clears all
+  notifications with one click.
+- **Launchpad app management**: right-click an app for New Window, New Private
+  Window, Open Containing Folder, Pin to Dock, Run as Administrator, Move App
+  to… and **Delete App**; the **info card** shows package, type, source,
+  version, install date, size and desktop-file location (the new glass info
+  card follows light and dark mode; it loads with the next login). **Bulk
+  delete**: choose *Delete Multiple*, tick several apps and confirm
+  “Delete N apps?”. Removal runs through the helper
+  `/usr/local/bin/cutefish-uninstall-app` (installed by `install.sh` with a
+  narrow `sudoers` rule; it removes the desktop file and the package via the
+  system package manager and refuses critical system packages).
 - **Control center**: sized layout in the grouped mode: every symbol-only tile
   is 56×56, the same height as the WLAN and Bluetooth cards, and a 2×2 block
   of symbol tiles is exactly the size of the 2×2 media tile. The free layout
@@ -89,10 +129,20 @@ Screenshots and a short tour video: <https://6erk.github.io/cuterfish/>.
 Firefox Glass via `apply-firefox.sh`), `65-apply-all-app-buttons.sh` (window
 buttons in GTK/Firefox/Aeri and the shared environment),
 `71-install-sddm-liquid-glass.sh` (Liquid Glass SDDM theme, used when
-SDDM is the display manager), `apply-system.sh` (all steps in order). The
-scripts use `pkg_manager`/`pkg_install` from `system/lib/common.sh` and work
+SDDM is the display manager), `apply-system.sh` (all steps in order). The scripts use `pkg_manager`/`pkg_install` from `system/lib/common.sh` and work
 with pacman, apt-get, dnf and zypper. Every step backs up what it changes under
 `~/.local/share/cutefish-enhancements/backups/`.
+
+`system/tools/cutefish-uninstall-app` is the app-removal helper behind the
+Launchpad's **Delete App** and **Delete Multiple** actions. `install.sh` copies
+it to `/usr/local/bin/cutefish-uninstall-app` (root-owned, mode 755) and adds
+the `sudoers` rule `/etc/sudoers.d/cutefish-uninstall-app` (mode 440, checked
+with `visudo -cf` before it is enabled) that allows only
+`cutefish-uninstall-app --root-delete <name>`. The helper removes the user's
+desktop file and launcher, then uninstalls the package with pacman, apt-get,
+dnf or zypper; it refuses a fixed list of critical system packages (for
+example `coreutils`, `glibc`, `systemd`) so that a malformed desktop entry
+cannot break the system.
 
 ## Requirements
 
@@ -172,13 +222,16 @@ overlay already contains those changes.
 | `install.sh` | The all-distro installer (this is the release script). |
 | `overlay/` | The Cuterfish sources copied over the Cutefish clones, including the `po/de.po` catalogs. |
 | `greeter/` | MacShell login screen: `macshell-greeter` (greetd entry point that writes the sway config and starts the greeter), `run-greeter.sh`, `shell.qml`, `LockScreen.qml`, `Glyph.qml`, `I18n.js` (German and Russian strings), and `macshell-greeter-sync` (copies name, picture, wallpaper, clock and language into `/var/lib/macshell-greeter/users/<user>/profile.json`). |
-| `system/` | Theme and desktop scripts, patches, SDDM themes, GTK/Kvantum/Firefox Glass theme files. |
-| `docs/` | GitHub Pages site (`index.html`, `style.css`, `img/` with screenshots and the tour video `cuterfish-tour.mp4`). |
+| `system/` | Theme and desktop scripts, patches, SDDM themes, GTK/Kvantum/Firefox Glass theme files, and `system/tools/cutefish-uninstall-app` (the app-removal helper installed to `/usr/local/bin`). |
+| `docs/` | GitHub Pages site (`index.html`, `style.css`, `img/` with English screenshots, `media/` with six feature videos and their posters). |
 
 ## What gets installed where
 
 - `/usr/bin/cutefish-*`, `/usr/share/cutefish-*`, `/usr/share/wayland-sessions/cutefish-wayland.desktop`
   (Cutefish desktop and apps).
+- `/usr/local/bin/cutefish-uninstall-app` and `/etc/sudoers.d/cutefish-uninstall-app`
+  (app-removal helper for the Launchpad **Delete App** / **Delete Multiple** actions,
+  installed by `install.sh`).
 - `/usr/share/locale/de/LC_MESSAGES/cutefish-compositor.mo` and
   `cutefish-settings.mo` (German UI; a new login is needed for the running
   compositor to pick up its catalog).
@@ -208,11 +261,18 @@ Verified on the CachyOS laptop (x86_64, Cutefish 1.0 Wayland, CachyOS):
 - The German compositor and settings catalogs compile with `msgfmt` (224 and
   736 translated entries); the greeter's German dictionary has 14 entries.
 - Firefox Glass was checked in Firefox with the Cutefish theme in dark and
-  light mode, including the capsule tab pill when selected.
+  light mode: equal-width tabs, clean URL bar with the glass suggestion
+  panel, system accent colour on the focus ring and the selected suggestion.
+- The Launchpad delete actions removed two demo apps through
+  `/usr/local/bin/cutefish-uninstall-app` (`~/.cache/cutefish-uninstall.log`).
+  The helper refuses critical packages; `bash -n` passes for `install.sh` and
+  the helper, and `--dry-run` covers the helper and `sudoers` install steps.
 - `install.sh` passes `bash -n` and its `--dry-run`, `--help` and bad-option
   paths were run.
-- The screenshots and the tour video in `docs/img/` come from the running
-  laptop in German (desktop 2).
+- The six feature videos and the screenshots in `docs/` come from the running
+  laptop with the English UI (desktop 2): live menu bar, notification center
+  and Control Center, Launchpad app management, tiling, Settings appearance
+  and dock, Firefox Glass.
 
 Verified on Debian 13 (trixie), x86_64, in a KVM virtual machine:
 
@@ -228,9 +288,10 @@ Not verified here:
   was tested on Debian 13. If a package name differs on your distribution,
   install the matching development package yourself and rerun with
   `--skip-deps`.
-- The display-off handover and the new compositor translation strings are
-  compiled, not yet seen running. They take effect after the next login (or
-  reboot) on the laptop.
+- The new glass Launchpad info card and the newest compositor translation
+  strings are compiled and installed; the running session loads them at the
+  next login. The Launchpad video shows the previous info card with the same
+  fields.
 - Wake from suspend is not covered by the display-off handover.
 - The upstream Cutefish repositories move (`main` branch). If an overlay file
   no longer matches upstream after a change, the build stops with a CMake or

@@ -562,9 +562,11 @@
   color: var(--cf-muted) !important;
 }
 
-/* Results popup and menus use the same rounded white glass cards. */
+/* Menus keep the rounded glass card colour. The URL bar results view itself
+   stays transparent so the URL bar's own card shows through (see the URL bar
+   rules in the second pass). */
 .urlbarView {
-  background-color: var(--cf-popup-bg) !important;
+  background-color: transparent !important;
   color: var(--cf-ink) !important;
 }
 
@@ -601,7 +603,7 @@ toolbar .toolbarbutton-1:not(#back-button):not(#forward-button):not(#sidebar-but
 }
 
 toolbar .toolbarbutton-1[open="true"] > .toolbarbutton-icon {
-  background-color: rgba(47, 124, 246, 0.14) !important;
+  background-color: var(--cf-accent-soft) !important;
 }
 
 /* Keep the find bar readable on the glass surface. */
@@ -636,7 +638,7 @@ findbar {
 
 #urlbar-input::selection,
 #searchbar .searchbar-input::selection {
-  background-color: rgba(47, 124, 246, 0.30) !important;
+  background-color: var(--cf-accent-soft) !important;
   color: var(--cf-ink) !important;
 }
 
@@ -674,8 +676,8 @@ findbar {
   --cf-ink: #1d1d1f;
   --cf-ink-strong: #48484a;
   --cf-muted: #86868b;
-  --cf-accent: #0a84ff;
-  --cf-accent-soft: rgba(10, 132, 255, 0.22);
+  --cf-accent: __CF_ACCENT__;
+  --cf-accent-soft: color-mix(in srgb, var(--cf-accent) 22%, transparent);
   --cf-toolbar: #f4f4f6;
   --cf-surface: #ececef;
   --cf-pill: #d7d7dc;
@@ -697,8 +699,8 @@ findbar {
   --cf-ink: #f5f5f7;
   --cf-ink-strong: #d1d1d6;
   --cf-muted: #98989d;
-  --cf-accent: #0a84ff;
-  --cf-accent-soft: rgba(10, 132, 255, 0.36);
+  --cf-accent: __CF_ACCENT__;
+  --cf-accent-soft: color-mix(in srgb, var(--cf-accent) 36%, transparent);
   --cf-toolbar: #262629;
   --cf-surface: #1e1e21;
   --cf-pill: #3d3d42;
@@ -714,6 +716,22 @@ findbar {
   --cf-glyph-tabsoverview: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Crect%20x='2.75'%20y='5.25'%20width='8'%20height='6.5'%20rx='1.9'%20stroke='%23f5f5f7'%20stroke-width='1.1'/%3E%3Cpath%20d='M5.75%205.25V4.6A1.6%201.6%200%200%201%207.35%203h4.4a1.5%201.5%200%200%201%201.5%201.5v3.6a1.6%201.6%200%200%201-1.6%201.6h-.65'%20stroke='%23f5f5f7'%20stroke-width='1.1'%20stroke-linecap='round'/%3E%3C/svg%3E");
   --cf-glyph-plus: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M8%203.4v9.2M3.4%208h9.2'%20stroke='%23f5f5f7'%20stroke-width='1.25'%20stroke-linecap='round'/%3E%3C/svg%3E");
 }
+}
+
+/* The Cutefish accent colour drives Firefox's own accent: links and URLs in
+   the URL bar dropdown, the selected row, focus rings and checkboxes.
+   system/apply-firefox.sh fills in the accent colour chosen in Cutefish
+   Settings > Appearance and installs this file. */
+:root {
+  --color-accent-primary: var(--cf-accent) !important;
+  --color-accent-primary-hover: color-mix(in srgb, var(--cf-accent) 88%, white) !important;
+  --color-accent-primary-active: color-mix(in srgb, var(--cf-accent) 84%, black) !important;
+  --link-color: var(--cf-accent) !important;
+  --link-color-hover: color-mix(in srgb, var(--cf-accent) 88%, white) !important;
+  --link-color-active: color-mix(in srgb, var(--cf-accent) 84%, black) !important;
+  --focus-outline-color: var(--cf-accent) !important;
+  --urlbarView-highlight-background: var(--cf-accent-soft) !important;
+  --urlbarView-highlight-color: var(--cf-ink) !important;
 }
 
 /* Toolbox: toolbar row first, tab strip second. */
@@ -795,10 +813,34 @@ findbar {
   box-shadow: none !important;
 }
 
-#urlbar[focused="true"] > #urlbar-background,
-#urlbar:focus-within > #urlbar-background,
+#urlbar[focused="true"]:not([open]) > #urlbar-background,
+#urlbar:focus-within:not([open]) > #urlbar-background,
 #searchbar:focus-within {
   border-color: var(--cf-accent) !important;
+  box-shadow: 0 0 0 3px var(--cf-accent-soft) !important;
+}
+
+/* Firefox 141+ paints the URL bar with the .urlbar-background class and, when
+   open, joins it with .urlbarView-background into one rounded card. Its own
+   variables keep the closed pill and the open card on one surface, border and
+   radius, so no seam or grey slab can show under the pill. */
+.urlbar {
+  --urlbarview-border-radius: 10px !important;
+  --urlbar-background-color: var(--cf-field) !important;
+  --urlbar-background-color-focus: var(--cf-field) !important;
+  --toolbar-field-border-color: var(--cf-line-strong) !important;
+  --toolbar-field-border-color-focus: var(--cf-accent) !important;
+  --urlbar-background-border-focused: 1px solid var(--cf-accent) !important;
+  --urlbar-background-border-open: 1px solid var(--cf-line-strong) !important;
+  --urlbar-background-outline-focused: none !important;
+  --urlbar-background-box-shadow-open: 0 12px 30px rgba(0, 0, 0, 0.22) !important;
+}
+
+.urlbar-background {
+  background-image: none !important;
+}
+
+.urlbar[focused]:not([open], [popover-open]) > .urlbar-background {
   box-shadow: 0 0 0 3px var(--cf-accent-soft) !important;
 }
 
@@ -945,11 +987,12 @@ findbar {
   max-height: 34px !important;
 }
 
-/* Capsule tabs, 28 px high, sized to their title. */
+/* Capsule tabs, 28 px high, all sharing the strip width equally. */
 .tabbrowser-tab {
-  flex: 0 1 auto !important;
-  min-width: 70px !important;
-  max-width: 240px !important;
+  flex: 1 1 0 !important;
+  width: 0 !important;
+  min-width: 56px !important;
+  max-width: 220px !important;
   height: 34px !important;
   min-height: 34px !important;
   max-height: 34px !important;

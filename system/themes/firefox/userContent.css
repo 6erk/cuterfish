@@ -1,0 +1,15 @@
+/* Cutefish accent for Firefox's built-in pages (New Tab, Home, Welcome).
+   Firefox paints their buttons and tiles with its own default accent, which is
+   violet in the dark scheme. These overrides make them follow the accent
+   colour chosen in Cutefish Settings > Appearance instead.
+   system/apply-firefox.sh fills in the accent colour and installs this file
+   as a managed block in the profile's chrome/userContent.css. */
+
+@-moz-document url-prefix("about:newtab"), url-prefix("about:home"), url-prefix("about:welcome") {
+  :root {
+    --color-accent-primary: __CF_ACCENT__ !important;
+    --color-accent-primary-hover: color-mix(in srgb, __CF_ACCENT__ 88%, white) !important;
+    --color-accent-primary-active: color-mix(in srgb, __CF_ACCENT__ 84%, black) !important;
+    --newtab-primary-action-background: __CF_ACCENT__ !important;
+  }
+}

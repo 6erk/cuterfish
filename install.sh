@@ -804,6 +804,28 @@ EOF
     as_root systemctl enable greetd.service >/dev/null 2>&1 || warn "Could not enable greetd.service; enable it yourself: sudo systemctl enable greetd"
     info "MacShell login screen installed (greetd -> /usr/local/bin/macshell-greeter)."
 }
+# The Launchpad's "Delete App" action removes an app through this helper.
+install_app_removal_helper() {
+    local helper="$SYSTEM_DIR/tools/cutefish-uninstall-app"
+    if [[ ! -f $helper ]]; then
+        warn "Missing $helper: the Launchpad's Delete App action will not work."
+        return 0
+    fi
+    info "Installing the Launchpad app removal helper"
+    as_root install -Dm755 "$helper" /usr/local/bin/cutefish-uninstall-app
+    local rule="$WORKDIR/cutefish-uninstall-app.sudoers"
+    printf '%s\n' 'ALL ALL=(root) NOPASSWD: /usr/local/bin/cutefish-uninstall-app --root-delete [A-Za-z0-9_.+@-]*' > "$rule"
+    if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$rule" >/dev/null 2>&1; then
+        warn "The sudoers rule for cutefish-uninstall-app did not validate; system-wide apps will need a password prompt."
+        return 0
+    fi
+    as_root install -Dm440 "$rule" /etc/sudoers.d/cutefish-uninstall-app
+}
+
+if (( BUILD_DESKTOP )); then
+    install_app_removal_helper || warn "The Launchpad app removal helper could not be installed."
+fi
+
 if (( INSTALL_GREETER )); then
     install_greeter || warn "The MacShell login screen could not be installed."
 fi

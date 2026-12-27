@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cuterfish — Cutefish 1.0 Wayland, refined</title>
-<meta name="description" content="Cuterfish: Cutefish 1.0 Wayland with a reworked compositor, settings and core, the glass theme for Cutefish, GTK, Qt/KDE and Firefox, the Firefox Glass layout, the MacShell login screen with a German translation. One installer for Arch/CachyOS, Debian/Ubuntu, Fedora and openSUSE.">
+<meta name="description" content="Cuterfish: Cutefish 1.0 Wayland with a live menu bar, tiling, a Launchpad that manages apps, a notification center with clear-all, the glass desktop, the Firefox Glass layout (equal tabs, clean URL bar, system accent) and the MacShell login screen. One installer for Arch/CachyOS, Debian/Ubuntu, Fedora and openSUSE.">
 <meta property="og:title" content="Cuterfish">
-<meta property="og:description" content="Cutefish 1.0 Wayland with the glass theme, Firefox Glass and the MacShell login screen. One all-distro installer.">
+<meta property="og:description" content="Cutefish 1.0 Wayland with the live menu bar, tiling, app management in the Launchpad, notification center clear-all, Firefox Glass and the MacShell login screen. One all-distro installer.">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234c9aff'/%3E%3Cpath d='M7 17c3-6 8-8 13-7l5-4-1 6c2 2 3 5 2 8-6 2-14 1-19-3z' fill='%23061225'/%3E%3Ccircle cx='19.5' cy='16' r='1.4' fill='%234c9aff'/%3E%3C/svg%3E">
 </head>
@@ -19,6 +19,7 @@
       Cuterfish
     </a>
     <nav>
+      <a href="#videos">Videos</a>
       <a href="#features">Features</a>
       <a href="#screenshots">Screenshots</a>
       <a href="#install">Install</a>
@@ -37,20 +38,22 @@
     <h1>Cutefish, <span class="grad">refined.</span></h1>
     <p class="lead">
       <strong>Cuterfish</strong> is Cutefish 1.0 with a reworked compositor, toolkit,
-      settings app and core services: the glass desktop, a control center that
-      lines up, a Launchpad that follows light and dark mode, the MacShell login
-      screen and lock screen, the <strong>Firefox Glass</strong> layout for Firefox
-      and a full German translation of everything Cuterfish adds. One installer
-      builds and installs all of it from source.
+      settings app and core services. This release adds a <strong>live menu bar</strong>
+      you configure in Settings, <strong>window tiling</strong>, a <strong>Launchpad that
+      manages your apps</strong> (info card, delete one or many), a <strong>notification
+      center with clear-all</strong>, and a reworked <strong>Firefox Glass</strong> layout
+      with equal-width tabs, a clean URL bar and the system accent colour. Plus the glass
+      theme, the MacShell login screen and a full German translation. One installer builds
+      and installs all of it from source.
     </p>
     <div class="cmd"><span class="p">$</span> git clone https://github.com/6erk/cuterfish.git &amp;&amp; cd cuterfish</div>
     <div class="cmd"><span class="p">$</span> ./install.sh</div>
     <div class="actions">
       <a class="btn primary" href="#install">Install guide</a>
+      <a class="btn" href="#videos">Watch the feature videos</a>
       <a class="btn" href="https://github.com/6erk/cuterfish/blob/main/install.sh">install.sh</a>
       <a class="btn" href="https://github.com/6erk/cuterfish/blob/main/README.md">README</a>
       <a class="btn" href="https://github.com/6erk/cuterfish/releases">Releases</a>
-      <a class="btn" href="https://github.com/6erk/cuterfish">Source on GitHub</a>
     </div>
     <div class="chips">
       <span class="chip">Arch Linux · CachyOS</span>
@@ -59,15 +62,139 @@
       <span class="chip">openSUSE</span>
       <span class="chip">x86_64 · systemd · Wayland</span>
       <span class="chip">Deutsch · English</span>
+      <span class="chip">6 feature videos · English UI</span>
       <span class="chip">No Electron</span>
     </div>
+  </div>
+</section>
+
+<section id="videos">
+  <div class="wrap">
+    <h2>See the features in action</h2>
+    <p class="sub">Six short recordings (1920×1280, English UI, made on a laptop running this build). Each clip shows one part of Cuterfish at work. All recordings are silent; the captions in the video explain every step.</p>
+
+    <article class="feat">
+      <figure class="shot">
+        <video controls playsinline preload="metadata" poster="media/menubar.jpg">
+          <source src="media/menubar.mp4" type="video/mp4">
+        </video>
+        <figcaption>Menu bar, live — 39 s.</figcaption>
+      </figure>
+      <div>
+        <span class="dur">Video 1 · 39 s</span>
+        <h3>Menu bar, live</h3>
+        <p>Everything in <b>Settings › Menu Bar</b> changes the running menu bar at once. No file editing, no logout.</p>
+        <ul>
+          <li><b>Profile picture</b>: profile photo, <b>Distro logo</b> or <b>Cutefish logo</b> — the icon in the top-left corner switches the moment you pick it.</li>
+          <li><b>Menu bar items</b>: Wi-Fi, Bluetooth, Battery, Sound, Caffeine, Tiling and Screenshot on or off. The <b>Tiling</b> and <b>Screenshot</b> buttons are new. Right-click any item in the bar to remove it.</li>
+          <li><b>Size</b> and <b>Magnification</b> sliders scale text and icons live; <b>Style</b> switches between <b>Floating</b> (a detached glass pill) and <b>Docked</b> (full-width bar).</li>
+          <li><b>Show menu bar background</b> and the <b>Glass effect</b> slider (more clear ↔ more tinted) change the bar's glass immediately.</li>
+        </ul>
+      </div>
+    </article>
+
+    <article class="feat">
+      <figure class="shot">
+        <video controls playsinline preload="metadata" poster="media/notifications.jpg">
+          <source src="media/notifications.mp4" type="video/mp4">
+        </video>
+        <figcaption>Notification center — 21 s.</figcaption>
+      </figure>
+      <div>
+        <span class="dur">Video 2 · 21 s</span>
+        <h3>Notification center</h3>
+        <p>The clock in the menu bar opens a glass panel with the month calendar and the notification list.</p>
+        <ul>
+          <li><b>Clear all notifications with one click</b>: the new trash button at the top of the notification center deletes the whole list at once.</li>
+          <li><b>Do Not Disturb</b>: switched off, new notifications pop up as banners in the top-right corner and collect in the list; switched on, banners stay away.</li>
+          <li>The <b>Control Center</b> sits next to the clock in the menu bar: Wi-Fi, Bluetooth, sound, media, display brightness, light/dark toggle, night light, screenshot, caffeine and the tile editor — in the grouped layout whose 56×56 symbol tiles line up with the Wi-Fi, Bluetooth and media cards.</li>
+        </ul>
+      </div>
+    </article>
+
+    <article class="feat">
+      <figure class="shot">
+        <video controls playsinline preload="metadata" poster="media/launchpad.jpg">
+          <source src="media/launchpad.mp4" type="video/mp4">
+        </video>
+        <figcaption>Launchpad &amp; app management — 31 s.</figcaption>
+      </figure>
+      <div>
+        <span class="dur">Video 3 · 31 s</span>
+        <h3>Launchpad &amp; app management</h3>
+        <p>The fullscreen app grid opens from the dock or with <b>Super</b>. Search filters the grid as you type; apps sit on pages with page dots at the bottom.</p>
+        <ul>
+          <li><b>Right-click an app</b>: New Window, New Private Window, Open Containing Folder, Pin to Dock, Run as Administrator, Move App to…, <b>Delete App</b>.</li>
+          <li><b>Info card</b>: package name, type and source (e.g. <i>Package (pacman)</i>, <i>Arch community</i>), version, install date, size and the desktop file location. The new glass info card follows light and dark mode (it takes effect at the next login; the clip shows the current card with the same fields).</li>
+          <li><b>Bulk delete</b>: choose <i>Delete Multiple</i>, tick several apps, confirm <b>“Delete 2 apps?”</b> — Cuterfish uninstalls them with the system package manager through the new helper <code>/usr/local/bin/cutefish-uninstall-app</code>. The helper comes with a narrow <code>sudoers</code> rule and refuses to remove critical system packages.</li>
+        </ul>
+      </div>
+    </article>
+
+    <article class="feat">
+      <figure class="shot">
+        <video controls playsinline preload="metadata" poster="media/tiling.jpg">
+          <source src="media/tiling.mp4" type="video/mp4">
+        </video>
+        <figcaption>Tiling &amp; windows — 24 s.</figcaption>
+      </figure>
+      <div>
+        <span class="dur">Video 4 · 24 s</span>
+        <h3>Tiling &amp; windows</h3>
+        <p>Arrange windows side by side with the keyboard or let tiling mode do it.</p>
+        <ul>
+          <li><b>Command+Ctrl+←</b> snaps the active window to the left half, <b>Command+Ctrl+→</b> to the right half.</li>
+          <li>The new <b>Tiling icon</b> in the menu bar switches <b>tiling mode</b> on and off. While it is on, new windows tile themselves: with three windows two share the top half and the newest spans the lower half.</li>
+          <li><b>Utility windows</b> such as Calculator stay floating above the tiled windows instead of taking a slot.</li>
+        </ul>
+      </div>
+    </article>
+
+    <article class="feat">
+      <figure class="shot">
+        <video controls playsinline preload="metadata" poster="media/settings.jpg">
+          <source src="media/settings.mp4" type="video/mp4">
+        </video>
+        <figcaption>Settings: appearance &amp; dock — 36 s.</figcaption>
+      </figure>
+      <div>
+        <span class="dur">Video 5 · 36 s</span>
+        <h3>Settings: appearance &amp; dock</h3>
+        <p>The Settings app applies every choice to the whole desktop immediately.</p>
+        <ul>
+          <li><b>Appearance</b>: Light, Dark or Automatic — switch modes live and watch every window, the menu bar and the dock follow.</li>
+          <li><b>Accent colour</b>: a row of colour dots recolours the complete system — controls, highlights, toggles and the menu bar icons (here orange and back to blue).</li>
+          <li><b>Dock &amp; Desktop</b>: dock position <b>Left / Bottom / Right</b>, display mode <b>Always show / Always hide / Smart hide</b>, dock style <b>Floating</b> or <b>Docked</b>, plus size, magnification, glass effect, minimise effect, the minimised-windows area and hot corners.</li>
+        </ul>
+      </div>
+    </article>
+
+    <article class="feat">
+      <figure class="shot">
+        <video controls playsinline preload="metadata" poster="media/firefox.jpg">
+          <source src="media/firefox.mp4" type="video/mp4">
+        </video>
+        <figcaption>Firefox Glass — 20 s.</figcaption>
+      </figure>
+      <div>
+        <span class="dur">Video 6 · 20 s</span>
+        <h3>Firefox Glass</h3>
+        <p>The Safari-style Firefox layout in the Cutefish glass theme, reworked in this release.</p>
+        <ul>
+          <li><b>Equal-width tabs</b>: every tab keeps the same length, like normal Firefox, whether there are three, five or more. The active tab is underlined in the accent colour.</li>
+          <li><b>Clean URL bar</b>: clicking the glass URL pill expands it into a normal, rounded address bar with a focus ring — no grey rectangle cutting off its bottom. The suggestion panel opens below it as a separate glass card.</li>
+          <li><b>System accent colour</b>: the focus ring and the selected suggestion use the Cutefish accent colour (blue in the clip) instead of Firefox purple.</li>
+          <li>Capsule tabs, the URL pill with reload inside, <b>+</b> and tab overview at the end of the tab strip, Cutefish glass window buttons on a glass toolbar; follows light and dark mode.</li>
+        </ul>
+      </div>
+    </article>
   </div>
 </section>
 
 <section id="features">
   <div class="wrap">
     <h2>What Cuterfish adds</h2>
-    <p class="sub">Every change is part of the installer: sources in <code>overlay/</code>, the login screen in <code>greeter/</code>, translations in <code>po/</code> and the theme scripts in <code>system/</code>.</p>
+    <p class="sub">Every change is part of the installer: sources in <code>overlay/</code>, the login screen in <code>greeter/</code>, translations in <code>po/</code> and the theme and helper scripts in <code>system/</code>.</p>
     <div class="grid">
       <article class="card">
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
@@ -80,13 +207,30 @@
         </ul>
       </article>
       <article class="card">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></div>
-        <h3>Control center and Launchpad</h3>
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="17" cy="18" r="3"/></svg></div>
+        <h3>Live menu bar</h3>
         <ul>
-          <li><b>Grouped control center</b>: symbol-only tiles are 56×56, as tall as the WLAN and Bluetooth cards, and a 2×2 block of symbol tiles matches the 2×2 media tile exactly.</li>
-          <li>Free layout and saved sizes/orders are kept.</li>
-          <li>Both <b>Super</b> keys open the Launchpad; while a window is maximized the dock yields its space.</li>
-          <li>The app <b>info card follows light and dark mode</b>; the menu bar stays readable on light content.</li>
+          <li><b>Settings › Menu Bar</b> page: profile picture (<b>Profile Photo</b>, <b>Distro Logo</b>, <b>Cutefish Logo</b>), menu bar items, Size, Magnification, Glass effect, style <b>Floating</b> or <b>Docked</b> and the background switch — all applied live.</li>
+          <li><b>New items</b>: a <b>Tiling</b> button that toggles tiling mode and a <b>Screenshot</b> button. Right-click any item to remove it from the bar.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg></div>
+        <h3>Tiling &amp; window management</h3>
+        <ul>
+          <li><b>Snap</b> the active window to the left or right half with <b>Command+Ctrl+← / →</b>; the dock yields its space while a window is maximized.</li>
+          <li><b>Tiling mode</b> from the menu bar icon: new windows tile automatically; utility windows (Calculator) stay floating.</li>
+          <li>Both <b>Super</b> keys open the Launchpad; while a window is maximized the dock yields its space; the menu bar stays readable on light content.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></div>
+        <h3>Control Center, notifications &amp; Launchpad</h3>
+        <ul>
+          <li><b>Grouped control center</b>: symbol-only tiles are 56×56, as tall as the WLAN and Bluetooth cards, and a 2×2 block of symbol tiles matches the 2×2 media tile exactly. Free layout and saved sizes/orders are kept.</li>
+          <li><b>Notification center</b>: calendar + notification list in the menu bar clock; <b>Do Not Disturb</b> toggle; <b>one-click clear-all</b> with the trash button; banner popups in the top-right corner.</li>
+          <li><b>Launchpad</b>: pages, search-as-you-type, page dots, app context menu with <b>Delete App</b>, <b>Bulk delete</b> for several apps with a confirmation dialog, and the app <b>info card</b> (package, source, version, install date, size, location) that follows light and dark mode.</li>
+          <li><b>App removal helper</b> <code>/usr/local/bin/cutefish-uninstall-app</code> (desktop file + package manager, refuses critical system packages, guarded by a narrow <code>sudoers</code> rule) is installed by <code>install.sh</code>.</li>
         </ul>
       </article>
       <article class="card">
@@ -94,8 +238,10 @@
         <h3>Firefox Glass</h3>
         <ul>
           <li><b>Safari-style layout for Firefox</b>: capsule tabs (28 px pills in a 34 px strip), one glass <b>URL pill</b> with the reload button inside it, and <b>+</b> plus the tab overview at the end of the tab strip.</li>
-          <li><b>Cutefish glass window buttons</b> (close, minimize, maximize) inside the Firefox window, on a glass toolbar.</li>
-          <li>Follows the system light and dark mode; applied by <code>apply-firefox.sh</code> to every Firefox profile (Thunderbird profiles are skipped).</li>
+          <li><b>Equal-width tabs</b>: all tabs share one width; the active tab is underlined in the accent colour.</li>
+          <li><b>Clean URL bar</b>: on click the pill expands into a normal rounded address bar with the glass suggestion panel below — nothing cuts its bottom edge.</li>
+          <li><b>System accent colour</b>: focus ring and selected suggestion use the Cutefish accent colour instead of purple.</li>
+          <li><b>Cutefish glass window buttons</b> (close, minimize, maximize) inside the Firefox window, on a glass toolbar; follows light and dark mode; applied by <code>apply-firefox.sh</code> to every Firefox profile (Thunderbird profiles are skipped).</li>
         </ul>
       </article>
       <article class="card">
@@ -112,7 +258,7 @@
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M4 9h16M8 13h8"/></svg></div>
         <h3>German translations (de_DE)</h3>
         <ul>
-          <li><b>Compositor</b>: Launchpad delete menu (<i>App löschen</i>, <i>Mehrere löschen</i>, <i>„{n} Apps löschen?“</i>), the app info card (<i>Paket</i>, <i>Quelle</i>, <i>Installiert</i>, <i>Speicherort</i>), menu bar settings, control center tiles (<i>Koffein</i>, <i>Kacheln</i>, <i>Ruhezustand</i>).</li>
+          <li><b>Compositor</b>: Launchpad delete menu (<i>App löschen</i>, <i>Mehrere löschen</i>, <i>„{n} Apps löschen?“</i>), the app info card (<i>Paket</i>, <i>Quelle</i>, <i>Installiert</i>, <i>Speicherort</i>), menu bar settings, tiling and control center tiles (<i>Koffein</i>, <i>Kacheln</i>, <i>Ruhezustand</i>).</li>
           <li><b>Settings</b>: all new pages and Shortcuts descriptions, including <i>Anmeldebildschirm</i>, <i>Kein Bild</i> and <i>Bildschirmfoto</i>.</li>
           <li><b>MacShell login screen</b>: clock date (<i>Sonntag, 27. Dezember</i>), <i>Passwort eingeben</i>, <i>Ruhezustand</i>, <i>Neu starten</i>, <i>Ausschalten</i>, notifications.</li>
         </ul>
@@ -122,7 +268,7 @@
         <h3>One installer, four package managers</h3>
         <ul>
           <li><code>install.sh</code> works on Arch Linux/CachyOS (pacman), Debian/Ubuntu (apt-get), Fedora (dnf) and openSUSE (zypper).</li>
-          <li>The theme scripts, Kvantum/Firefox Glass setup and the MacShell login screen (greetd, sway, quickshell) install on every distribution, not only on Arch.</li>
+          <li>The theme scripts, Kvantum/Firefox Glass setup, the app-removal helper (with its <code>sudoers</code> rule) and the MacShell login screen (greetd, sway, quickshell) install on every distribution, not only on Arch.</li>
           <li><b>Tested on Debian 13 (trixie)</b> in a KVM virtual machine: a complete build and install from a clean system.</li>
         </ul>
       </article>
@@ -132,30 +278,64 @@
 
 <section id="screenshots">
   <div class="wrap">
-    <h2>Screenshots and tour</h2>
-    <p class="sub">From the CachyOS laptop running this build (German locale).</p>
-    <figure class="shot">
-      <video controls autoplay muted loop playsinline poster="img/desktop-dark.png" preload="metadata">
-        <source src="img/cuterfish-tour.mp4" type="video/mp4">
-      </video>
-      <figcaption>Cuterfish tour (17 s): desktop, control center, Login Manager and Firefox Glass.</figcaption>
-    </figure>
+    <h2>Screenshots</h2>
+    <p class="sub">From the CachyOS laptop running this build (English UI, 1920×1280). Video posters and stills are taken from the same session as the clips above.</p>
     <div class="gallery">
       <figure class="shot">
-        <img src="img/desktop-dark.png" alt="Cutefish desktop with dark glass theme, German menu bar and smart-hide dock" loading="lazy">
-        <figcaption>Dark glass desktop: menu bar with German app menus, status icons and dock.</figcaption>
+        <img src="img/desktop.jpg" alt="Cuterfish desktop with dark glass theme, English menu bar and dock" loading="lazy" width="1920" height="1280">
+        <figcaption>Dark glass desktop: menu bar, dock and the blue glass wallpaper.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="img/control-center.png" alt="Grouped control center with WLAN, Bluetooth, volume, display, media and symbol tiles" loading="lazy">
-        <figcaption>Grouped control center: WLAN, Bluetooth, volume, display, media and 56×56 symbol tiles.</figcaption>
+        <img src="img/menubar-settings.jpg" alt="Settings Menu Bar page with the profile picture dropdown open: Profile Picture, Distro Logo, Cutefish Logo" loading="lazy" width="1920" height="1280">
+        <figcaption>Settings › Menu Bar: size, magnification, glass effect, style, background and per-item switches — profile picture dropdown with Distro Logo and Cutefish Logo.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="img/firefox-glass.png" alt="Firefox Glass: capsule tab, glass URL pill with reload inside, + and tab overview, Cutefish glass window buttons" loading="lazy">
-        <figcaption>Firefox Glass: capsule tabs, glass URL pill with reload, + and tab overview, glass window buttons.</figcaption>
+        <img src="img/control-center.jpg" alt="Grouped Control Center: Wi-Fi, Bluetooth, sound, media, display, dark/light, night light, screenshot, caffeine, tile editor" loading="lazy" width="1920" height="1280">
+        <figcaption>Control Center: grouped layout with Wi-Fi, Bluetooth, sound, media, display, night light and the 56×56 symbol tiles.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="img/login-manager.png" alt="Cutefish Settings, Login Manager page in German with live preview and account picture" loading="lazy">
-        <figcaption>Settings › General › Anmeldebildschirm: live preview with the MacShell clock, picture (“Kein Bild” clears it) and clock style.</figcaption>
+        <img src="img/notifications.jpg" alt="Notification center open with calendar and a list of notifications and the clear-all trash button" loading="lazy" width="1920" height="1280">
+        <figcaption>Notification center: calendar, Do Not Disturb, clear-all trash button and the list of arrived notifications.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/launchpad.jpg" alt="Launchpad app grid with page dots and search" loading="lazy" width="1920" height="1280">
+        <figcaption>Launchpad: all apps on pages, search at the top, page dots and Delete Multiple at the bottom.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/launchpad-info.jpg" alt="Launchpad app info card for Firefox showing type, package, version, source, installed, size, location" loading="lazy" width="1920" height="1280">
+        <figcaption>App info card: type, package, version, source, install date, size and location of the desktop file.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/launchpad-delete.jpg" alt="Launchpad bulk delete confirmation dialog asking to delete two apps" loading="lazy" width="1920" height="1280">
+        <figcaption>Bulk delete: pick several apps, confirm “Delete these 2 apps?” and the helper removes them.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/tiling.jpg" alt="Three tiled windows: Files top left, Settings top right, Text Editor across the lower half, Calculator floating" loading="lazy" width="1920" height="1280">
+        <figcaption>Tiling mode: Files and Settings on top, Text Editor tiled into the lower half, Calculator floating above.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/appearance.jpg" alt="Settings Appearance page in dark mode with light, dark and auto options and accent colour dots" loading="lazy" width="1920" height="1280">
+        <figcaption>Settings › Appearance: Light, Dark, Automatic and the accent colour dots.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/light-mode.jpg" alt="Cuterfish Settings in light mode after switching live" loading="lazy" width="1920" height="1280">
+        <figcaption>Light mode: the whole system switches live, including Settings and the menu bar.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/dock.jpg" alt="Settings Dock and Desktop page with the dock floating above the bottom edge" loading="lazy" width="1920" height="1280">
+        <figcaption>Settings › Dock &amp; Desktop: position, display mode, Floating / Docked style; the floating dock above the edge.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/firefox-glass.jpg" alt="Firefox Glass showing the GitHub repository page with five equal-width tabs" loading="lazy" width="1920" height="1280">
+        <figcaption>Firefox Glass: five equal-width tabs, glass URL pill, glass window buttons, dark theme.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/firefox-urlbar.jpg" alt="Firefox Glass URL bar focused with search suggestions highlighted in the system accent blue" loading="lazy" width="1920" height="1280">
+        <figcaption>URL bar in use: clean expanded pill and suggestions highlighted in the system accent colour (blue).</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/login-manager.png" alt="Cutefish Settings, Login Manager page with live preview and account picture" loading="lazy">
+        <figcaption>Settings › General › Login Manager: live preview with the MacShell clock, picture (“No Picture” clears it) and clock style.</figcaption>
       </figure>
     </div>
   </div>
@@ -181,12 +361,12 @@
       </div>
       <div class="step">
         <div>
-          <p>It installs the MacShell login screen (greetd, sway, quickshell), then runs the theme scripts: Cutefish glass theme, GTK/Kvantum setup, Firefox Glass (<code>apply-firefox.sh</code>), and the Liquid Glass SDDM theme where SDDM is used.</p>
+          <p>It installs the app-removal helper <code>/usr/local/bin/cutefish-uninstall-app</code> with its narrow <code>sudoers</code> rule (used by <b>Delete App</b> in the Launchpad), the MacShell login screen (greetd, sway, quickshell), then runs the theme scripts: Cutefish glass theme, GTK/Kvantum setup, Firefox Glass (<code>apply-firefox.sh</code>), and the Liquid Glass SDDM theme where SDDM is used.</p>
         </div>
       </div>
       <div class="step">
         <div>
-          <p>Log out or reboot and choose <strong>Cutefish (Wayland)</strong> at the login screen. The log is at <code>~/cuterfish-build/install.log</code>.</p>
+          <p>Log out or reboot and choose <strong>Cutefish (Wayland)</strong> at the login screen — the new compositor features (glass Launchpad info card and the updated translations) load with the new session. The log is at <code>~/cuterfish-build/install.log</code>.</p>
         </div>
       </div>
     </div>
@@ -195,7 +375,7 @@
     <pre class="code"><span class="c"># build from your own forks of the Cutefish repositories</span>
 ./install.sh --repo-base https://github.com/your-account
 
-<span class="c"># only the theme and login screen on an existing Cutefish 1.0</span>
+<span class="c"># only the theme, helper and login screen on an existing Cutefish 1.0</span>
 ./install.sh --skip-desktop --skip-deps
 
 <span class="c"># core desktop only, 4 compile jobs, no questions</span>
@@ -219,7 +399,7 @@
         <tbody>
           <tr><td><code>--full</code></td><td>Default. Core desktop and all Cutefish desktop apps (file manager, terminal, text editor, calendar, calculator, clock, system monitor, video player, disk utility, preview, Qt plugins).</td></tr>
           <tr><td><code>--minimal</code></td><td>Core desktop only (toolkit, framework, icons, core, file manager, terminal, portal, settings, compositor, wallpapers). No extra apps.</td></tr>
-          <tr><td><code>--skip-desktop</code></td><td>Do not clone, build or install Cutefish. Install or update only the theme and the login screen on a machine that already runs Cutefish 1.0.</td></tr>
+          <tr><td><code>--skip-desktop</code></td><td>Do not clone, build or install Cutefish. Install or update only the theme, the app-removal helper and the login screen on a machine that already runs Cutefish 1.0.</td></tr>
           <tr><td><code>--skip-enhancements</code></td><td>Do not run the theme, GTK and SDDM setup scripts.</td></tr>
           <tr><td><code>--no-greeter</code></td><td>Do not install the MacShell login screen (greetd, sway, quickshell).</td></tr>
           <tr><td><code>--no-xwayland</code></td><td>Build the compositor without XWayland and skip <code>xorg-xwayland</code> / <code>xwayland</code>.</td></tr>
@@ -245,18 +425,18 @@
         <h3>Verified</h3>
         <ul>
           <li><b>CachyOS laptop</b>: the Cuterfish compositor, toolkit, settings, greeter and core sources build and run as part of the desktop; the German compositor, settings and greeter catalogs compile with <code>msgfmt</code> and are installed.</li>
+          <li><b>Six feature videos</b> were recorded on the running laptop in English (desktop 2): live menu bar, notification center and Control Center, Launchpad app management, tiling, Settings appearance/dock and Firefox Glass.</li>
+          <li><b>App removal helper</b>: <code>cutefish-uninstall-app</code> removed two demo apps through the Launchpad bulk delete (log in <code>~/.cache/cutefish-uninstall.log</code>); <code>bash -n</code> passes for <code>install.sh</code> and the helper; <code>--dry-run</code> verified the helper and <code>sudoers</code> installation steps.</li>
+          <li><b>Firefox Glass</b> was checked in Firefox with the Cutefish theme in dark and light mode: equal-width tabs, clean URL bar, system accent colour.</li>
           <li><b>Debian 13 (trixie), KVM virtual machine</b>: <code>./install.sh</code> ran from a clean system — packages, clones, build, install, MacShell login screen and the theme scripts on apt. (The virtual machine's cloud kernel has no GPU driver, so the desktop itself was not started there.)</li>
-          <li>Firefox Glass was checked in Firefox with the Cutefish theme in dark and light mode.</li>
-          <li><code>install.sh</code> passes <code>bash -n</code>; <code>--help</code>, <code>--dry-run</code> and bad-option handling were run.</li>
-          <li>The screenshots and the tour video come from the running laptop in German (desktop 2).</li>
         </ul>
       </div>
       <div class="card warn">
         <h3>Not verified here</h3>
         <ul>
+          <li>The <b>glass Launchpad info card</b> and the newest compositor translation strings are built and installed; the running session loads them at the next login. The video shows the previous info card with the same fields.</li>
           <li>Fedora and openSUSE package names are best effort; the Debian/Ubuntu list was checked on Debian 13. If a package name differs, install the matching development package and rerun with <code>--skip-deps</code>.</li>
-          <li>The display-off handover and the new compositor translation strings are compiled in the virtual machine and on the laptop; they take effect after the next login (or reboot) and were not yet seen running.</li>
-          <li>Wake from suspend is not covered by the display-off handover.</li>
+          <li>The display-off handover and wake from suspend are not covered by the recordings; <code>Super+L</code> still locks without closing apps.</li>
         </ul>
       </div>
     </div>

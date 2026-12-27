@@ -173,18 +173,56 @@ fi
 
 user_js_src="$SYSTEM_THEMES_DIR/firefox/user.js"
 user_chrome_src="$SYSTEM_THEMES_DIR/firefox/userChrome.css"
-[[ -f $user_js_src && -f $user_chrome_src ]] || die "Firefox theme files are missing from $SYSTEM_THEMES_DIR/firefox."
+user_content_src="$SYSTEM_THEMES_DIR/firefox/userContent.css"
+[[ -f $user_js_src && -f $user_chrome_src && -f $user_content_src ]] || die "Firefox theme files are missing from $SYSTEM_THEMES_DIR/firefox."
 
 start_marker="// >>> Cutefish Enhancements (managed; remove to revert) >>>"
 end_marker="// <<< Cutefish Enhancements <<<"
+css_start_marker="/* >>> Cutefish Enhancements (managed; remove to revert) >>> */"
+css_end_marker="/* <<< Cutefish Enhancements <<< */"
 block_file=$(mktemp)
-cleanup_block() { rm -f "$block_file"; }
-trap cleanup_block EXIT
+user_chrome_file=$(mktemp)
+user_content_file=$(mktemp)
+cleanup_temps() { rm -f "$block_file" "$user_chrome_file" "$user_content_file"; }
+trap cleanup_temps EXIT
 {
     printf '%s\n' "$start_marker"
     cat "$user_js_src"
     printf '%s\n' "$end_marker"
 } > "$block_file"
+
+# The accent colour chosen in Cutefish Settings > Appearance becomes Firefox's
+# accent: links and URLs in the URL bar dropdown, focus rings and selection.
+# The index order matches overlay/cutefish-toolkit/src/ui/theme.h (accent).
+accent_hex=#1A76FF
+accent_conf="$TARGET_HOME/.config/cutefish/services.conf"
+if [[ -r $accent_conf ]]; then
+    accent_index=$(awk -F= '
+        /^\[/ { sec = $0; gsub(/^\[|\]$/, "", sec); next }
+        sec == "Appearance" {
+            key = $1; gsub(/^[ \t]+|[ \t]+$/, "", key)
+            if (key == "AccentColor") {
+                v = $2; gsub(/^[ \t]+|[ \t\r]+$/, "", v); print v
+            }
+        }
+    ' "$accent_conf" | tail -n 1)
+    case $accent_index in
+        0) accent_hex=#1A76FF ;;
+        1) accent_hex=#FF5C6D ;;
+        2) accent_hex=#35BF56 ;;
+        3) accent_hex=#8266FF ;;
+        4) accent_hex=#CA64AC ;;
+        5) accent_hex=#FEA042 ;;
+        6) accent_hex=#4F596B ;;
+    esac
+fi
+sed "s/__CF_ACCENT__/${accent_hex}/g" "$user_chrome_src" > "$user_chrome_file"
+{
+    printf '%s\n' "$css_start_marker"
+    sed "s/__CF_ACCENT__/${accent_hex}/g" "$user_content_src"
+    printf '%s\n' "$css_end_marker"
+} > "$user_content_file"
+info "Firefox accent colour: $accent_hex"
 
 for dir in "${profiles[@]}"; do
     name=$(basename "$dir")
@@ -201,7 +239,8 @@ for dir in "${profiles[@]}"; do
 
     replace_managed_block "$dir/user.js" "$start_marker" "$end_marker" "$block_file"
     mkdir -p "$dir/chrome"
-    install -m 644 "$user_chrome_src" "$dir/chrome/userChrome.css"
+    install -m 644 "$user_chrome_file" "$dir/chrome/userChrome.css"
+    replace_managed_block "$dir/chrome/userContent.css" "$css_start_marker" "$css_end_marker" "$user_content_file"
     printf '%s\n' "$name" >> "$backup/tuned-profiles.txt"
 done
 

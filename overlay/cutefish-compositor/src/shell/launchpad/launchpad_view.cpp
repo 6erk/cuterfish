@@ -24,6 +24,9 @@
 #include "shell/common/app_launcher.h"
 #include "shell/common/application_badges.h"
 #include "shell/common/file_theme_icon.h"
+#include "shell/shell_data.h"
+#include "shell/shell_host.h"
+#include "shell/shell_window.h"
 #include "shell/launchpad/launchpad.h"
 #include "shell/launchpad/launchpad_cell.h"
 #include "shell/launchpad/launchpad_folder_view.h"
@@ -32,6 +35,8 @@
 #include "shell/launchpad/launchpad_wallpaper.h"
 #include "ui/application.h"
 #include "ui/drag.h"
+#include "ui/embedded_window.h"
+#include "ui/header_button.h"
 #include "ui/icon.h"
 #include "ui/keys.h"
 #include "ui/label.h"
@@ -587,15 +592,31 @@ private:
     int m_action = 0;
 };
 
-// The app info card: a white rounded panel over a dimmed launchpad, like the
-// file manager's properties dialog. Asynchronous lookups fill the rows in.
-class LaunchpadInfoOverlay final : public ui::View
+// The app info card floats on the same frosted glass as the file manager's
+// Quick Look card ("Schreibtisch"): a glass lens that blurs the launchpad
+// behind it, a faint tint and a hairline outline, with the round glass close
+// button of Cutefish windows. The card lives in its own popup window (made in
+// LaunchpadView) so the compositor can blur the launchpad through it;
+// asynchronous lookups fill the rows in.
+static constexpr double kCardRadius = 18;
+static constexpr double kCardWidth = 440;
+static constexpr double kMinCardWidth = 260;
+static constexpr double kPad = 28;
+static constexpr double kHeaderTop = 26;
+static constexpr double kIconSize = 64;
+static constexpr double kColumnGap = 14;
+static constexpr double kRowGap = 10;
+static constexpr double kDividerGap = 18;
+static constexpr double kBottomPad = 26;
+static constexpr double kCloseSize = 30;
+
+class LaunchpadInfoCard final : public ui::View
 {
 public:
-    LaunchpadInfoOverlay()
+    LaunchpadInfoCard()
     {
         setName("launchpad-info");
-        m_icon = addChild<FileThemeIcon>(std::string(), 64);
+        m_icon = addChild<FileThemeIcon>(std::string(), kIconSize);
         m_name = addChild<ui::Label>();
         m_name->setFontSize(17);
         m_name->setWeight(600);
@@ -612,12 +633,21 @@ public:
                 m_rowValues[i]->setWrapAnywhere(true);
             }
         }
+        m_close = addChild<ui::HeaderButton>("close", kCloseSize);
+        m_close->setWindowControl(true);
+        m_close->onClicked = [this] {
+            if (onClose)
+                onClose();
+        };
         applyTheme();
         retranslate();
-        setVisible(false);
     }
 
     std::function<void()> onClose;
+    // The card wants another size for its content.
+    std::function<void()> onSizeChanged;
+    // The system switched between light and dark: the window's glass follows.
+    std::function<void()> onThemeChanged;
 
     void reset(const std::string &name, const std::string &icon, const std::string &loading)
     {
@@ -630,10 +660,9 @@ public:
             m_rowLabels[i]->setVisible(true);
         }
         applyTheme();
-        setVisible(true);
-        if (geometry().width > 0)
-            layout();
         requestLayout();
+        if (onSizeChanged)
+            onSizeChanged();
     }
 
     void setValue(int row, const std::string &value)
@@ -644,9 +673,9 @@ public:
         const bool shown = !value.empty();
         m_rowValues[row]->setVisible(shown);
         m_rowLabels[row]->setVisible(shown);
-        if (geometry().width > 0)
-            layout();
         requestLayout();
+        if (onSizeChanged)
+            onSizeChanged();
     }
 
     void retranslate()
@@ -660,10 +689,45 @@ public:
         requestLayout();
     }
 
+    // The size the card wants within `maxWidth` x `maxHeight`; the popup
+    // window takes it, so the glass hugs the content like Quick Look's card.
+    ui::SizeF preferredSize(double maxWidth, double maxHeight)
+    {
+        const double width = std::clamp(std::min(kCardWidth, maxWidth - 40), kMinCardWidth, kCardWidth);
+        const double contentWidth = width - 2 * kPad;
+        double labelWidth = 64;
+        for (int i = 0; i < kInfoRowCount; ++i) {
+            if (m_rowLabels[i]->isVisible())
+                labelWidth = std::max(labelWidth, std::ceil(m_rowLabels[i]->sizeHint().width));
+        }
+        m_labelWidth = labelWidth;
+        m_valueWidth = std::max(80.0, contentWidth - labelWidth - kColumnGap);
+        // Keep the app name clear of the close button in the top right corner.
+        m_nameWidth = std::max(60.0, m_valueWidth - 46);
+        double rowsHeight = 0;
+        int visibleRows = 0;
+        for (int i = 0; i < kInfoRowCount; ++i) {
+            if (!m_rowLabels[i]->isVisible() || !m_rowValues[i]->isVisible())
+                continue;
+            const double valueHeight = m_rowValues[i]->heightForWidth(m_valueWidth);
+            const double rowHeight = std::max({16.0, m_rowLabels[i]->sizeHint().height, valueHeight});
+            if (visibleRows > 0)
+                rowsHeight += kRowGap;
+            rowsHeight += rowHeight;
+            ++visibleRows;
+        }
+        const double headerHeight = std::max(kIconSize, m_name->heightForWidth(m_nameWidth));
+        double height = kHeaderTop + headerHeight + kDividerGap + rowsHeight + kBottomPad;
+        if (height > maxHeight - 24)
+            height = std::max(140.0, maxHeight - 24);
+        return {width, height};
+    }
+
     bool acceptsPointer() const override { return true; }
 
 protected:
-    // The card follows the system light and dark mode, like the app grid.
+    // The labels follow the system light and dark mode; the glass of the
+    // window follows through onThemeChanged.
     void applyTheme()
     {
         m_themeGeneration = ui::Theme::generation();
@@ -677,124 +741,106 @@ protected:
         }
     }
 
-    // The close button sits in the card's top right corner, clear of the icon.
-    ui::RectF closeRect() const { return {m_card.x + m_card.width - 16 - 30, m_card.y + 16, 30, 30}; }
-
     void layout() override
     {
         const double width = geometry().width;
-        const double height = geometry().height;
-        const double cardWidth = std::clamp(std::min(440.0, width - 40), 260.0, 460.0);
-        const double pad = 28;
-        const double contentWidth = cardWidth - 2 * pad;
-        double labelWidth = 64;
-        for (int i = 0; i < kInfoRowCount; ++i) {
-            if (m_rowLabels[i]->isVisible())
-                labelWidth = std::max(labelWidth, std::ceil(m_rowLabels[i]->sizeHint().width));
-        }
-        const double iconSize = 64;
-        const double gap = 14;
-        const double valueWidth = std::max(80.0, contentWidth - labelWidth - gap);
-        // Keep the app name clear of the close button in the top right corner.
-        const double nameWidth = std::max(60.0, valueWidth - 46);
-        const double nameHeight = std::max(iconSize, m_name->heightForWidth(nameWidth));
-        const double headerTop = 26;
-        const double headerHeight = nameHeight;
-        double rowHeights[kInfoRowCount] = {};
-        double rowsHeight = 0;
-        int visibleRows = 0;
-        for (int i = 0; i < kInfoRowCount; ++i) {
-            if (!m_rowLabels[i]->isVisible() || !m_rowValues[i]->isVisible())
-                continue;
-            const double valueHeight = m_rowValues[i]->heightForWidth(valueWidth);
-            rowHeights[i] = std::max({16.0, m_rowLabels[i]->sizeHint().height, valueHeight});
-            if (visibleRows > 0)
-                rowsHeight += 10;
-            rowsHeight += rowHeights[i];
-            ++visibleRows;
-        }
-        const double dividerGap = 18;
-        double cardHeight = headerTop + headerHeight + dividerGap + rowsHeight + 26;
-        if (cardHeight > height - 24)
-            cardHeight = std::max(140.0, height - 24);
-        const double x = std::floor((width - cardWidth) / 2);
-        const double cardY = std::max(12.0, std::floor((height - cardHeight) / 2));
-        m_card = {x, cardY, cardWidth, cardHeight};
-        const double contentX = x + pad;
-        const double iconY = cardY + headerTop + (headerHeight - iconSize) / 2;
-        m_icon->setGeometry({contentX + labelWidth - iconSize, iconY, iconSize, iconSize});
-        const double nameY = cardY + headerTop + (headerHeight - nameHeight) / 2;
-        m_name->setGeometry({contentX + labelWidth + gap, nameY, nameWidth, nameHeight});
-        m_dividerY = cardY + headerTop + headerHeight + dividerGap / 2;
-        double rowY = cardY + headerTop + headerHeight + dividerGap;
+        const double contentX = kPad;
+        const double headerHeight = std::max(kIconSize, m_name->heightForWidth(m_nameWidth));
+        m_close->setGeometry({width - 16 - kCloseSize, 16, kCloseSize, kCloseSize});
+        const double iconY = kHeaderTop + (headerHeight - kIconSize) / 2;
+        m_icon->setGeometry({contentX + m_labelWidth - kIconSize, iconY, kIconSize, kIconSize});
+        const double nameHeight = m_name->heightForWidth(m_nameWidth);
+        const double nameY = kHeaderTop + (headerHeight - nameHeight) / 2;
+        m_name->setGeometry({contentX + m_labelWidth + kColumnGap, nameY, m_nameWidth, nameHeight});
+        m_dividerY = std::floor(kHeaderTop + headerHeight + kDividerGap / 2) + 0.5;
+        double rowY = kHeaderTop + headerHeight + kDividerGap;
         for (int i = 0; i < kInfoRowCount; ++i) {
             if (!m_rowLabels[i]->isVisible() || !m_rowValues[i]->isVisible())
                 continue;
             const double labelHeight = m_rowLabels[i]->sizeHint().height;
-            m_rowLabels[i]->setGeometry({contentX, rowY + (rowHeights[i] - labelHeight) / 2, labelWidth,
-                                         labelHeight});
-            m_rowValues[i]->setGeometry({contentX + labelWidth + gap, rowY, valueWidth, rowHeights[i]});
-            rowY += rowHeights[i] + 10;
+            const double valueHeight = m_rowValues[i]->heightForWidth(m_valueWidth);
+            const double rowHeight = std::max({16.0, labelHeight, valueHeight});
+            m_rowLabels[i]->setGeometry({contentX, rowY + (rowHeight - labelHeight) / 2, m_labelWidth, labelHeight});
+            m_rowValues[i]->setGeometry({contentX + m_labelWidth + kColumnGap, rowY, m_valueWidth, rowHeight});
+            rowY += rowHeight + kRowGap;
         }
     }
 
     void paint(ui::Painter &painter) override
     {
-        if (m_themeGeneration != ui::Theme::generation())
+        if (m_themeGeneration != ui::Theme::generation()) {
             applyTheme();
+            if (onThemeChanged)
+                onThemeChanged();
+        }
         const bool dark = ui::Theme::current().darkMode;
         const double scale = painter.scale();
-        painter.fillRect(localRect(), ui::Color {0, 0, 0, dark ? uint8_t(150) : uint8_t(128)});
-        painter.drawSmoothRectangle(m_card, 18, dark ? ui::Color {44, 44, 46, 248} : ui::Color {250, 250, 251, 255}, 1,
-                                    dark ? ui::Color {255, 255, 255, 30} : ui::Color {0, 0, 0, 30});
-        const ui::RectF close = closeRect();
-        painter.fillEllipse(close, dark ? ui::Color {255, 255, 255, 30} : ui::Color {233, 233, 236, 255});
-        const double cx = close.x + close.width / 2;
-        const double cy = close.y + close.height / 2;
-        const double arm = 5.5;
-        const ui::Color glyph = dark ? ui::Color {230, 230, 235, 255} : ui::Color {70, 70, 75, 255};
-        painter.drawLine({cx - arm, cy - arm}, {cx + arm, cy + arm}, glyph, 1.8 * scale);
-        painter.drawLine({cx + arm, cy - arm}, {cx - arm, cy + arm}, glyph, 1.8 * scale);
-        painter.fillRect({m_card.x + 28, m_dividerY, m_card.width - 56, 1 / scale},
+        // A hairline rim on the glass, as the Quick Look card has.
+        const double inset = 0.5 / scale;
+        painter.drawSmoothRectangle(localRect().adjusted(inset, inset, -inset, -inset), kCardRadius,
+                                    ui::Color {0, 0, 0, 0}, 1,
+                                    dark ? ui::Color {255, 255, 255, 34} : ui::Color {255, 255, 255, 130});
+        painter.fillRect({kPad, m_dividerY, geometry().width - 2 * kPad, 1 / scale},
                          dark ? ui::Color {255, 255, 255, 26} : ui::Color {0, 0, 0, 22});
-    }
-
-    void pointerPress(const ui::PointerEvent &event) override
-    {
-        if (event.button != ui::MouseButton::Left)
-            return;
-        if (containsPoint(closeRect(), event.position))
-            m_action = 1;
-        else if (!containsPoint(m_card, event.position))
-            m_action = 2;
-        else
-            m_action = 0;
-    }
-
-    void pointerRelease(const ui::PointerEvent &event) override
-    {
-        const int action = std::exchange(m_action, 0);
-        if (event.button != ui::MouseButton::Left || action == 0)
-            return;
-        const bool inside = action == 1 ? containsPoint(closeRect(), event.position)
-                                        : !containsPoint(m_card, event.position);
-        if (inside && onClose)
-            onClose();
     }
 
 private:
     FileThemeIcon *m_icon = nullptr;
     ui::Label *m_name = nullptr;
+    ui::HeaderButton *m_close = nullptr;
     ui::Label *m_rowLabels[kInfoRowCount] = {};
     ui::Label *m_rowValues[kInfoRowCount] = {};
-    ui::RectF m_card;
+    double m_labelWidth = 64;
+    double m_valueWidth = 300;
+    double m_nameWidth = 260;
     double m_dividerY = 0;
-    int m_action = 0;
     uint64_t m_themeGeneration = 0;
 };
 
-LaunchpadView::LaunchpadView(Launchpad &launchpad, LaunchpadWallpaper &wallpaper, ApplicationBadges &badges)
-    : m_launchpad(launchpad)
+// Dims the launchpad behind the info card and closes the card on a press
+// outside it (the card itself is a popup window above this view).
+class LaunchpadInfoScrim final : public ui::View
+{
+public:
+    LaunchpadInfoScrim()
+    {
+        setName("launchpad-info-scrim");
+        setVisible(false);
+    }
+
+    std::function<void()> onClose;
+
+    bool acceptsPointer() const override { return true; }
+
+protected:
+    // The scrim follows the system light and dark mode, like the card.
+    void paint(ui::Painter &painter) override
+    {
+        const bool dark = ui::Theme::current().darkMode;
+        painter.fillRect(localRect(), ui::Color {0, 0, 0, dark ? uint8_t(150) : uint8_t(128)});
+    }
+
+    void pointerPress(const ui::PointerEvent &event) override
+    {
+        if (event.button == ui::MouseButton::Left)
+            m_pressed = true;
+    }
+
+    void pointerRelease(const ui::PointerEvent &event) override
+    {
+        const bool pressed = std::exchange(m_pressed, false);
+        if (pressed && event.button == ui::MouseButton::Left && onClose)
+            onClose();
+    }
+
+private:
+    bool m_pressed = false;
+};
+
+LaunchpadView::LaunchpadView(Launchpad &launchpad, LaunchpadWallpaper &wallpaper, ApplicationBadges &badges,
+                             ShellHost *host)
+    : m_host(host)
+    , m_launchpad(launchpad)
     , m_wallpaper(wallpaper)
     , m_badges(badges)
     , m_editTimer(core::mainLoop())
@@ -830,8 +876,8 @@ LaunchpadView::LaunchpadView(Launchpad &launchpad, LaunchpadWallpaper &wallpaper
     m_confirm = addChild<LaunchpadConfirmOverlay>();
     m_confirm->onCancel = [this] { dismissConfirm(); };
     m_confirm->onDelete = [this] { acceptDelete(); };
-    m_info = addChild<LaunchpadInfoOverlay>();
-    m_info->onClose = [this] { closeInfo(); };
+    m_infoScrim = addChild<LaunchpadInfoScrim>();
+    m_infoScrim->onClose = [this] { closeInfo(); };
 
     m_editTimer.setInterval(std::chrono::milliseconds(16));
     m_editTimer.onTimeout = [this] { updateEditJiggle(); };
@@ -903,6 +949,9 @@ LaunchpadView::~LaunchpadView()
 {
     *m_alive = false;
     m_subscriptions.clear();
+    m_info = nullptr;
+    m_infoScrim = nullptr;
+    m_infoWindow.reset();
     m_menu.reset();
     m_scroller.reset();
 }
@@ -1110,11 +1159,80 @@ void LaunchpadView::closeInfo()
 {
     ++m_infoGeneration;
     m_infoProcess.reset();
-    if (m_info && m_info->isVisible()) {
-        m_info->setVisible(false);
-        requestLayout();
+    if (m_infoOpen) {
+        m_infoOpen = false;
+        if (m_infoWindow)
+            m_infoWindow->hide();
+        if (m_infoScrim) {
+            m_infoScrim->setVisible(false);
+            requestLayout();
+        }
     }
     setFocus();
+}
+
+// The glass of the info card, as the file manager's Quick Look card
+// ("Schreibtisch") has it: a strong frost, a soft bend and a faint tint, white
+// in the light scheme and dark in the dark scheme.
+static render::GlassParams infoCardGlass(bool dark)
+{
+    render::GlassParams glass = fishuiGlass();
+    glass.blurSigma = glassFixed(4.4);
+    glass.displacement = glassFixed(21.6);
+    glass.chroma = glassFixed(0.03);
+    glass.saturation = glassFixed(1.0);
+    if (dark) {
+        glass.tintRed = glassFixed(0.18);
+        glass.tintGreen = glassFixed(0.18);
+        glass.tintBlue = glassFixed(0.20);
+    } else {
+        glass.tintRed = glassFixed(1.0);
+        glass.tintGreen = glassFixed(1.0);
+        glass.tintBlue = glassFixed(1.0);
+    }
+    glass.tintAlpha = glassFixed(0.7);
+    return glass;
+}
+
+// The info card's popup window takes the size the card wants for its content
+// and sits centred in the launchpad.
+void LaunchpadView::layoutInfoWindow()
+{
+    if (!m_infoWindow || !m_info)
+        return;
+    const double areaWidth = std::max(1.0, geometry().width);
+    const double areaHeight = std::max(1.0, geometry().height);
+    const ui::SizeF wanted = m_info->preferredSize(areaWidth, areaHeight);
+    const double width = std::max(1.0, std::round(wanted.width));
+    const double height = std::max(1.0, std::round(wanted.height));
+    ui::PopupPlacement placement;
+    placement.anchorRect = {std::floor((areaWidth - width) / 2),
+                            std::max(12.0, std::floor((areaHeight - height) / 2)), 0, 0};
+    placement.anchor = ui::PopupAnchor::TopLeft;
+    placement.gravity = ui::PopupAnchor::BottomRight;
+    placement.flipX = placement.flipY = placement.slide = false;
+    if (m_infoWindow->size().width != width || m_infoWindow->size().height != height)
+        m_infoWindow->resize({width, height});
+    m_infoWindow->setPopupPlacement(placement);
+    applyInfoGlass();
+}
+
+// Sets the popup's own glass: the compositor blurs the launchpad behind the
+// card through it, so the icons and wallpaper show through, frosted, as the
+// browser does behind Quick Look.
+void LaunchpadView::applyInfoGlass()
+{
+    if (!m_host || !m_infoWindow)
+        return;
+    ShellWindow *popup = m_host->windowFor(static_cast<ui::EmbeddedWindow *>(m_infoWindow.get()));
+    if (!popup)
+        return;
+    const ui::SizeF size = m_infoWindow->size();
+    if (size.width <= 0 || size.height <= 0)
+        return;
+    const base::Rect rect(0, 0, std::max(1, int(std::lround(size.width))),
+                          std::max(1, int(std::lround(size.height))));
+    popup->setBackgroundBlur(rect, int(std::lround(kCardRadius)), infoCardGlass(ui::Theme::current().darkMode));
 }
 
 void LaunchpadView::startInfoProcess(
@@ -1153,22 +1271,39 @@ void LaunchpadView::startInfoProcess(
 
 void LaunchpadView::showInfo(const std::string &id)
 {
-    if (!m_info)
-        return;
     const LaunchpadModel &model = m_launchpad.applications();
     const LaunchpadItem *item = model.item(id);
-    if (!item || item->isFolder())
+    if (!item || item->isFolder() || !window())
         return;
     if (m_menu)
         m_menu->close();
     ++m_infoGeneration;
     m_infoProcess.reset();
+    if (!m_infoWindow) {
+        ui::PopupPlacement placement;
+        placement.anchor = ui::PopupAnchor::TopLeft;
+        placement.gravity = ui::PopupAnchor::BottomRight;
+        placement.flipX = placement.flipY = placement.slide = false;
+        m_infoWindow = ui::Window::createPopup(window(), placement, false);
+        m_infoWindow->setBackgroundColor(ui::Color {0, 0, 0, 0});
+        auto card = std::make_unique<LaunchpadInfoCard>();
+        m_info = card.get();
+        m_info->onClose = [this] { closeInfo(); };
+        m_info->onSizeChanged = [this] { layoutInfoWindow(); };
+        m_info->onThemeChanged = [this] { applyInfoGlass(); };
+        m_infoWindow->setContentView(std::move(card));
+    }
 
     const std::string name = item->name.empty() ? id : item->name;
     const std::string icon = item->iconName.empty() ? std::string("application-x-executable") : item->iconName;
     m_info->reset(name, icon, tr("Checking…"));
-    m_info->setGeometry(localRect());
-    raiseChild(m_info);
+    m_infoOpen = true;
+    m_infoScrim->setVisible(true);
+    raiseChild(m_infoScrim);
+    requestLayout();
+    layoutInfoWindow();
+    m_infoWindow->show();
+    applyInfoGlass();
     setFocus();
 
     const std::shared_ptr<const base::DesktopEntry> entry = model.desktopEntry(id);
@@ -1428,9 +1563,11 @@ void LaunchpadView::layout()
     m_confirm->setGeometry(localRect());
     if (m_confirm->isVisible())
         raiseChild(m_confirm);
-    m_info->setGeometry(localRect());
-    if (m_info->isVisible())
-        raiseChild(m_info);
+    m_infoScrim->setGeometry(localRect());
+    if (m_infoScrim->isVisible())
+        raiseChild(m_infoScrim);
+    if (m_infoOpen)
+        layoutInfoWindow();
 }
 
 void LaunchpadView::paint(ui::Painter &painter)
@@ -1454,7 +1591,10 @@ void LaunchpadView::retranslate()
     m_editButton->retranslate();
     m_selectionBar->retranslate();
     m_confirm->retranslate();
-    m_info->retranslate();
+    if (m_info) {
+        m_info->retranslate();
+        layoutInfoWindow();
+    }
     requestLayout();
 }
 
@@ -1887,7 +2027,7 @@ bool LaunchpadView::searchKey(uint32_t key)
 bool LaunchpadView::keyPress(const ui::KeyEvent &event)
 {
     const uint32_t modifiers = event.modifiers & ~uint32_t(ui::ShiftModifier);
-    if (m_info && m_info->isVisible()) {
+    if (m_infoOpen) {
         if (event.key == ui::key::Escape)
             closeInfo();
         return true;
