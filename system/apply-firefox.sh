@@ -33,6 +33,8 @@ declare -A seen_profiles=()
 add_profile_dir() {
     local dir=$1
     [[ -n $dir && -d $dir && -f "$dir/prefs.js" ]] || return 0
+    # Thunderbird profiles also have a prefs.js file; never touch them.
+    case $dir in *thunderbird*|*Thunderbird*) return 0 ;; esac
     dir=$(cd "$dir" && pwd -P) || return 0
     [[ -n ${seen_profiles[$dir]:-} ]] && return 0
     seen_profiles[$dir]=1

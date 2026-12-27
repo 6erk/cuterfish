@@ -1365,6 +1365,14 @@ bool CompositorShell::initDisplay()
         m_sessionController.requestLock();
         m_secureScene.finishTransition();
     };
+    // Display off for idleness: when someone comes back, the session ends and the
+    // login screen (the MacShell greeter, started by greetd) takes over instead of
+    // Cutefish's own lock screen. A failed request keeps the lock screen.
+    m_displayRuntime->handoverOnWake = [this] {
+        if (m_options.login || m_sessionController.state() == session::SessionState::Login)
+            return;
+        m_sleepLock.endSessionToGreeter();
+    };
     m_displayRuntime->capturePending = [this](const std::string &output) {
         return m_globals->imageCapture()->hasPending(output);
     };

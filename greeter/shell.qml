@@ -14,6 +14,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Greetd
+import "I18n.js" as I18n
 
 ShellRoot {
     id: root
@@ -253,9 +254,9 @@ ShellRoot {
                 Row {
                     anchors { right: parent.right; bottom: parent.bottom; rightMargin: 32 * win.u; bottomMargin: 30 * win.u }
                     spacing: 10 * win.u
-                    Chip { u: win.u; label: "Sleep";     onClicked: { if (!root.preview) Quickshell.execDetached(["systemctl", "suspend"]); } }
-                    Chip { u: win.u; label: "Restart";   onClicked: { if (!root.preview) Quickshell.execDetached(["systemctl", "reboot"]); } }
-                    Chip { u: win.u; label: "Shut Down"; onClicked: { if (!root.preview) Quickshell.execDetached(["systemctl", "poweroff"]); } }
+                    Chip { u: win.u; label: I18n.tr("Sleep");     onClicked: { if (!root.preview) Quickshell.execDetached(["systemctl", "suspend"]); } }
+                    Chip { u: win.u; label: I18n.tr("Restart");   onClicked: { if (!root.preview) Quickshell.execDetached(["systemctl", "reboot"]); } }
+                    Chip { u: win.u; label: I18n.tr("Shut Down"); onClicked: { if (!root.preview) Quickshell.execDetached(["systemctl", "poweroff"]); } }
                 }
             }
         }

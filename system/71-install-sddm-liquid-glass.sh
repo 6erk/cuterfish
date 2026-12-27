@@ -23,7 +23,8 @@ fi
 
 init_sudo
 init_target
-command -v pacman >/dev/null 2>&1 || die "pacman is not installed."
+PKG=$(pkg_manager || true)
+[[ -n $PKG ]] || die "No supported package manager found."
 
 theme_source="$SCRIPT_DIR/sddm/cutefish-liquid-glass"
 [[ -f "$theme_source/Main.qml" && -f "$theme_source/metadata.desktop" ]] || \
@@ -39,7 +40,7 @@ done
 
 if [[ ${CUTEFISH_SETUP_DM:-1} != 0 ]] && ! pkg_installed sddm; then
     info "Installing SDDM"
-    as_root pacman -S --needed --noconfirm sddm || die "Could not install sddm."
+    pkg_install sddm || warn "Could not install sddm; install it yourself and rerun."
 fi
 
 theme_dir=/usr/share/sddm/themes/cutefish-liquid-glass

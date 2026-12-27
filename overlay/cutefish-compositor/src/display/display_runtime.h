@@ -90,6 +90,10 @@ public:
     }
 
     std::function<void()> lockRequested;
+    // Called after the outputs were woken by user input, so the session can hand
+    // the seat to the login screen (the MacShell greeter) instead of keeping the
+    // compositor's own lock screen.
+    std::function<void()> handoverOnWake;
     // A rotation's transition waits for it as for the desktop window.
     std::function<bool()> backgroundReady;
     std::function<bool(const std::string &)> capturePending;

@@ -652,3 +652,456 @@ findbar {
   --toolbarbutton-hover-background: var(--cf-hover-tint) !important;
   --tab-selected-textcolor: var(--cf-ink) !important;
 }
+
+/* ==========================================================================
+   Safari-style glass layout, second pass.
+   - The toolbar row is on top and the tab strip is the second row.
+   - Cutefish glass window buttons stay at the top-left of the toolbar row
+     (close, minimize, maximize), as before.
+   - URL pill in the middle of the toolbar, 40% of the window width (capped),
+     with the reload / stop button inside its right end.
+   - Tabs are capsules (28 px high in a 34 px strip, radius 999 px), sized to
+     their titles, with short hairline separators and an ellipsis.
+   - The '+' (new tab) and the tab overview button sit in the tab strip on the
+     right, so a new tab is always one click away.
+   - The chrome surfaces are flat (no glass gradients): the Cutefish glass
+     plates on the buttons stay, the toolbar, tab strip, tabs and URL field
+     are clean solid surfaces. All colours come from variables with a light
+     and a dark set, so the chrome follows the system light / dark mode.
+   ========================================================================== */
+:root {
+  /* Flat, modern Safari-like chrome palette (light). */
+  --cf-ink: #1d1d1f;
+  --cf-ink-strong: #48484a;
+  --cf-muted: #86868b;
+  --cf-accent: #0a84ff;
+  --cf-accent-soft: rgba(10, 132, 255, 0.22);
+  --cf-toolbar: #f4f4f6;
+  --cf-surface: #ececef;
+  --cf-pill: #d7d7dc;
+  --cf-pill-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.08);
+  --cf-field: #fbfbfd;
+  --cf-surface-2: #ececef;
+  --cf-line: rgba(0, 0, 0, 0.09);
+  --cf-line-strong: rgba(0, 0, 0, 0.14);
+  --cf-tab-hover: rgba(0, 0, 0, 0.045);
+  --cf-hover-tint: rgba(0, 0, 0, 0.055);
+  --cf-close-hover: rgba(0, 0, 0, 0.10);
+  --cf-popup-bg: rgba(248, 248, 250, 0.98);
+  --cf-glyph-tabsoverview: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Crect%20x='2.75'%20y='5.25'%20width='8'%20height='6.5'%20rx='1.9'%20stroke='%231d1d1f'%20stroke-width='1.1'/%3E%3Cpath%20d='M5.75%205.25V4.6A1.6%201.6%200%200%201%207.35%203h4.4a1.5%201.5%200%200%201%201.5%201.5v3.6a1.6%201.6%200%200%201-1.6%201.6h-.65'%20stroke='%231d1d1f'%20stroke-width='1.1'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-plus: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M8%203.4v9.2M3.4%208h9.2'%20stroke='%231d1d1f'%20stroke-width='1.25'%20stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+:root {
+  --cf-ink: #f5f5f7;
+  --cf-ink-strong: #d1d1d6;
+  --cf-muted: #98989d;
+  --cf-accent: #0a84ff;
+  --cf-accent-soft: rgba(10, 132, 255, 0.36);
+  --cf-toolbar: #262629;
+  --cf-surface: #1e1e21;
+  --cf-pill: #3d3d42;
+  --cf-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+  --cf-field: #303034;
+  --cf-surface-2: #232326;
+  --cf-line: rgba(255, 255, 255, 0.09);
+  --cf-line-strong: rgba(255, 255, 255, 0.16);
+  --cf-tab-hover: rgba(255, 255, 255, 0.06);
+  --cf-hover-tint: rgba(255, 255, 255, 0.09);
+  --cf-close-hover: rgba(255, 255, 255, 0.14);
+  --cf-popup-bg: rgba(44, 44, 48, 0.98);
+  --cf-glyph-tabsoverview: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Crect%20x='2.75'%20y='5.25'%20width='8'%20height='6.5'%20rx='1.9'%20stroke='%23f5f5f7'%20stroke-width='1.1'/%3E%3Cpath%20d='M5.75%205.25V4.6A1.6%201.6%200%200%201%207.35%203h4.4a1.5%201.5%200%200%201%201.5%201.5v3.6a1.6%201.6%200%200%201-1.6%201.6h-.65'%20stroke='%23f5f5f7'%20stroke-width='1.1'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-plus: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M8%203.4v9.2M3.4%208h9.2'%20stroke='%23f5f5f7'%20stroke-width='1.25'%20stroke-linecap='round'/%3E%3C/svg%3E");
+}
+}
+
+/* Toolbox: toolbar row first, tab strip second. */
+#navigator-toolbox {
+  display: flex !important;
+  flex-direction: column !important;
+  background-color: var(--cf-surface) !important;
+  border-bottom: 1px solid var(--cf-line) !important;
+}
+
+#toolbar-menubar { order: 0 !important; }
+#nav-bar { order: 1 !important; }
+#TabsToolbar { order: 2 !important; }
+#PersonalToolbar { order: 3 !important; }
+
+/* --- toolbar row --------------------------------------------------------- */
+#nav-bar {
+  display: flex !important;
+  align-items: center !important;
+  min-height: 48px !important;
+  padding: 0 10px 0 102px !important;
+  background-image: none !important;
+  background-color: var(--cf-toolbar) !important;
+  border: none !important;
+  border-bottom: 1px solid var(--cf-line) !important;
+  box-shadow: none !important;
+  -moz-window-dragging: drag !important;
+}
+
+#nav-bar > *,
+#nav-bar-customization-target > * {
+  -moz-window-dragging: no-drag !important;
+}
+
+#nav-bar .titlebar-spacer,
+#nav-bar-customization-target > toolbarspring,
+#taskbar-tabs-favicon {
+  display: none !important;
+}
+
+#nav-bar-customization-target {
+  display: flex !important;
+  align-items: center !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 48px !important;
+}
+
+/* Order inside the toolbar: sidebar, back, forward, URL pill (+ reload on
+   its right end), then every other toolbar item on the right side. */
+#nav-bar-customization-target > * { order: 6; }
+#sidebar-button { order: 1 !important; }
+#back-button { order: 2 !important; }
+#forward-button { order: 3 !important; }
+
+/* URL pill: 40% of the window width, capped at 560 px, centred between the
+   left and the right clusters. */
+#urlbar-container {
+  order: 4 !important;
+  flex: 0 1 40vw !important;
+  width: 40vw !important;
+  max-width: 560px !important;
+  min-width: 220px !important;
+  margin-block: 0 !important;
+  margin-inline: auto 0 !important;
+}
+
+#urlbar-container,
+#urlbar {
+  --urlbar-min-height: 30px !important;
+}
+
+#urlbar-background,
+#searchbar {
+  background-image: none !important;
+  background-color: var(--cf-field) !important;
+  border: 1px solid var(--cf-line) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+#urlbar[focused="true"] > #urlbar-background,
+#urlbar:focus-within > #urlbar-background,
+#searchbar:focus-within {
+  border-color: var(--cf-accent) !important;
+  box-shadow: 0 0 0 3px var(--cf-accent-soft) !important;
+}
+
+/* Leave room at the right end of the pill for the reload / stop button:
+   the page action buttons (bookmark star, reader, ...) sit in this slotted
+   light-DOM box, so a right padding moves them left inside the pill. */
+#page-action-buttons {
+  padding-inline-end: 28px !important;
+}
+
+/* Reload / stop inside the URL pill, at the right end. */
+#stop-reload-button {
+  order: 5 !important;
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  margin: 0 auto 0 -30px !important;
+  align-self: center !important;
+  z-index: 5 !important;
+}
+
+#reload-button,
+#stop-button {
+  appearance: none !important;
+  -moz-appearance: none !important;
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#reload-button > .toolbarbutton-icon,
+#stop-button > .toolbarbutton-icon {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  padding: 5px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border: none !important;
+  border-radius: 999px !important;
+  background-image: none !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--cf-ink-strong) !important;
+  fill: var(--cf-ink-strong) !important;
+}
+
+#reload-button:hover > .toolbarbutton-icon,
+#stop-button:hover > .toolbarbutton-icon {
+  background-color: var(--cf-hover-tint) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+#reload-button:active > .toolbarbutton-icon,
+#stop-button:active > .toolbarbutton-icon {
+  background-color: var(--cf-close-hover) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* --- Cutefish glass window buttons at the top-left of the toolbar row ---- */
+#TabsToolbar > .titlebar-buttonbox-container {
+  position: fixed !important;
+  top: 13px !important;
+  left: 12px !important;
+  right: auto !important;
+  height: 22px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 50 !important;
+  -moz-window-dragging: no-drag !important;
+}
+
+#toolbar-menubar > .titlebar-buttonbox-container {
+  display: none !important;
+}
+
+.titlebar-buttonbox {
+  display: flex !important;
+  align-items: center !important;
+}
+
+.titlebar-close { order: 1 !important; }
+.titlebar-min { order: 2 !important; }
+.titlebar-max,
+.titlebar-restore { order: 3 !important; }
+
+/* --- tab strip row ------------------------------------------------------- */
+#TabsToolbar {
+  display: flex !important;
+  align-items: center !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  padding: 0 6px !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  -moz-window-dragging: drag !important;
+}
+
+#TabsToolbar .titlebar-spacer {
+  display: none !important;
+}
+
+#TabsToolbar .toolbar-items {
+  display: flex !important;
+  align-items: center !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+}
+
+#TabsToolbar-customization-target {
+  display: flex !important;
+  align-items: center !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+}
+
+#tabbrowser-tabs {
+  /* Keep Firefox's own tab metrics in step with the 28 px capsule in the
+     34 px strip, so nothing can grow the strip or push the pill out. */
+  --tab-min-height: 28px !important;
+  --tab-margin-block: 3px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+}
+
+/* Capsule tabs, 28 px high, sized to their title. */
+.tabbrowser-tab {
+  flex: 0 1 auto !important;
+  min-width: 70px !important;
+  max-width: 240px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  padding-inline: 0 !important;
+  -moz-window-dragging: no-drag !important;
+}
+
+.tabbrowser-tab > .tab-stack {
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+}
+
+.tab-background {
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
+  margin: 3px 2px !important;
+  border: none !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.tabbrowser-tab:hover > .tab-stack > .tab-background {
+  background-color: var(--cf-tab-hover) !important;
+}
+
+.tabbrowser-tab[selected] > .tab-stack > .tab-background {
+  background-image: none !important;
+  background-color: var(--cf-pill) !important;
+  border: none !important;
+  box-shadow: var(--cf-pill-shadow) !important;
+}
+
+/* Short hairline separators between the tabs, as in the picture. */
+.tabbrowser-tab > .tab-stack {
+  background: linear-gradient(var(--cf-line-strong), var(--cf-line-strong)) right center / 1px 14px no-repeat !important;
+}
+
+.tabbrowser-tab:hover > .tab-stack,
+.tabbrowser-tab[selected] > .tab-stack {
+  background: none !important;
+}
+
+/* Tab titles end with an ellipsis when they do not fit. */
+.tab-label-container {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  mask-image: none !important;
+}
+
+.tab-label {
+  display: inline-block !important;
+  max-width: 100% !important;
+  vertical-align: middle !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  color: var(--cf-ink-strong) !important;
+  font-weight: 500 !important;
+}
+
+.tabbrowser-tab[selected] .tab-label {
+  color: var(--cf-ink) !important;
+  font-weight: 600 !important;
+}
+
+/* The close x shows on hover only. */
+.tab-close-button {
+  opacity: 0 !important;
+  transition: opacity 120ms ease !important;
+}
+
+.tabbrowser-tab:hover .tab-close-button,
+.tab-close-button:hover {
+  opacity: 1 !important;
+}
+
+/* --- '+' (new tab) and tab overview in the tab strip, on the right ------- */
+#tabs-newtab-button,
+#alltabs-button,
+#new-tab-button {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 2px !important;
+  border: none !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  align-self: center !important;
+  -moz-window-dragging: no-drag !important;
+}
+
+#tabs-newtab-button:hover,
+#alltabs-button:hover,
+#new-tab-button:hover,
+#tabs-newtab-button[open="true"],
+#alltabs-button[open="true"] {
+  background-color: var(--cf-hover-tint) !important;
+}
+
+#tabs-newtab-button {
+  list-style-image: none !important;
+}
+
+#tabs-newtab-button > .toolbarbutton-icon {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border: none !important;
+  border-radius: 999px !important;
+  background-image: var(--cf-glyph-plus) !important;
+  background-position: center !important;
+  background-size: 16px 16px !important;
+  background-repeat: no-repeat !important;
+  background-color: transparent !important;
+  list-style-image: none !important;
+}
+
+#alltabs-button {
+  display: -moz-box !important;
+  list-style-image: var(--cf-glyph-tabsoverview) !important;
+  -moz-context-properties: none !important;
+}
+
+/* Flat surfaces everywhere on the chrome (no glass gradients). */
+#PersonalToolbar,
+findbar {
+  background-image: none !important;
+  background-color: var(--cf-toolbar) !important;
+  box-shadow: none !important;
+}
+
+#PersonalToolbar {
+  border-top: 1px solid var(--cf-line) !important;
+}
+
+#navigator-toolbox,
+#nav-bar,
+#TabsToolbar,
+#PersonalToolbar {
+  color: var(--cf-ink) !important;
+}
+
+:root {
+  --lwt-accent-color: var(--cf-surface) !important;
+}

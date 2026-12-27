@@ -35,7 +35,6 @@ public:
             {"about", "softwareupdate"},
             {"datetime", "language"},
             {"defaultapps"},
-            {"loginmanager"},
         };
         for (const std::vector<std::string>& group : groups) {
             Card* card = content()->addChild<Card>(Card::Style::List);

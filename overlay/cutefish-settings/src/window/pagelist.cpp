@@ -37,6 +37,9 @@ static std::vector<PageInfo> makePages()
          .keywords = trNoop("charge, charging limit, battery health, capacity, history, percentage")});
     add({.id = "general", .name = "general", .title = trNoop("General"), .icon = "general.svg",
          .iconColor = Color::rgb(0x999999), .group = 2});
+    add({.id = "loginmanager", .name = "loginmanager", .title = trNoop("Login Manager"), .icon = "lock",
+         .iconColor = Color::rgb(0x418CFF), .group = 2,
+         .keywords = trNoop("login screen, greeter, lock screen, clock style, avatar, wallpaper, user")});
     add({.id = "appearance", .name = "appearance", .title = trNoop("Appearance"), .icon = "appearance.svg",
          .iconColor = Color::rgb(0x03B4CB), .group = 2,
          .keywords = trNoop("theme, dark mode, light mode, accent color, dim wallpaper")});
@@ -129,10 +132,6 @@ static std::vector<PageInfo> makePages()
          .parentId = "dock"});
     add({.id = "shortcuts", .title = trNoop("Keyboard Shortcuts"), .icon = "keyboard.svg",
          .iconColor = Color::rgb(0x5E6AD2), .keywords = trNoop("hotkeys, key bindings"), .parentId = "keyboard"});
-    add({.id = "loginmanager", .name = "loginmanager", .title = trNoop("Login Manager"), .icon = "lock",
-         .iconColor = Color::rgb(0x418CFF),
-         .keywords = trNoop("login screen, greeter, lock screen, clock style, avatar, wallpaper, user"),
-         .parentId = "general"});
     add({.id = "licenses", .name = "licenses", .title = trNoop("Open-Source Licenses"), .icon = "about.svg",
          .iconColor = Color::rgb(0x24A7FD), .keywords = trNoop("license, copyright, source code, open source"),
          .parentId = "general"});

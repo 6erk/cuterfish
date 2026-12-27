@@ -87,6 +87,9 @@ DisplayRuntime::DisplayRuntime(DisplayManager &manager, backend::DrmBackend *nat
         if (!result.succeeded)
             CF_WARNING(base::LogCategory::defaultCategory())
                     << "Unable to wake displays:" << result.error.message;
+        // The outputs are on again; the session may hand over to the login screen.
+        if (handoverOnWake)
+            handoverOnWake();
     });
     identity.seed(displayManager.hardware()->displays);
     transitionDeadline.setSingleShot(true);

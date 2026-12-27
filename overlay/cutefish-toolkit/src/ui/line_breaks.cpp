@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <type_traits>
+#include <utility>
 
 #include <unicode/uchar.h>
 #include <unicode/uvernum.h>
@@ -380,10 +382,10 @@ std::vector<uint8_t> lineBreaks(std::u16string_view text)
 
 namespace {
 
-class LineBreakUnicode : public SkUnicode
+class LineBreakUnicodeBase : public SkUnicode
 {
 public:
-    explicit LineBreakUnicode(sk_sp<SkUnicode> icu)
+    explicit LineBreakUnicodeBase(sk_sp<SkUnicode> icu)
         : m_icu(std::move(icu))
     {
     }
@@ -483,7 +485,7 @@ public:
         m_icu->reorderVisual(runLevels, levelsCount, logicalFromVisual);
     }
 
-private:
+protected:
     // Soft breaks inside the text from the pair table; the ends and the hard
     // breaks stay ICU's.
     static void applyBreaks(const std::vector<uint8_t>& breaks, const std::vector<int>& offsets,
@@ -504,6 +506,41 @@ private:
 
     sk_sp<SkUnicode> m_icu;
 };
+
+// Current Skia declares isDefaultIgnorable() as a pure virtual on SkUnicode;
+// older Skia does not have it. Forward it only when the Skia headers in use
+// declare it, so the overlay builds against both.
+template <typename T, typename = void>
+struct HasDefaultIgnorable : std::false_type
+{
+};
+
+template <typename T>
+struct HasDefaultIgnorable<T, decltype(void(std::declval<T&>().isDefaultIgnorable(SkUnichar(0))))>
+    : std::true_type
+{
+};
+
+template <bool Has, typename Base>
+class LineBreakUnicodeImpl;
+
+template <typename Base>
+class LineBreakUnicodeImpl<false, Base> : public Base
+{
+public:
+    using Base::Base;
+};
+
+template <typename Base>
+class LineBreakUnicodeImpl<true, Base> : public Base
+{
+public:
+    using Base::Base;
+
+    bool isDefaultIgnorable(SkUnichar c) override { return this->m_icu->isDefaultIgnorable(c); }
+};
+
+using LineBreakUnicode = LineBreakUnicodeImpl<HasDefaultIgnorable<SkUnicode>::value, LineBreakUnicodeBase>;
 
 } // namespace
 

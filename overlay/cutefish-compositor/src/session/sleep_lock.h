@@ -27,6 +27,12 @@ public:
 
     bool holdsInhibitor() const { return m_inhibitor.isValid(); }
 
+    // Ends this session through logind. greetd then shows the login screen (the
+    // MacShell greeter) again. Used when the display was turned off for idleness
+    // and someone comes back: the session is not kept behind Cutefish's own lock
+    // screen.
+    void endSessionToGreeter();
+
     void onSessionStateChanged(SessionState state) override;
 
 private:
@@ -48,5 +54,6 @@ private:
     bool m_lockedHint = false;
     bool m_started = false;
     bool m_locks = true;
+    bool m_ending = false;
 };
 } // namespace cutefish::session

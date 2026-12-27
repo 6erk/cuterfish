@@ -165,6 +165,38 @@ replace_managed_block() {
     mv -- "$tmp" "$file"
 }
 
+pkg_manager() {
+    local candidate
+    for candidate in pacman apt-get dnf zypper; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
 pkg_installed() {
-    pacman -Qq "$1" >/dev/null 2>&1
+    local pkg=$1
+    if command -v pacman >/dev/null 2>&1; then
+        pacman -Qq "$pkg" >/dev/null 2>&1
+    elif command -v dpkg >/dev/null 2>&1; then
+        dpkg -s "$pkg" >/dev/null 2>&1
+    elif command -v rpm >/dev/null 2>&1; then
+        rpm -q "$pkg" >/dev/null 2>&1
+    else
+        return 1
+    fi
+}
+
+# pkg_install PKG...: install packages with the system package manager.
+pkg_install() {
+    (( $# > 0 )) || return 0
+    case $(pkg_manager || true) in
+        pacman) as_root pacman -S --needed --noconfirm "$@" ;;
+        apt-get) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@" ;;
+        dnf) as_root dnf install -y "$@" ;;
+        zypper) as_root zypper --non-interactive install --no-recommends "$@" ;;
+        *) return 1 ;;
+    esac
 }

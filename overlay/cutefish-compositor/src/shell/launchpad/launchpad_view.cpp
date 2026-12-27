@@ -1067,7 +1067,7 @@ void LaunchpadView::confirmDelete(std::vector<std::string> ids)
         title = std::string(tr("Delete")) + " \"" + names.front() + "\"?";
         message = tr("This app will be removed from your computer.");
     } else {
-        title = std::string(tr("Delete")) + " " + std::to_string(kept.size()) + " " + tr("apps?");
+        title = cutefish::i18n::trn("Delete {n} app?", "Delete {n} apps?", kept.size());
         for (size_t i = 0; i < names.size(); ++i) {
             if (i > 0)
                 message += ", ";

@@ -69,6 +69,27 @@ bool SleepLock::start(bool locks)
     return true;
 }
 
+void SleepLock::endSessionToGreeter()
+{
+    if (m_ending)
+        return;
+    if (!m_logindSession.isValid()) {
+        CF_WARNING(logs()) << "Cannot end the session for the login screen: no system bus";
+        return;
+    }
+    m_ending = true;
+    m_logindSession.callAsync(
+            "Terminate",
+            [this](const base::dbus::Reply &reply) {
+                if (!reply.isError())
+                    return;
+                // The lock screen stays; the next input tries again.
+                m_ending = false;
+                CF_WARNING(logs()) << "Cannot end the session for the login screen:"
+                                   << reply.error().message;
+            });
+}
+
 void SleepLock::inhibit()
 {
     if (!m_inhibiting.isNull() || m_inhibitor.isValid())

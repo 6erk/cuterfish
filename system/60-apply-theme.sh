@@ -25,7 +25,8 @@ fi
 
 init_sudo
 init_target
-command -v pacman >/dev/null 2>&1 || die "pacman is not installed."
+PKG=$(pkg_manager || true)
+[[ -n $PKG ]] || die "No supported package manager found (pacman, apt-get, dnf or zypper)."
 
 # ---------------------------------------------------------------------------
 # 1. Back up configuration that this script changes.
@@ -48,12 +49,16 @@ done
 # ---------------------------------------------------------------------------
 # 2. Packages: Kvantum for Qt/KDE widgets and font tools.
 # ---------------------------------------------------------------------------
-packages=(kvantum kvantum-qt5 qt6ct qt5ct)
-if pacman -Si inter-font >/dev/null 2>&1; then
-    packages+=(inter-font)
-fi
+case $PKG in
+    pacman) packages=(kvantum kvantum-qt5 qt6ct qt5ct)
+            pacman -Si inter-font >/dev/null 2>&1 && packages+=(inter-font) ;;
+    apt-get) packages=(qt-style-kvantum qt6-style-kvantum qt6ct qt5ct fonts-inter) ;;
+    dnf) packages=(kvantum qt6ct qt5ct) ;;
+    zypper) packages=(kvantum-qt6 kvantum-qt5 qt6ct qt5ct) ;;
+esac
 info "Installing theme packages: ${packages[*]}"
-as_root pacman -S --needed --noconfirm "${packages[@]}" || die "Could not install the Qt/Kvantum theme packages."
+pkg_install "${packages[@]}" || \
+    warn "Could not install every Qt/Kvantum theme package; continuing with what is installed."
 
 # ---------------------------------------------------------------------------
 # 3. Cutefish 1.0 settings: glass look, stock monochrome window buttons, smart-hide dock.
@@ -67,7 +72,7 @@ ini_set "$services_conf" Appearance IconTheme Cutefish
 ini_set "$services_conf" Appearance DarkMode false
 ini_set "$services_conf" Appearance DarkModeSchedule 0
 ini_set "$services_conf" Appearance Look ""
-if pacman -Qq inter-font >/dev/null 2>&1; then
+if pkg_installed inter-font || pkg_installed fonts-inter; then
     ini_set "$services_conf" Appearance Font Inter
 fi
 
@@ -100,20 +105,20 @@ fi
 # 5. Qt and KDE: Kvantum CutefishGlass theme + matching KDE colours.
 # ---------------------------------------------------------------------------
 kv_base=/usr/share/Kvantum/KvMojaveLight
-[[ -f "$kv_base/KvMojaveLight.svg" && -f "$kv_base/KvMojaveLight.kvconfig" ]] || \
-    die "Kvantum base theme is missing: $kv_base. Reinstall the kvantum package."
-
-info "Building and installing the CutefishGlass Kvantum theme"
-stage=$(mktemp -d)
-cleanup_stage() { rm -rf "$stage"; }
-trap cleanup_stage EXIT
-python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --base "$kv_base" --out "$stage/CutefishGlass" || \
-    die "Could not build the CutefishGlass Kvantum theme."
-as_root rm -rf /usr/share/Kvantum/CutefishGlass
-as_root install -d /usr/share/Kvantum/CutefishGlass
-as_root cp -a "$stage/CutefishGlass/." /usr/share/Kvantum/CutefishGlass/
-rm -rf "$stage"
-trap - EXIT
+if [[ -f "$kv_base/KvMojaveLight.svg" && -f "$kv_base/KvMojaveLight.kvconfig" ]]; then
+    info "Building and installing the CutefishGlass Kvantum theme"
+    stage=$(mktemp -d)
+    if python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --base "$kv_base" --out "$stage/CutefishGlass"; then
+        as_root rm -rf /usr/share/Kvantum/CutefishGlass
+        as_root install -d /usr/share/Kvantum/CutefishGlass
+        as_root cp -a "$stage/CutefishGlass/." /usr/share/Kvantum/CutefishGlass/
+    else
+        warn "Could not build the CutefishGlass Kvantum theme."
+    fi
+    rm -rf "$stage"
+else
+    warn "Kvantum base theme is missing: $kv_base. Skipping the Kvantum part; install the Kvantum theme package and rerun."
+fi
 
 kv_user_conf="$TARGET_HOME/.config/Kvantum/kvantum.kvconfig"
 mkdir -p "$(dirname "$kv_user_conf")"
@@ -132,7 +137,7 @@ mkdir -p "$(dirname "$kdeglobals")"
 ini_set "$kdeglobals" KDE widgetStyle kvantum
 ini_set "$kdeglobals" KDE ColorScheme CutefishGlass
 ini_set "$kdeglobals" Icons Theme Cutefish
-if pacman -Qq inter-font >/dev/null 2>&1; then
+if pkg_installed inter-font || pkg_installed fonts-inter; then
     ini_set "$kdeglobals" General font "Inter,10,-1,5,50,0,0,0,0,0"
     ini_set "$kdeglobals" General fixed "Noto Mono,10,-1,5,50,0,0,0,0,0"
 fi

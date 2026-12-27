@@ -6,6 +6,7 @@
 var dicts = {
     ru: {
         " more notification": " ещё уведомл.",
+        " more notifications": " ещё уведомл.",
         " · Paused": " · Пауза",
         "Enter Password": "Введите пароль",
         "Enter your password to unlock": "Введите пароль для разблокировки",
@@ -16,6 +17,22 @@ var dicts = {
         "Stop": "Стоп",
         "ddd MMM d": "ddd, d MMM",
         "dddd, MMMM d": "dddd, d MMMM"
+    },
+    de: {
+        " more notification": " weitere Benachrichtigung",
+        " more notifications": " weitere Benachrichtigungen",
+        " · Paused": " · Pausiert",
+        "Enter Password": "Passwort eingeben",
+        "Enter your password to unlock": "Gib dein Passwort ein, um zu entsperren",
+        "Restart": "Neu starten",
+        "Shut Down": "Ausschalten",
+        "Sleep": "Ruhezustand",
+        "Instrumental": "Instrumental",
+        "Loading lyrics…": "Liedtext wird geladen…",
+        "Notification": "Mitteilung",
+        "Timer": "Timer",
+        "ddd MMM d": "EEE, d. MMM",
+        "dddd, MMMM d": "EEEE, d. MMMM"
     }
 };
 // the language chosen in System Settings (shell.qml sets Qt.uiLanguage), or the system locale
