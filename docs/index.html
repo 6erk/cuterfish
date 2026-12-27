@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cuterfish — Cutefish 1.0 Wayland, refined</title>
+<meta name="description" content="Cuterfish: Cutefish 1.0 Wayland with a reworked compositor, settings and core, the glass theme for Cutefish, GTK, Qt/KDE and Firefox, the Cutefish Study app and the MacShell login screen. One installer for Arch/CachyOS, Debian/Ubuntu, Fedora and openSUSE.">
+<meta property="og:title" content="Cuterfish">
+<meta property="og:description" content="Cutefish 1.0 Wayland with the glass theme, Cutefish Study and the MacShell login screen. One all-distro installer.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234c9aff'/%3E%3Cpath d='M7 17c3-6 8-8 13-7l5-4-1 6c2 2 3 5 2 8-6 2-14 1-19-3z' fill='%23061225'/%3E%3Ccircle cx='19.5' cy='16' r='1.4' fill='%234c9aff'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Cuterfish">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4c9aff"/><path d="M7 17c3-6 8-8 13-7l5-4-1 6c2 2 3 5 2 8-6 2-14 1-19-3z" fill="#061225"/><circle cx="19.5" cy="16" r="1.4" fill="#4c9aff"/></svg>
+      Cuterfish
+    </a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#install">Install</a>
+      <a href="#flags">Flags</a>
+      <a href="#notes">Status</a>
+      <a class="gh" href="https://github.com/6erk/cuterfish">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="wrap">
+    <span class="eyebrow">Cutefish 1.0 Wayland · Cuterfish 1.0.0</span>
+    <h1>Cutefish, <span class="grad">refined.</span></h1>
+    <p class="lead">
+      <strong>Cuterfish</strong> is Cutefish 1.0 with a reworked compositor, toolkit,
+      settings app and core services: the glass desktop, a control center that
+      lines up, a Launchpad that follows light and dark mode, the MacShell login
+      screen and lock screen, and <strong>Cutefish Study</strong> — notes with live
+      LaTeX, a PDF editor, a planner and a CASIO calculator. One installer builds
+      and installs all of it from source.
+    </p>
+    <div class="cmd"><span class="p">$</span> git clone https://github.com/6erk/cuterfish.git &amp;&amp; cd cuterfish</div>
+    <div class="cmd"><span class="p">$</span> ./install.sh</div>
+    <div class="actions">
+      <a class="btn primary" href="#install">Install guide</a>
+      <a class="btn" href="https://github.com/6erk/cuterfish/blob/main/install.sh">install.sh</a>
+      <a class="btn" href="https://github.com/6erk/cuterfish/blob/main/README.md">README</a>
+      <a class="btn" href="https://github.com/6erk/cuterfish/releases">Releases</a>
+      <a class="btn" href="https://github.com/6erk/cuterfish">Source on GitHub</a>
+    </div>
+    <div class="chips">
+      <span class="chip">Arch Linux · CachyOS</span>
+      <span class="chip">Debian · Ubuntu</span>
+      <span class="chip">Fedora</span>
+      <span class="chip">openSUSE</span>
+      <span class="chip">x86_64 · systemd · Wayland</span>
+      <span class="chip">No Electron</span>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What Cuterfish adds</h2>
+    <p class="sub">Every change is part of the installer: sources in <code>overlay/</code>, the
+      study app in <code>study/</code>, the login screen in <code>greeter/</code> and the theme scripts in <code>system/</code>.</p>
+    <div class="grid">
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+        <h3>Glass desktop</h3>
+        <ul>
+          <li>Cutefish 1.0 Wayland with continuous corners, smart-hide dock and Cutefish icons.</li>
+          <li>Monochrome circular <b>window buttons</b> in Cutefish apps, the compositor, GTK 3/4, libadwaita, Qt/KDE (Kvantum <b>CutefishGlass</b>), Firefox and XWayland apps.</li>
+          <li>Glass capsule header buttons (sidebar, search, menus) from the toolkit.</li>
+          <li>Light and dark mode: services switch the Cutefish and GTK themes together.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></div>
+        <h3>Control center and Launchpad</h3>
+        <ul>
+          <li><b>Grouped control center</b>: symbol-only tiles are 56×56, as tall as the WLAN and Bluetooth cards, and a 2×2 block of symbol tiles matches the 2×2 media tile exactly.</li>
+          <li>Free layout and saved sizes/orders are kept.</li>
+          <li>Both <b>Super</b> keys open the Launchpad; while a window is maximized the dock yields its space.</li>
+          <li>The app <b>info card follows light and dark mode</b>; the menu bar stays readable on light content.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg></div>
+        <h3>Login screen and lock screen</h3>
+        <ul>
+          <li>The <b>MacShell login screen</b> (greetd → sway → quickshell): large glass clock, blurred wallpaper, avatar and password field.</li>
+          <li><b>Tap to click</b> on the login screen follows the Touchpad page of the system settings.</li>
+          <li>Settings › General › <b>Login Manager</b>: name, picture, wallpaper, 24-hour clock, language and clock style, with a live preview and a <b>No Picture</b> option.</li>
+          <li>Without a picture the login screen and lock screen show the <b>single letter</b> of the user name.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v14H4z"/><path d="M4 9h16M8 13h8"/></svg></div>
+        <h3>Cutefish Study</h3>
+        <ul>
+          <li><b>Notes with live LaTeX</b> (Tectonic), one-page editor, tables, export to PDF/LaTeX.</li>
+          <li><b>PDF editor</b>: Poppler Qt6, Cairo annotations, qpdf page tools, thumbnails, search, ink tray, smooth natural scrolling.</li>
+          <li><b>Planner</b> with exam countdowns, calendar and <code>.ics</code> export; offline study helper <b>Buffy</b> (F10).</li>
+          <li><b>CASIO fx-991DE CW</b> calculator sideline (F9); frameless window with Cutefish buttons and a nav rail whose sidebar toggle sits on the rail.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="screenshots">
+  <div class="wrap">
+    <h2>Screenshots</h2>
+    <p class="sub">From the CachyOS laptop running this build.</p>
+    <figure class="shot">
+      <img src="img/study-pdf.png" alt="Cutefish Study PDF editor, maximized: sidebar toggle on the nav rail, window buttons inside the rounded top card" loading="lazy">
+      <figcaption>Cutefish Study — PDF editor, maximized. Sidebar toggle on the rail; window buttons inside the rounded top card.</figcaption>
+    </figure>
+    <div class="gallery">
+      <figure class="shot">
+        <img src="img/study-pdf-narrow.png" alt="Cutefish Study PDF editor in a narrow window: toggles wrap inside the top card, window buttons stay inside the card corner" loading="lazy">
+        <figcaption>Narrow window: toggles wrap inside the card, window buttons stay inside its corner.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/login-manager.png" alt="Cutefish Settings, Login Manager page with preview and Picture row" loading="lazy">
+        <figcaption>Settings › General › Login Manager: preview, account picture (“No Picture” clears it) and clock.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/desktop-dark.png" alt="Cutefish desktop with dark glass theme: Study, Settings and a GTK app with matching window buttons" loading="lazy">
+        <figcaption>Dark glass desktop: Cutefish apps, Settings and GTK windows share the same buttons.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/study-notes.png" alt="Cutefish Study notes page in light mode with live LaTeX" loading="lazy">
+        <figcaption>Study notes in light mode: one-page editor with live LaTeX.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p class="sub">Run as your normal user; the installer calls <code>sudo</code> when it needs to. About 15 GiB of free disk space are needed; a full build compiles Skia and PDFium and can take 30 minutes or more.</p>
+    <div class="steps">
+      <div class="step">
+        <div>
+          <p>Get the repository and run the installer. It clones the Cutefish 1.0 source repositories from <code>https://github.com/cutefishos</code>. Add <code>--repo-base URL</code> to clone your own forks of the Cutefish repositories instead.</p>
+          <pre class="code"><span class="k">git</span> clone https://github.com/6erk/cuterfish.git
+<span class="k">cd</span> cuterfish
+./install.sh</pre>
+        </div>
+      </div>
+      <div class="step">
+        <div>
+          <p>The installer detects the distribution and package manager (pacman, apt-get, dnf or zypper), installs the build dependencies, clones the Cutefish 1.0 repositories, copies the Cuterfish sources over them, builds everything and installs it into <code>/usr</code>.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div>
+          <p>It installs Cutefish Study into <code>/usr/local</code>, the MacShell login screen (greetd, sway, quickshell) and — on Arch Linux/CachyOS — the theme scripts, GTK/Kvantum/Firefox theme and the Liquid Glass SDDM theme.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div>
+          <p>Log out or reboot and choose <strong>Cutefish (Wayland)</strong> at the login screen. The log is at <code>~/cuterfish-build/install.log</code>.</p>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:28px">Recipes</h3>
+    <pre class="code"><span class="c"># build from your own forks of the Cutefish repositories</span>
+./install.sh --repo-base https://github.com/your-account
+
+<span class="c"># only Cutefish Study, theme and login screen on an existing Cutefish 1.0</span>
+./install.sh --skip-desktop --skip-deps
+
+<span class="c"># core desktop only, 4 compile jobs, no questions</span>
+./install.sh --minimal --jobs 4 --yes
+
+<span class="c"># see what would happen, needs no sudo and changes nothing</span>
+./install.sh --dry-run
+
+<span class="c"># a machine without XWayland</span>
+./install.sh --no-xwayland --no-dm</pre>
+  </div>
+</section>
+
+<section id="flags">
+  <div class="wrap">
+    <h2>Flags</h2>
+    <p class="sub"><code>./install.sh --help</code> prints the same list.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Flag</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>--full</code></td><td>Default. Core desktop, all Cutefish desktop apps (file manager, terminal, text editor, calendar, calculator, clock, system monitor, video player, disk utility, preview, Qt plugins) and Cutefish Study.</td></tr>
+          <tr><td><code>--minimal</code></td><td>Core desktop only (toolkit, framework, icons, core, file manager, terminal, portal, settings, compositor, wallpapers). No extra apps, no Study.</td></tr>
+          <tr><td><code>--skip-desktop</code></td><td>Do not clone, build or install Cutefish. Install or update only Study, the theme and the login screen on a machine that already runs Cutefish 1.0.</td></tr>
+          <tr><td><code>--skip-study</code></td><td>Do not build and install Cutefish Study.</td></tr>
+          <tr><td><code>--skip-enhancements</code></td><td>Do not run the theme, GTK and SDDM setup scripts.</td></tr>
+          <tr><td><code>--no-greeter</code></td><td>Do not install the MacShell login screen (greetd, sway, quickshell).</td></tr>
+          <tr><td><code>--no-xwayland</code></td><td>Build the compositor without XWayland and skip <code>xorg-xwayland</code> / <code>xwayland</code>.</td></tr>
+          <tr><td><code>--no-dm</code></td><td>Do not install or enable SDDM. An existing display manager is never changed.</td></tr>
+          <tr><td><code>--skip-deps</code></td><td>Do not install packages; use what is already installed.</td></tr>
+          <tr><td><code>--repo-base URL</code></td><td>Git base URL for the Cutefish repositories. Default <code>https://github.com/cutefishos</code>; every repository is cloned from <code>URL/&lt;repo&gt;.git</code>. Set it to your fork.</td></tr>
+          <tr><td><code>-j N</code>, <code>--jobs N</code></td><td>Parallel compile jobs. Default: CPU count, limited by RAM ÷ 2 GiB.</td></tr>
+          <tr><td><code>-d PATH</code>, <code>--dir PATH</code></td><td>Build directory for clones, build trees and <code>install.log</code>. Default <code>~/cuterfish-build</code>.</td></tr>
+          <tr><td><code>-y</code>, <code>--yes</code></td><td>Do not ask; non-interactive flag for the package manager.</td></tr>
+          <tr><td><code>--dry-run</code></td><td>Print the detected system, package manager and the plan, then exit. Needs no <code>sudo</code>.</td></tr>
+          <tr><td><code>-h</code>, <code>--help</code></td><td>Show the help text.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Status</h2>
+    <div class="note">
+      <div class="card ok">
+        <h3>Verified on CachyOS</h3>
+        <ul>
+          <li>The Cuterfish compositor, toolkit, settings and core sources build and run as part of the desktop.</li>
+          <li>Cutefish Study builds; the app smoke test passes (43 checks, 0 failures).</li>
+          <li><code>install.sh</code> passes <code>bash -n</code>; <code>--help</code>, <code>--dry-run</code> and bad-option handling were run.</li>
+          <li>Login Manager page, theme scripts and the Study screenshots come from the running laptop.</li>
+        </ul>
+      </div>
+      <div class="card warn">
+        <h3>Not verified here</h3>
+        <ul>
+          <li>A complete <code>./install.sh</code> run from a clean machine was not executed after the script was written.</li>
+          <li>Package names for apt, dnf and zypper are best effort. If one differs, install the matching development package and rerun with <code>--skip-deps</code>.</li>
+          <li>The theme scripts and <code>study/install-study.sh</code> are Arch/CachyOS only; other distributions skip them with a warning.</li>
+          <li>Login screen, lock screen letter, login-screen tap-to-click and control center sizing need a new login; they were checked in code and tests, not with a live screenshot.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Cuterfish 1.0.0 — Cutefish 1.0 Wayland, refined. Component licences stay with their projects.</span>
+    <span><a href="https://github.com/6erk/cuterfish/blob/main/README.md">README</a> · <a href="https://github.com/6erk/cuterfish/blob/main/install.sh">install.sh</a> · <a href="https://github.com/6erk/cuterfish/releases">Releases</a> · <a href="https://github.com/6erk/cuterfish">GitHub</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

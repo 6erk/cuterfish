@@ -1,0 +1,14 @@
+[SddmGreeterTheme]
+Name=Cutefish Liquid Glass
+Description=iOS 26 style lock screen: a huge translucent glass clock and one liquid glass slide-to-unlock slider over a blurred green forest
+Author=Cutefish Enhancements
+Copyright=(c) 2026 Cutefish Enhancements
+License=MIT
+Type=sddm-theme
+Version=1.0
+Website=
+Screenshot=
+MainScript=Main.qml
+ConfigFile=theme.conf
+TranslationsDirectory=
+Email=

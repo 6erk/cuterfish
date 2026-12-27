@@ -1,0 +1,112 @@
+diff --git a/src/ui/header_button.cpp b/src/ui/header_button.cpp
+index 86b91b3..2b9d6af 100644
+--- a/src/ui/header_button.cpp
++++ b/src/ui/header_button.cpp
+@@ -21,6 +21,46 @@ namespace cutefish::ui {
+ // The artwork is drawn on a 24-pixel grid; any other size would be soft.
+ static constexpr double kArtwork = 24;
+ 
++static Color mixGlass(const Color& a, const Color& b, double t)
++{
++    const auto channel = [t](uint8_t from, uint8_t to) {
++        return uint8_t(std::lround(std::clamp(from + (double(to) - from) * t, 0.0, 255.0)));
++    };
++    return Color {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), 255};
++}
++
++// A smoky glass capsule behind a header button's glyph. The same recipe keeps
++// sidebar toggles, search buttons and other extra buttons in one family.
++static void paintGlassCapsule(Painter& painter, const RectF& plate, bool dark, bool pressed, bool strong)
++{
++    const Color white = Color::rgb(0xFFFFFF);
++    const Color black = Color::rgb(0x000000);
++    const Color tint = ColorProvider::forMode(dark).get(ColorId::HeaderButtonTint);
++    const double radius = plate.height / 2.0;
++    painter.drawOuterShadow(plate, radius, Corners::Circular, std::max(0.9, plate.height * 0.09),
++                            black.withAlpha(dark ? 0.30 : 0.16), {0, 1.0});
++    const Color top = dark ? white.withAlpha(pressed ? 0.20 : (strong ? 0.36 : 0.26))
++                           : white.withAlpha(pressed ? 0.46 : (strong ? 0.92 : 0.78));
++    const Color mid = dark ? white.withAlpha(pressed ? 0.07 : 0.14)
++                           : white.withAlpha(pressed ? 0.26 : 0.46);
++    const Color foot = dark ? white.withAlpha(pressed ? 0.04 : 0.08)
++                            : mixGlass(tint, white, 0.70).withAlpha(pressed ? 0.28 : 0.40);
++    const LinearGradient body {{plate.x, plate.y}, {plate.x, plate.bottom()},
++                               {{0.0, top}, {0.48, mid}, {1.0, foot}}};
++    painter.fillRoundedRect(plate, radius, body);
++    painter.save();
++    painter.clipRoundedRect(plate, radius);
++    const RectF sheen {plate.x + plate.width * 0.12, plate.y + plate.height * 0.08,
++                       plate.width * 0.76, plate.height * 0.36};
++    painter.fillRoundedRect(sheen, sheen.height * 0.5, white.withAlpha(dark ? 0.16 : 0.34));
++    painter.restore();
++    painter.strokeRoundedRect(plate, radius, (dark ? white : black).withAlpha(dark ? 0.22 : 0.15), 1);
++    if (!dark) {
++        painter.strokeRoundedRect({plate.x + 0.5, plate.y + 0.5, plate.width - 1.0, plate.height - 1.0},
++                                  std::max(1.0, radius - 0.5), white.withAlpha(0.58), 1);
++    }
++}
++
+ HeaderButton::HeaderButton(std::string artwork, double size)
+     : m_artwork(std::move(artwork))
+     , m_size(size)
+@@ -125,14 +165,16 @@ void HeaderButton::paintSegment(Painter& painter)
+     const Window* window = this->window();
+     const bool dark = window ? window->headerDarkMode() : Theme::current().darkMode;
+     const bool pressed = m_pressed || m_checked;
+-    if (isEnabled() && (pressed || m_hovered || m_highlighted) && parent()) {
+-        const RectF group = parent()->localRect();
+-        const RectF plate {group.x - geometry().x, group.y - geometry().y, group.width, group.height};
+-        painter.save();
+-        painter.clipRoundedRect(plate, plate.height / 2);
+-        const Color overlay = dark ? Color::rgb(0xFFFFFF) : Color::rgb(0x000000);
+-        painter.fillRect(localRect(), overlay.withAlpha(pressed ? 0.08 : 0.04));
+-        painter.restore();
++    if (isEnabled() && (pressed || m_hovered || m_highlighted)) {
++        const RectF bounds = localRect();
++        const double inset = std::max(2.0, std::round(bounds.height * 0.07));
++        const RectF capsule {bounds.x + inset, bounds.y + inset,
++                             std::max(2.0, bounds.width - 2 * inset), std::max(2.0, bounds.height - 2 * inset)};
++        if (capsule.width > 4 && capsule.height > 4) {
++            painter.save();
++            paintGlassCapsule(painter, capsule, dark, pressed, m_hovered || m_highlighted);
++            painter.restore();
++        }
+     }
+     if (m_glyph.empty())
+         return;
+@@ -162,7 +204,6 @@ void HeaderButton::paint(Painter& painter)
+     // The header's mode, which a window may set apart from the theme.
+     const bool dark = window ? window->headerDarkMode() : Theme::current().darkMode;
+     const Color tint = ColorProvider::forMode(dark).get(ColorId::HeaderButtonTint);
+-    const Rect box = painter.deviceRect(localRect());
+     // The icon at whole logical pixels in the button, then snapped onto the
+     // device grid as Icon snaps it.
+     const double iconSize = m_glyph.empty() ? kArtwork : m_glyphSize;
+@@ -170,18 +211,17 @@ void HeaderButton::paint(Painter& painter)
+     const Rect icon = painter.snappedRect({std::round((bounds.width - iconSize) / 2),
+                                           std::round((bounds.height - iconSize) / 2), iconSize, iconSize});
+ 
+-    // The plate keeps the icon's parity, so both stay centred on the same pixel.
++    // A glass capsule behind the glyph, inset enough to keep its soft shadow
++    // inside the button's own box.
+     const bool pressed = m_pressed || m_checked;
+     if (isEnabled() && (pressed || m_hovered || m_highlighted)) {
+-        const PlateAlphas& alphas = dark ? m_dark : m_light;
+-        const double alpha = pressed ? alphas.pressed : alphas.hovered;
+-        const int margin = int(std::lround(m_size * 0.1 * painter.scale()));
+-        int plate = std::min(box.width, box.height) - 2 * margin;
+-        if ((plate - icon.width) % 2 != 0)
+-            plate -= 1;
+-        painter.fillDeviceRoundedRect({icon.x + (icon.width - plate) / 2, icon.y + (icon.height - plate) / 2,
+-                                       plate, plate},
+-                                      plate / 2.0, tint.withAlpha(alpha));
++        const double margin = std::max(3.0, std::round(m_size * 0.14));
++        const double side = std::max(6.0, std::min(bounds.width, bounds.height) - 2 * margin);
++        const RectF capsule {std::round(bounds.x + (bounds.width - side) / 2),
++                             std::round(bounds.y + (bounds.height - side) / 2), side, side};
++        painter.save();
++        paintGlassCapsule(painter, capsule, dark, pressed, m_hovered || m_highlighted);
++        painter.restore();
+     }
+ 
+     const std::string artworkName = currentArtwork();

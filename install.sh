@@ -1,0 +1,886 @@
+#!/usr/bin/env bash
+#
+# Cuterfish: Cutefish 1.0 Wayland with the Cuterfish changes (Cutefish
+# compositor, toolkit, settings, core services), the Cutefish Study app, the
+# Cuterfish glass theme and the MacShell login screen.
+#
+# Cuterfish builds Cutefish 1.0 from source, copies the Cuterfish sources over
+# the clean clones and installs the result into /usr. It supports Arch Linux,
+# CachyOS, Debian/Ubuntu (apt), Fedora (dnf) and openSUSE (zypper).
+#
+# Run it as your normal user; it calls sudo when needed.
+# Help: ./install.sh --help
+
+set -Eeuo pipefail
+
+readonly CUTERFISH_VERSION="1.0.0"
+readonly GHOSTTY_VERSION="1.0.1"
+readonly ZIG_VERSION="0.17.1"
+readonly ZIG_KEY="RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U"
+readonly GHOSTTY_KEY="RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV"
+readonly LZFSE_VERSION="1.0"
+readonly LZFSE_SHA256="cf85f373f09e9177c0b21dbfbb427efaedc02d035d2aade65eb58a3cbf9ad267"
+
+SCRIPT_NAME=${0##*/}
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+OVERLAY_DIR="$SCRIPT_DIR/overlay"
+STUDY_DIR="$SCRIPT_DIR/study"
+SYSTEM_DIR="$SCRIPT_DIR/system"
+GREETER_DIR="$SCRIPT_DIR/greeter"
+MODE=full
+ENABLE_XWAYLAND=1
+SETUP_DM=1
+BUILD_DESKTOP=1
+INSTALL_STUDY=1
+APPLY_ENHANCEMENTS=1
+INSTALL_GREETER=1
+INSTALL_DEPS=1
+ASSUME_YES=0
+DRY_RUN=0
+JOBS=
+WORKDIR="$HOME/cuterfish-build"
+REPO_BASE="https://github.com/cutefishos"
+LOG=
+SUDO_KEEPALIVE_PID=
+PKG=
+DISTRO_ID=unknown
+DISTRO_NAME=unknown
+DISTRO_LIKE=
+IS_ARCH=0
+
+usage() {
+    cat <<EOF
+Cuterfish $CUTERFISH_VERSION installer: Cutefish 1.0 Wayland + Cuterfish changes.
+
+Usage: $SCRIPT_NAME [options]
+
+Mode:
+  --full                Build the whole desktop and the desktop apps (default).
+  --minimal             Core desktop only (no extra apps, no Study app).
+  --skip-desktop        Do not build Cutefish; install only Study / theme / greeter.
+  --skip-study          Do not build and install Cutefish Study.
+  --skip-enhancements   Do not run the theme / GTK / SDDM setup scripts.
+  --no-greeter          Do not install the MacShell login screen (greetd).
+  --no-xwayland         Build the compositor without XWayland.
+  --no-dm               Do not install or enable a display manager (SDDM).
+  --skip-deps           Do not install packages; use what is already installed.
+  --repo-base URL       Git base URL that holds the Cutefish repositories.
+                        Default: $REPO_BASE
+                        (use your fork, e.g. https://github.com/<you>)
+
+Build:
+  -j, --jobs N          Use N parallel compile jobs (default: CPU count / RAM).
+  -d, --dir PATH        Build directory (default: ~/cuterfish-build).
+  -y, --yes             Do not ask; pass the non-interactive flag to packages.
+  --dry-run             Print the plan and exit; change nothing.
+  -h, --help            Show this help.
+
+Examples:
+  ./install.sh                          # full install from the default repos
+  ./install.sh --repo-base https://github.com/you
+  ./install.sh --minimal --jobs 4 --yes
+  ./install.sh --skip-desktop --skip-deps     # only Study + theme
+
+Exit codes: 0 ok, 1 error, 2 bad option, 130 stopped by the user.
+
+Cuterfish builds Cutefish from source. A full build compiles Skia and PDFium
+and can take 30 minutes or more. Everything it changes outside the build
+directory is listed in the README and backed up under
+~/.local/share/cutefish-enhancements/backups/.
+EOF
+}
+
+info() { printf '==> %s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+on_error() {
+    local rc=$?
+    printf '\nerror: command failed with exit code %s at line %s.\n' "$rc" "$1" >&2
+    if [[ -n ${LOG:-} ]]; then
+        printf 'See the full log: %s\n' "$LOG" >&2
+    fi
+    exit "$rc"
+}
+
+cleanup() {
+    if [[ -n ${SUDO_KEEPALIVE_PID:-} ]]; then
+        kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
+    fi
+}
+
+retry() {
+    local attempt=1
+    until "$@"; do
+        if (( attempt >= 3 )); then
+            return 1
+        fi
+        warn "Command failed (attempt $attempt/3). Retrying in 5 seconds: $*"
+        sleep 5
+        attempt=$(( attempt + 1 ))
+    done
+}
+
+# ---------------------------------------------------------------------------
+# Options
+# ---------------------------------------------------------------------------
+
+while (( $# > 0 )); do
+    case "$1" in
+        --full)               MODE=full ;;
+        --minimal)            MODE=minimal; INSTALL_STUDY=0 ;;
+        --skip-desktop)       BUILD_DESKTOP=0 ;;
+        --skip-study)         INSTALL_STUDY=0 ;;
+        --skip-enhancements)  APPLY_ENHANCEMENTS=0 ;;
+        --no-greeter)         INSTALL_GREETER=0 ;;
+        --no-xwayland)        ENABLE_XWAYLAND=0 ;;
+        --no-dm)              SETUP_DM=0 ;;
+        --skip-deps)          INSTALL_DEPS=0 ;;
+        --repo-base)
+            (( $# >= 2 )) || die "$1 needs a value."
+            REPO_BASE=$2
+            shift
+            ;;
+        --repo-base=*)        REPO_BASE=${1#*=} ;;
+        -j|--jobs)
+            (( $# >= 2 )) || die "$1 needs a value."
+            JOBS=$2
+            shift
+            ;;
+        --jobs=*)             JOBS=${1#*=} ;;
+        -d|--dir)
+            (( $# >= 2 )) || die "$1 needs a value."
+            WORKDIR=$2
+            shift
+            ;;
+        --dir=*)              WORKDIR=${1#*=} ;;
+        -y|--yes)             ASSUME_YES=1 ;;
+        --dry-run)            DRY_RUN=1 ;;
+        -h|--help)            usage; exit 0 ;;
+        --)                   shift; break ;;
+        -*)                   printf 'error: unknown option: %s (try --help).\n' "$1" >&2; usage >&2; exit 2 ;;
+        *)                    printf 'error: unexpected argument: %s (try --help).\n' "$1" >&2; usage >&2; exit 2 ;;
+    esac
+    shift
+done
+(( $# == 0 )) || { printf 'error: unexpected argument: %s (try --help).\n' "$1" >&2; exit 2; }
+REPO_BASE=${REPO_BASE%/}
+if [[ -n $JOBS ]]; then
+    [[ $JOBS =~ ^[1-9][0-9]*$ ]] || die "--jobs must be a positive number."
+fi
+
+# ---------------------------------------------------------------------------
+# Preflight: system, user, package manager
+# ---------------------------------------------------------------------------
+
+[[ -r /etc/os-release ]] || die "Cannot read /etc/os-release."
+# shellcheck disable=SC1091
+. /etc/os-release
+DISTRO_ID=${ID:-unknown}
+DISTRO_NAME=${PRETTY_NAME:-$DISTRO_ID}
+DISTRO_LIKE=${ID_LIKE:-}
+if [[ $DISTRO_ID == arch || $DISTRO_ID == cachyos || " $DISTRO_LIKE " == *" arch "* ]]; then
+    IS_ARCH=1
+fi
+
+[[ $(uname -m) == x86_64 ]] || die "Cuterfish supports x86_64 only."
+
+# Root is allowed only for automated container tests. Normal use must be a
+# regular user so the source tree is not owned by root.
+if (( EUID == 0 )); then
+    [[ ${CUTEFISH_ALLOW_ROOT:-0} == 1 ]] || \
+        die "Do not run this script as root. Run it as your normal user; it calls sudo when needed."
+    as_root() { "$@"; }
+else
+    if (( DRY_RUN )); then
+        as_root() { "$@"; }   # a dry run needs no root rights
+    else
+        command -v sudo >/dev/null 2>&1 || die "sudo is not installed."
+        sudo -v || die "sudo authentication failed."
+        ( while kill -0 "$$" 2>/dev/null; do sleep 50; sudo -n true 2>/dev/null || exit 0; done ) &
+        SUDO_KEEPALIVE_PID=$!
+        as_root() { sudo "$@"; }
+    fi
+fi
+trap cleanup EXIT
+trap 'on_error "$LINENO"' ERR
+
+for candidate in pacman apt-get dnf zypper; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        PKG=$candidate
+        break
+    fi
+done
+[[ -n $PKG ]] || die "No supported package manager found (pacman, apt-get, dnf or zypper)."
+command -v systemctl >/dev/null 2>&1 || die "systemctl is not installed. Cutefish needs systemd."
+command -v git >/dev/null 2>&1 || (( INSTALL_DEPS )) || die "git is not installed (omit --skip-deps to install it)."
+
+case "$WORKDIR" in
+    /*) ;;
+    *) WORKDIR="$PWD/$WORKDIR" ;;
+esac
+[[ -n $WORKDIR && $WORKDIR != / ]] || die "Refusing to use '$WORKDIR' as the work directory."
+
+if (( BUILD_DESKTOP )); then
+    for dir in cutefish-compositor cutefish-toolkit cutefish-settings cutefish-core; do
+        [[ -d $OVERLAY_DIR/$dir ]] || die "Missing overlay directory: $OVERLAY_DIR/$dir"
+    done
+fi
+(( INSTALL_STUDY )) && [[ -f $STUDY_DIR/CMakeLists.txt ]] || true
+if (( APPLY_ENHANCEMENTS )); then
+    [[ -d $SYSTEM_DIR ]] || die "Missing system directory: $SYSTEM_DIR"
+    [[ -x $SYSTEM_DIR/60-apply-theme.sh ]] || die "Missing $SYSTEM_DIR/60-apply-theme.sh"
+fi
+if (( INSTALL_GREETER )); then
+    for file in macshell-greeter macshell-greeter-sync run-greeter.sh shell.qml LockScreen.qml; do
+        [[ -f $GREETER_DIR/$file ]] || die "Missing greeter file: $GREETER_DIR/$file"
+    done
+fi
+
+if (( DRY_RUN )); then
+    info "Cuterfish $CUTERFISH_VERSION dry run: no changes were made."
+    info "System: $DISTRO_NAME (package manager: $PKG)"
+    info "Mode: $MODE | desktop: $BUILD_DESKTOP | Study: $INSTALL_STUDY | theme: $APPLY_ENHANCEMENTS | greeter: $INSTALL_GREETER"
+    info "Dependencies: $([[ $INSTALL_DEPS == 1 ]] && echo "install with $PKG" || echo "skipped (--skip-deps)")"
+    info "Repositories: $REPO_BASE/<repo>.git"
+    info "Work directory: $WORKDIR"
+    info "Build jobs: ${JOBS:-auto}"
+    exit 0
+fi
+
+mkdir -p "$WORKDIR" || die "Cannot create the work directory: $WORKDIR"
+WORKDIR=$(cd "$WORKDIR" && pwd -P)
+[[ $WORKDIR != / ]] || die "Refusing to use / as the work directory."
+
+LOG="$WORKDIR/install.log"
+exec > >(tee "$LOG") 2>&1
+info "Cuterfish $CUTERFISH_VERSION installer on $DISTRO_NAME ($PKG)"
+info "Mode: $MODE | work directory: $WORKDIR"
+
+if (( ! INSTALL_DEPS )); then
+    info "Skipping package installation (--skip-deps)."
+fi
+
+# ---------------------------------------------------------------------------
+# Packages (one list per package manager)
+# ---------------------------------------------------------------------------
+
+ARCH_BUILD_PKGS=(
+    base-devel git cmake ninja clang pkgconf python gettext curl minisign
+    wayland wayland-protocols libglvnd libxkbcommon systemd-libs systemd mesa
+    fontconfig freetype2 harfbuzz icu libpng libjpeg-turbo expat
+    libwebp libtiff libheif libjxl lcms2 openjpeg2 highway abseil-cpp
+    pipewire libdrm libva ffmpeg libinput seatd pam
+    libarchive fuse3 libmtp smbclient libssh libzip
+    libxcursor libxcrypt pcre2 gtk-update-icon-cache
+)
+ARCH_RUNTIME_PKGS=(
+    seatd accountsservice polkit gsettings-desktop-schemas dconf glib2
+    xdg-user-dirs xdg-utils
+    networkmanager bluez bluez-utils upower power-profiles-daemon udisks2
+    fuse3 pipewire pipewire-pulse wireplumber gnome-keyring
+    xdg-desktop-portal xdg-desktop-portal-gtk
+    adwaita-icon-theme desktop-file-utils hicolor-icon-theme shared-mime-info
+    gvfs gvfs-smb
+    e2fsprogs exfatprogs dosfstools ntfs-3g btrfs-progs xfsprogs
+)
+APT_BUILD_PKGS=(
+    build-essential git cmake ninja-build clang pkg-config python3 gettext curl minisign
+    libwayland-dev wayland-protocols libglvnd-dev libxkbcommon-dev libsystemd-dev
+    libgl1-mesa-dev libegl-dev libgles-dev libgbm-dev mesa-common-dev
+    libfontconfig-dev libfreetype-dev libharfbuzz-dev libicu-dev libpng-dev libjpeg-dev libexpat1-dev
+    libwebp-dev libtiff-dev libheif-dev libjxl-dev liblcms2-dev libopenjp2-7-dev libhwy-dev libabsl-dev
+    libpipewire-0.3-dev libdrm-dev libva-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
+    libinput-dev libseat-dev libpam0g-dev
+    libarchive-dev libfuse3-dev libmtp-dev libsmbclient-dev libssh-dev libzip-dev
+    libxcursor-dev libxcrypt-dev libpcre2-dev gtk-update-icon-cache
+)
+APT_RUNTIME_PKGS=(
+    seatd accountsservice polkitd gsettings-desktop-schemas dconf-cli libglib2.0-bin
+    xdg-user-dirs xdg-utils
+    network-manager bluez upower power-profiles-daemon udisks2
+    fuse3 pipewire pipewire-pulse wireplumber gnome-keyring
+    xdg-desktop-portal xdg-desktop-portal-gtk
+    adwaita-icon-theme desktop-file-utils hicolor-icon-theme shared-mime-info
+    gvfs gvfs-backends
+    e2fsprogs exfatprogs dosfstools ntfs-3g btrfs-progs xfsprogs
+)
+DNF_BUILD_PKGS=(
+    gcc-c++ git cmake ninja-build clang pkgconf-pkg-config python3 gettext curl minisign
+    wayland-devel wayland-protocols-devel libglvnd-devel libxkbcommon-devel systemd-devel
+    mesa-libGL-devel mesa-libEGL-devel mesa-libGLES-devel mesa-libgbm-devel
+    fontconfig-devel freetype-devel harfbuzz-devel libicu-devel libpng-devel libjpeg-turbo-devel expat-devel
+    libwebp-devel libtiff-devel libheif-devel libjxl-devel lcms2-devel openjpeg2-devel highway-devel abseil-cpp-devel
+    pipewire-devel libdrm-devel libva-devel ffmpeg-free-devel libinput-devel libseat-devel pam-devel
+    libarchive-devel fuse3-devel libmtp-devel libsmbclient-devel libssh-devel libzip-devel
+    libXcursor-devel libxcrypt-devel pcre2-devel gtk-update-icon-cache
+)
+DNF_RUNTIME_PKGS=(
+    seatd accountsservice polkit gsettings-desktop-schemas dconf glib2
+    xdg-user-dirs xdg-utils
+    NetworkManager bluez upower power-profiles-daemon udisks2
+    fuse3 pipewire pipewire-pulseaudio wireplumber gnome-keyring
+    xdg-desktop-portal xdg-desktop-portal-gtk
+    adwaita-icon-theme desktop-file-utils hicolor-icon-theme shared-mime-info
+    gvfs gvfs-smb
+    e2fsprogs exfatprogs dosfstools ntfs-3g btrfs-progs xfsprogs
+)
+ZYPPER_BUILD_PKGS=(
+    gcc-c++ git cmake ninja clang pkg-config python3 gettext-tools curl minisign
+    wayland-devel wayland-protocols-devel libglvnd-devel libxkbcommon-devel systemd-devel
+    Mesa-libGL-devel Mesa-libEGL-devel Mesa-libGLESv2-devel libgbm-devel
+    fontconfig-devel freetype2-devel harfbuzz-devel libicu-devel libpng16-devel libjpeg8-devel libexpat-devel
+    libwebp-devel libtiff-devel libheif-devel libjxl-devel liblcms2-devel libopenjp2-7-devel libhwy-devel libabsl-devel
+    libpipewire-0.3-devel libdrm-devel libva-devel ffmpeg-6-devel libinput-devel libseat-devel pam-devel
+    libarchive-devel libfuse3-devel libmtp-devel libsmbclient-devel libssh-devel libzip-devel
+    libXcursor-devel libxcrypt-devel libpcre2-12-devel gtk2-tools
+)
+ZYPPER_RUNTIME_PKGS=(
+    seatd accountsservice polkit gsettings-desktop-schemas dconf glib2-tools
+    xdg-user-dirs xdg-utils
+    NetworkManager bluez upower power-profiles-daemon udisks2
+    fuse3 pipewire pipewire-pulseaudio wireplumber gnome-keyring
+    xdg-desktop-portal xdg-desktop-portal-gtk
+    adwaita-icon-theme desktop-file-utils hicolor-icon-theme shared-mime-info
+    gvfs gvfs-backends
+    e2fsprogs exfatprogs dosfstools ntfs-3g btrfs-progs xfsprogs
+)
+
+if (( BUILD_DESKTOP )); then
+    if [[ $MODE == full ]]; then
+        case $PKG in
+            pacman) ARCH_BUILD_PKGS+=(qt6-base qt6-declarative qt6-tools librsvg mpv libical) ;;
+            apt-get) APT_BUILD_PKGS+=(qt6-base-dev qt6-declarative-dev qt6-tools-dev qml6-module-qtquickcontrols2 librsvg2-dev libmpv-dev libical-dev) ;;
+            dnf) DNF_BUILD_PKGS+=(qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel librsvg2-devel mpv-libs-devel libical-devel) ;;
+            zypper) ZYPPER_BUILD_PKGS+=(qt6-base-devel qt6-declarative-devel qt6-tools-devel librsvg-devel mpv-devel libical-devel) ;;
+        esac
+    fi
+    if (( ENABLE_XWAYLAND )); then
+        case $PKG in
+            pacman) ARCH_BUILD_PKGS+=(libxcb); ARCH_RUNTIME_PKGS+=(xorg-xwayland) ;;
+            apt-get) APT_BUILD_PKGS+=(libxcb1-dev); APT_RUNTIME_PKGS+=(xwayland) ;;
+            dnf) DNF_BUILD_PKGS+=(libxcb-devel); DNF_RUNTIME_PKGS+=(xorg-x11-server-Xwayland) ;;
+            zypper) ZYPPER_BUILD_PKGS+=(libxcb-devel); ZYPPER_RUNTIME_PKGS+=(xwayland) ;;
+        esac
+    fi
+fi
+if (( INSTALL_STUDY )); then
+    case $PKG in
+        pacman) ARCH_BUILD_PKGS+=(qt6-base qt6-svg poppler-qt6 cairo qpdf) ARCH_RUNTIME_PKGS+=(tectonic) ;;
+        apt-get) APT_BUILD_PKGS+=(qt6-base-dev libqt6svg6-dev libpoppler-qt6-dev libcairo2-dev libqpdf-dev) APT_RUNTIME_PKGS+=(tectonic) ;;
+        dnf) DNF_BUILD_PKGS+=(qt6-qtbase-devel qt6-qtsvg-devel poppler-qt6-devel cairo-devel qpdf-devel) DNF_RUNTIME_PKGS+=(tectonic) ;;
+        zypper) ZYPPER_BUILD_PKGS+=(qt6-base-devel qt6-svg-devel libpoppler-qt6-devel cairo-devel qpdf-devel) ZYPPER_RUNTIME_PKGS+=(tectonic) ;;
+    esac
+fi
+
+install_deps() {
+    local -a pkgs
+    case $PKG in
+        pacman)
+            pkgs=("${ARCH_BUILD_PKGS[@]}" "${ARCH_RUNTIME_PKGS[@]}")
+            info "Installing packages with pacman (a full system upgrade is included)."
+            as_root pacman -Syu --needed --noconfirm "${pkgs[@]}"
+            ;;
+        apt-get)
+            pkgs=("${APT_BUILD_PKGS[@]}" "${APT_RUNTIME_PKGS[@]}")
+            info "Installing packages with apt-get."
+            as_root env DEBIAN_FRONTEND=noninteractive apt-get update
+            as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${pkgs[@]}"
+            ;;
+        dnf)
+            pkgs=("${DNF_BUILD_PKGS[@]}" "${DNF_RUNTIME_PKGS[@]}")
+            info "Installing packages with dnf."
+            as_root dnf install -y "${pkgs[@]}"
+            ;;
+        zypper)
+            pkgs=("${ZYPPER_BUILD_PKGS[@]}" "${ZYPPER_RUNTIME_PKGS[@]}")
+            info "Installing packages with zypper."
+            as_root zypper --non-interactive install --no-recommends "${pkgs[@]}"
+            ;;
+    esac
+}
+
+if (( INSTALL_DEPS )); then
+    if [[ $IS_ARCH == 1 ]]; then
+        old_pkgs=$(pacman -Qq 'cutefish-*' fishui libcutefish 2>/dev/null || true)
+        if [[ -n $old_pkgs ]]; then
+            while IFS= read -r pkg; do
+                [[ -n $pkg ]] && printf '  %s\n' "$pkg" >&2
+            done <<< "$old_pkgs"
+            die "Old AUR Cutefish packages are installed (listed above). They conflict with Cutefish 1.0. Remove them first: sudo pacman -Rns <packages>"
+        fi
+        if pacman -Qq pulseaudio >/dev/null 2>&1 && ! pacman -Qq pipewire-pulse >/dev/null 2>&1; then
+            die "pulseaudio conflicts with pipewire-pulse, which Cutefish needs. Replace it first: sudo pacman -Syu pipewire-pulse"
+        fi
+        if pacman -Qq pipewire-media-session >/dev/null 2>&1 && ! pacman -Qq wireplumber >/dev/null 2>&1; then
+            die "pipewire-media-session conflicts with wireplumber, which Cutefish needs. Replace it first: sudo pacman -Syu wireplumber"
+        fi
+    fi
+    info "Package set: $DISTRO_NAME, mode $MODE$([[ $INSTALL_STUDY == 1 ]] && echo ' + Study')"
+    install_deps || die "Package installation failed. Install the build dependencies yourself and rerun with --skip-deps."
+fi
+
+if (( BUILD_DESKTOP )); then
+    for cmd in git cmake ninja clang pkg-config python3 curl minisign gettext msgfmt; do
+        command -v "$cmd" >/dev/null 2>&1 || die "Required build command is missing: $cmd (rerun without --skip-deps or install it yourself)."
+    done
+    for module in 'wayland-client >= 1.23' 'wayland-protocols >= 1.39' 'libpipewire-0.3 >= 0.3.65' 'egl' 'glesv2' 'xkbcommon' 'libsystemd' 'gbm' 'libdrm' 'libinput' 'xcb'; do
+        if [[ $module == xcb ]] && (( ! ENABLE_XWAYLAND )); then
+            continue
+        fi
+        pkg-config --exists "$module" || die "Missing pkg-config module: $module"
+    done
+    info "All required build packages and pkg-config modules are present."
+fi
+
+# ---------------------------------------------------------------------------
+# Disk space and jobs
+# ---------------------------------------------------------------------------
+
+free_kib=$(df -Pk "$WORKDIR" | awk 'NR == 2 { print $4 }')
+if (( BUILD_DESKTOP )); then
+    if [[ $MODE == full ]]; then min_free_kib=$(( 10 * 1024 * 1024 )); else min_free_kib=$(( 5 * 1024 * 1024 )); fi
+    if (( free_kib < min_free_kib )); then
+        die "Not enough free disk space in $WORKDIR: $(( free_kib / 1024 )) MiB available, $(( min_free_kib / 1024 )) MiB needed."
+    elif (( free_kib < 15 * 1024 * 1024 )); then
+        warn "Only $(( free_kib / 1024 )) MiB free in $WORKDIR. 15 GiB or more is recommended."
+    fi
+fi
+
+if [[ -z $JOBS ]]; then
+    cpus=$(nproc)
+    mem_gib=$(awk '/^MemTotal:/ { print int($2 / 1048576) }' /proc/meminfo)
+    mem_jobs=$(( mem_gib / 2 ))
+    (( mem_jobs < 1 )) && mem_jobs=1
+    JOBS=$cpus
+    (( mem_jobs < JOBS )) && JOBS=$mem_jobs
+    (( JOBS < 1 )) && JOBS=1
+fi
+info "Using $JOBS parallel compile job(s)."
+
+# ---------------------------------------------------------------------------
+# Cutefish desktop: clone, overlay, build
+# ---------------------------------------------------------------------------
+
+BASE_REPOS=(
+    cutefish-toolkit cutefish-framework icons cutefish-core filemanager
+    terminal xdg-desktop-portal-cutefish settings cutefish-compositor wallpapers
+)
+OPTIONAL_REPOS=(
+    qt-plugins system-monitor text-editor video-player calendar calculator
+    clock disk-utility preview
+)
+MINIMAL_ORDER=(
+    cutefish-toolkit cutefish-framework icons cutefish-core filemanager terminal
+    xdg-desktop-portal-cutefish settings cutefish-compositor wallpapers
+)
+FULL_ORDER=(
+    cutefish-toolkit cutefish-framework qt-plugins icons cutefish-core filemanager
+    terminal xdg-desktop-portal-cutefish settings system-monitor text-editor
+    video-player calendar calculator clock disk-utility preview
+    cutefish-compositor wallpapers
+)
+CLONE_REPOS=("${BASE_REPOS[@]}")
+if [[ $MODE == full ]]; then
+    CLONE_REPOS+=("${OPTIONAL_REPOS[@]}")
+    BUILD_ORDER=("${FULL_ORDER[@]}")
+else
+    BUILD_ORDER=("${MINIMAL_ORDER[@]}")
+fi
+
+clone_or_update_repo() {
+    local repo=$1
+    local url="$REPO_BASE/$repo.git"
+    local dest="$WORKDIR/$repo"
+
+    if [[ -d "$dest/.git" ]]; then
+        if ! git -C "$dest" diff --quiet || ! git -C "$dest" diff --cached --quiet; then
+            die "$dest has local changes. Commit or move them away, then rerun."
+        fi
+        info "Updating $repo"
+        git -C "$dest" remote set-url origin "$url"
+        retry git -C "$dest" fetch --depth 1 origin main
+        git -C "$dest" merge --ff-only FETCH_HEAD || \
+            die "Cannot fast-forward $repo in $dest. Update or move it away, then rerun."
+    elif [[ -e "$dest" ]]; then
+        die "$dest exists but is not a git clone of $repo. Move it away, then rerun."
+    else
+        info "Cloning $repo"
+        retry git clone --quiet --depth 1 --branch main "$url" "$dest"
+    fi
+}
+
+apply_overlay() {
+    local repo=$1
+    local src="$OVERLAY_DIR/$repo"
+    [[ -d "$src" ]] || return 0
+    info "Applying the Cuterfish sources to $repo"
+    cp -a "$src/." "$WORKDIR/$repo/"
+}
+
+download_signed() {
+    local file=$1 url=$2 key=$3 attempt
+
+    for attempt in 1 2; do
+        if [[ ! -f "$file" ]]; then
+            info "Downloading $file"
+            retry curl -fL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$file.part" "$url"
+            mv -f "$file.part" "$file"
+        fi
+        if [[ ! -f "$file.minisig" ]]; then
+            retry curl -fL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$file.minisig.part" "$url.minisig"
+            mv -f "$file.minisig.part" "$file.minisig"
+        fi
+        if minisign -Vm "$file" -P "$key" >/dev/null 2>&1; then
+            return 0
+        fi
+        warn "Signature check failed for $file. Downloading it again."
+        rm -f "$file" "$file.minisig"
+    done
+    die "Could not download a valid copy of $file"
+}
+
+install_ghostty_vt() {
+    local dir="$WORKDIR/ghostty-vt"
+    local zigdir="zig-x86_64-linux-$ZIG_VERSION"
+    local base="https://release.files.ghostty.org/libghostty-vt/$GHOSTTY_VERSION"
+    local stage installed
+
+    installed=$(pkg-config --modversion cutefish-ghostty-vt 2>/dev/null || true)
+    if [[ $installed == "$GHOSTTY_VERSION" && \
+          -f /usr/lib/cutefish-ghostty-vt/libghostty-vt.a && \
+          -d /usr/include/cutefish-ghostty-vt ]]; then
+        info "libghostty-vt $GHOSTTY_VERSION is already installed; skipping its build."
+        return 0
+    fi
+
+    info "Building libghostty-vt $GHOSTTY_VERSION (static library for Terminal)"
+    mkdir -p "$dir"
+    cd "$dir"
+
+    download_signed "$zigdir.tar.xz" "https://ziglang.org/download/$ZIG_VERSION/$zigdir.tar.xz" "$ZIG_KEY"
+    download_signed "libghostty-vt-$GHOSTTY_VERSION.tar.gz" "$base/libghostty-vt-$GHOSTTY_VERSION.tar.gz" "$GHOSTTY_KEY"
+    download_signed "libghostty-vt-$GHOSTTY_VERSION-deps.tar.gz" "$base/libghostty-vt-$GHOSTTY_VERSION-deps.tar.gz" "$GHOSTTY_KEY"
+
+    if [[ ! -x "$zigdir/zig" ]]; then
+        rm -rf "$zigdir"
+        tar --no-same-owner -xJf "$zigdir.tar.xz"
+    fi
+    [[ -x "$zigdir/zig" ]] || die "Zig did not extract correctly in $dir."
+
+    tar --no-same-owner -xzf "libghostty-vt-$GHOSTTY_VERSION.tar.gz"
+    tar --no-same-owner -xzf "libghostty-vt-$GHOSTTY_VERSION-deps.tar.gz"
+    rm -rf stage
+    info "Compiling libghostty-vt (this can take several minutes)."
+
+    (
+        cd "libghostty-vt-$GHOSTTY_VERSION"
+        DESTDIR="$dir/stage" "../$zigdir/zig" build --prefix /usr \
+            --prefix-lib-dir lib/cutefish-ghostty-vt \
+            --prefix-include-dir include/cutefish-ghostty-vt \
+            --system "../libghostty-vt-$GHOSTTY_VERSION-deps" \
+            -Doptimize=ReleaseFast
+    )
+
+    stage="$dir/stage/usr"
+    [[ -f "$stage/lib/cutefish-ghostty-vt/libghostty-vt.a" ]] || \
+        die "libghostty-vt build did not produce libghostty-vt.a."
+    [[ -d "$stage/include/cutefish-ghostty-vt" ]] || \
+        die "libghostty-vt build did not install its headers."
+
+    as_root install -Dm644 "$stage/lib/cutefish-ghostty-vt/libghostty-vt.a" \
+        /usr/lib/cutefish-ghostty-vt/libghostty-vt.a
+    as_root rm -rf /usr/include/cutefish-ghostty-vt
+    as_root install -d /usr/include/cutefish-ghostty-vt
+    as_root cp -a "$stage/include/cutefish-ghostty-vt/." /usr/include/cutefish-ghostty-vt/
+
+    cat > "$dir/cutefish-ghostty-vt.pc" <<EOF
+libdir=/usr/lib/cutefish-ghostty-vt
+includedir=/usr/include/cutefish-ghostty-vt
+
+Name: cutefish-ghostty-vt
+Description: libghostty-vt, static, for building Cutefish
+Version: $GHOSTTY_VERSION
+Cflags: -I\${includedir} -DGHOSTTY_STATIC
+Libs: -L\${libdir} -lghostty-vt -lm
+EOF
+    as_root install -Dm644 "$dir/cutefish-ghostty-vt.pc" /usr/share/pkgconfig/cutefish-ghostty-vt.pc
+
+    installed=$(pkg-config --modversion cutefish-ghostty-vt 2>/dev/null || true)
+    [[ $installed == "$GHOSTTY_VERSION" ]] || \
+        die "pkg-config found cutefish-ghostty-vt '$installed' after install; expected $GHOSTTY_VERSION."
+    info "libghostty-vt $GHOSTTY_VERSION installed."
+}
+
+install_lzfse() {
+    local dir="$WORKDIR/lzfse"
+    local tarball="lzfse-$LZFSE_VERSION.tar.gz"
+    local source="lzfse-lzfse-$LZFSE_VERSION"
+
+    if [[ -f /usr/include/lzfse.h ]] && \
+       { [[ -f /usr/lib/liblzfse.a ]] || [[ -f /usr/lib/liblzfse.so ]]; }; then
+        info "LZFSE is already installed; skipping its build."
+        return 0
+    fi
+
+    info "Building LZFSE $LZFSE_VERSION (needed by File Manager)"
+    mkdir -p "$dir"
+    cd "$dir"
+    if [[ ! -f "$tarball" ]]; then
+        retry curl -fL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$tarball.part" \
+            "https://github.com/lzfse/lzfse/archive/lzfse-$LZFSE_VERSION.tar.gz"
+        mv -f "$tarball.part" "$tarball"
+    fi
+    printf '%s  %s\n' "$LZFSE_SHA256" "$tarball" | sha256sum -c - >/dev/null || {
+        rm -f "$tarball"
+        die "Checksum mismatch for $tarball. Run the script again to download it."
+    }
+
+    rm -rf "$source"
+    tar --no-same-owner -xzf "$tarball"
+    make -C "$source"
+    [[ -f "$source/build/bin/liblzfse.a" && -f "$source/build/bin/lzfse" ]] || \
+        die "LZFSE build did not produce liblzfse.a."
+
+    as_root install -Dm755 "$source/build/bin/lzfse" /usr/bin/lzfse
+    as_root install -Dm644 "$source/src/lzfse.h" /usr/include/lzfse.h
+    as_root install -Dm644 "$source/build/bin/liblzfse.a" /usr/lib/liblzfse.a
+    as_root install -Dm644 "$source/LICENSE" /usr/share/licenses/lzfse/LICENSE
+    info "LZFSE $LZFSE_VERSION installed."
+}
+
+build_project() {
+    local repo=$1
+    shift
+    local src="$WORKDIR/$repo"
+    local bld="$WORKDIR/build/$repo"
+
+    [[ -f "$src/CMakeLists.txt" ]] || die "Missing source file: $src/CMakeLists.txt"
+    info "Building $repo"
+    cmake -S "$src" -B "$bld" -G Ninja \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_TESTING=OFF \
+        "$@"
+    cmake --build "$bld" --parallel "$JOBS"
+    as_root cmake --install "$bld"
+}
+
+if (( BUILD_DESKTOP )); then
+    for repo in "${CLONE_REPOS[@]}"; do
+        clone_or_update_repo "$repo"
+    done
+    for repo in cutefish-toolkit cutefish-settings cutefish-compositor cutefish-core; do
+        apply_overlay "$repo"
+    done
+
+    info "Fetching pinned Skia and PDFium sources"
+    retry bash "$WORKDIR/cutefish-toolkit/scripts/fetch-skia.sh"
+    retry bash "$WORKDIR/cutefish-framework/scripts/fetch-pdfium.sh"
+
+    install_ghostty_vt
+    install_lzfse
+
+    for repo in "${BUILD_ORDER[@]}"; do
+        extra_args=()
+        if [[ $repo == cutefish-compositor ]]; then
+            if (( ENABLE_XWAYLAND )); then
+                extra_args+=(-DCUTEFISH_ENABLE_XWAYLAND=ON)
+            else
+                extra_args+=(-DCUTEFISH_ENABLE_XWAYLAND=OFF)
+            fi
+        fi
+        if [[ $repo == qt-plugins ]]; then
+            qtpaths=$(command -v qtpaths6 || true)
+            if [[ -z $qtpaths && -x /usr/lib/qt6/bin/qtpaths6 ]]; then
+                qtpaths=/usr/lib/qt6/bin/qtpaths6
+            fi
+            [[ -n $qtpaths ]] || die "qtpaths6 was not found. Install Qt 6 (qt6-base / qt6-qtbase-devel)."
+            extra_args+=(-DQT_PATHS_EXECUTABLE="$qtpaths")
+        fi
+        build_project "$repo" "${extra_args[@]}"
+    done
+
+    for file in \
+        /usr/bin/cutefish-compositor \
+        /usr/bin/cutefish-session \
+        /usr/bin/cutefish-wayland-session \
+        /usr/bin/cutefish-filemanager \
+        /usr/share/wayland-sessions/cutefish-wayland.desktop; do
+        [[ -e $file ]] || die "Install finished, but this file is missing: $file"
+    done
+    missing_libs=$(ldd /usr/bin/cutefish-compositor 2>/dev/null | awk '/not found/ {print $1}' | sort -u || true)
+    if [[ -n $missing_libs ]]; then
+        warn "The Cutefish compositor is missing shared libraries:"
+        while IFS= read -r lib; do
+            [[ -n $lib ]] && warn "  $lib"
+        done <<< "$missing_libs"
+        warn "Install the packages that provide them (libseat.so.1 comes from seatd), then log in again."
+    fi
+    info "Core session files are installed."
+fi
+
+# ---------------------------------------------------------------------------
+# Cutefish Study
+# ---------------------------------------------------------------------------
+
+build_study() {
+    info "Building Cutefish Study"
+    cmake -S "$STUDY_DIR" -B "$WORKDIR/build/cutefish-study" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr/local \
+        -DBUILD_TESTING=OFF
+    cmake --build "$WORKDIR/build/cutefish-study" --parallel "$JOBS"
+    as_root cmake --install "$WORKDIR/build/cutefish-study"
+    info "Cutefish Study installed (start it with: cutefish-study)."
+}
+if (( INSTALL_STUDY )); then
+    if ! command -v cmake >/dev/null 2>&1 && (( ! INSTALL_DEPS )); then
+        warn "cmake is not installed: skipping Cutefish Study."
+    else
+        build_study || warn "Cutefish Study could not be built (Qt 6, Poppler Qt6, Cairo, qpdf and Tectonic are needed)."
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# MacShell login screen (greetd + sway + quickshell)
+# ---------------------------------------------------------------------------
+
+install_greeter() {
+    if ! command -v qs >/dev/null 2>&1 || ! command -v sway >/dev/null 2>&1; then
+        if [[ $IS_ARCH == 1 && $INSTALL_DEPS == 1 ]]; then
+            info "Installing the login screen packages (greetd, sway, quickshell)."
+            as_root pacman -S --needed --noconfirm greetd sway quickshell 2>/dev/null || true
+        fi
+    fi
+    if ! command -v qs >/dev/null 2>&1 || ! command -v sway >/dev/null 2>&1; then
+        warn "quickshell (qs) or sway is not installed: the MacShell login screen was skipped."
+        warn "Install greetd, sway and quickshell, then rerun: ./install.sh --skip-desktop --skip-study --skip-enhancements"
+        return 0
+    fi
+    info "Installing the MacShell login screen"
+    as_root install -Dm755 "$GREETER_DIR/macshell-greeter" /usr/local/bin/macshell-greeter
+    as_root install -Dm755 "$GREETER_DIR/macshell-greeter-sync" /usr/local/bin/macshell-greeter-sync
+    as_root install -Dm755 "$GREETER_DIR/run-greeter.sh" /usr/local/share/macshell-greeter/run-greeter.sh
+    for file in shell.qml LockScreen.qml Glyph.qml I18n.js; do
+        [[ -f $GREETER_DIR/$file ]] || continue
+        as_root install -Dm644 "$GREETER_DIR/$file" "/usr/local/share/macshell-greeter/$file"
+    done
+    if ! id greeter >/dev/null 2>&1; then
+        as_root useradd --system --no-create-home --shell /usr/bin/nologin --comment "MacShell login screen" greeter
+    fi
+    as_root install -d -m 1777 /var/lib/macshell-greeter /var/lib/macshell-greeter/state /var/lib/macshell-greeter/users
+    # greetd starts the login screen; keep an existing greetd config as backup.
+    if [[ -f /etc/greetd/config.toml && ! -f /etc/greetd/config.toml.pre-cuterfish ]]; then
+        as_root cp -a /etc/greetd/config.toml /etc/greetd/config.toml.pre-cuterfish
+    fi
+    as_root install -d /etc/greetd
+    printf '%s\n' \
+        '# Written by the Cuterfish installer: greeter -> MacShell login screen.' \
+        '[terminal]' \
+        'vt = 1' \
+        '' \
+        '[default_session]' \
+        'command = "/usr/local/bin/macshell-greeter"' \
+        'user = "greeter"' \
+        > "$WORKDIR/greetd-config.toml"
+    as_root install -m 644 "$WORKDIR/greetd-config.toml" /etc/greetd/config.toml
+    # Refresh the login profile of the installing user, and on every login.
+    target_user=${SUDO_USER:-${USER:-}}
+    if [[ -n $target_user && $target_user != root && $target_user != greeter ]]; then
+        as_root install -d -m 755 "/var/lib/macshell-greeter/users/$target_user"
+        as_root install -d -o "$target_user" -g "$target_user" -m 755 "/var/lib/macshell-greeter/users/$target_user"
+        su -s /bin/sh "$target_user" -c /usr/local/bin/macshell-greeter-sync >/dev/null 2>&1 || \
+            runuser -u "$target_user" -- /usr/local/bin/macshell-greeter-sync >/dev/null 2>&1 || \
+            warn "Could not run macshell-greeter-sync for $target_user now; it runs at the next login."
+    fi
+    cat > "$WORKDIR/macshell-greeter-sync.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=MacShell login screen sync
+Comment=Copy the name, picture and wallpaper to the login screen
+Exec=/usr/local/bin/macshell-greeter-sync
+OnlyShowIn=Cutefish;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+EOF
+    as_root install -Dm644 "$WORKDIR/macshell-greeter-sync.desktop" /etc/xdg/autostart/macshell-greeter-sync.desktop
+    as_root systemctl enable greetd.service >/dev/null 2>&1 || warn "Could not enable greetd.service; enable it yourself: sudo systemctl enable greetd"
+    info "MacShell login screen installed (greetd -> /usr/local/bin/macshell-greeter)."
+}
+if (( INSTALL_GREETER )); then
+    install_greeter || warn "The MacShell login screen could not be installed."
+fi
+
+# ---------------------------------------------------------------------------
+# Cuterfish theme and desktop enhancements
+# ---------------------------------------------------------------------------
+
+if (( APPLY_ENHANCEMENTS )); then
+    if [[ $IS_ARCH == 1 ]]; then
+        info "Applying the Cuterfish theme and desktop enhancements"
+        export CUTEFISH_RUN_TS=${CUTEFISH_RUN_TS:-$(date +%Y%m%d-%H%M%S)}
+        export CUTEFISH_SETUP_DM=$SETUP_DM
+        export CUTEFISH_ALLOW_ROOT=${CUTEFISH_ALLOW_ROOT:-0}
+        bash "$SYSTEM_DIR/60-apply-theme.sh" || warn "Theme setup reported an error; see the log above."
+        CUTEFISH_SETUP_DM=$SETUP_DM bash "$SYSTEM_DIR/71-install-sddm-liquid-glass.sh" || \
+            warn "SDDM theme setup reported an error; see the log above."
+    else
+        warn "The theme scripts (system/60-apply-theme.sh, GTK/Kvantum/Firefox and SDDM) are written for Arch/CachyOS and were not run on $DISTRO_NAME."
+        warn "The GTK, Kvantum and Firefox theme files are in system/themes/ if you want to apply them by hand."
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# Display manager
+# ---------------------------------------------------------------------------
+
+if (( SETUP_DM && BUILD_DESKTOP )); then
+    enabled_dm=
+    for unit in sddm gdm lightdm greetd ly cosmic-greeter lemurs regreet; do
+        if systemctl is-enabled --quiet "$unit.service" 2>/dev/null; then
+            enabled_dm=$unit
+            break
+        fi
+    done
+    if [[ -z $enabled_dm && ( -e /etc/systemd/system/display-manager.service || -L /etc/systemd/system/display-manager.service ) ]]; then
+        enabled_dm=$(basename "$(readlink -f /etc/systemd/system/display-manager.service)" .service)
+    fi
+    if [[ -n $enabled_dm ]]; then
+        info "Display manager '$enabled_dm' is already enabled. It was not changed."
+        if [[ $enabled_dm == sddm ]]; then
+            DM_MESSAGE="Log out or reboot. Log in with the Cutefish Liquid Glass SDDM theme, then choose \"Cutefish (Wayland)\"."
+        else
+            DM_MESSAGE="Log out. Choose \"Cutefish (Wayland)\" in the login screen, then log in."
+        fi
+    else
+        if ! command -v sddm >/dev/null 2>&1 && (( INSTALL_DEPS )); then
+            info "No enabled display manager was found. Installing SDDM."
+            case $PKG in
+                pacman) as_root pacman -S --needed --noconfirm sddm ;;
+                apt-get) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sddm ;;
+                dnf) as_root dnf install -y sddm ;;
+                zypper) as_root zypper --non-interactive install --no-recommends sddm ;;
+            esac
+        fi
+        if command -v sddm >/dev/null 2>&1; then
+            as_root systemctl enable sddm.service && DM_MESSAGE="Reboot. Choose \"Cutefish (Wayland)\" in SDDM, then log in."
+        else
+            DM_MESSAGE="No display manager is enabled. Install and enable one (for example SDDM), then choose \"Cutefish (Wayland)\"."
+        fi
+    fi
+elif (( ! SETUP_DM )); then
+    DM_MESSAGE="No display manager was touched (--no-dm). Enable one yourself before you log in."
+else
+    DM_MESSAGE="No desktop was built (--skip-desktop)."
+fi
+
+info "Cuterfish $CUTERFISH_VERSION finished on $DISTRO_NAME."
+cat <<EOF
+
+Next steps:
+  $DM_MESSAGE
+  If the session fails, read $LOG.
+  Sources and build files stay in: $WORKDIR
+  Backups of changed files: ~/.local/share/cutefish-enhancements/backups/
+EOF

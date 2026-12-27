@@ -1,0 +1,654 @@
+/* Cutefish glass theme for Firefox chrome (tabs, toolbar, url bar, titlebar
+   buttons). Only Firefox's own UI is changed; web pages are untouched.
+   Two palettes: the light glass look, and a dark Cutefish look that follows
+   the desktop when Firefox's chrome uses a dark theme (system dark mode or
+   the Firefox dark theme). */
+
+:root {
+  color-scheme: light;
+  --cf-accent: #2f7cf6;
+  --cf-accent-soft: rgba(47, 124, 246, 0.14);
+  --cf-ink: #1b1f2a;
+  --cf-ink-strong: #3b4352;
+  --cf-muted: #667085;
+  --cf-surface: #eef3fa;
+  --cf-surface-2: rgba(230, 237, 247, 0.78);
+  --cf-line: rgba(27, 31, 42, 0.10);
+  --cf-line-strong: rgba(27, 31, 42, 0.13);
+  --cf-glass-top: rgba(255, 255, 255, 0.96);
+  --cf-glass-bottom: rgba(235, 242, 251, 0.90);
+  --cf-bar-grad: linear-gradient(to bottom, rgba(255, 255, 255, 0.94), rgba(238, 243, 250, 0.88));
+  --cf-bar-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.80);
+  --cf-tab-hover: rgba(255, 255, 255, 0.58);
+  --cf-tab-selected: linear-gradient(to bottom, #ffffff, #f4f8fd);
+  --cf-tab-selected-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 2px rgba(27, 31, 42, 0.08);
+  --cf-field-grad: linear-gradient(to bottom, rgba(255, 255, 255, 0.97), rgba(240, 245, 252, 0.92));
+  --cf-field-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(27, 31, 42, 0.06);
+  --cf-field-focus-shadow: 0 0 0 2px rgba(47, 124, 246, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --cf-popup-bg: rgba(250, 252, 255, 0.97);
+  --cf-hover-tint: rgba(27, 31, 42, 0.07);
+  --cf-close-hover: rgba(27, 31, 42, 0.10);
+  --cf-circle-grad: linear-gradient(to bottom, var(--cf-glass-top), var(--cf-glass-bottom));
+  --cf-circle-hover: linear-gradient(to bottom, #ffffff, #eaf2fd);
+  --cf-circle-active: linear-gradient(to bottom, #d9e6f8, #edf4fd);
+  --cf-circle-active-shadow: inset 0 2px 3px rgba(27, 31, 42, 0.16);
+  --cf-circle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(27, 31, 42, 0.10);
+  --cf-nav-rim-left:
+    inset 0.5px 0 0 0 rgba(0, 0, 0, 0.22), inset 0 0.5px 0 0 rgba(0, 0, 0, 0.22),
+    inset 0 -0.5px 0 0 rgba(0, 0, 0, 0.22);
+  --cf-nav-rim-right:
+    inset -0.5px 0 0 0 rgba(0, 0, 0, 0.22), inset 0 0.5px 0 0 rgba(0, 0, 0, 0.22),
+    inset 0 -0.5px 0 0 rgba(0, 0, 0, 0.22);
+  --cf-nav-divider-line:
+    linear-gradient(to bottom,
+      transparent 0, transparent 6px,
+      rgba(0, 0, 0, 0.12) 6px, rgba(0, 0, 0, 0.12) 20px,
+      transparent 20px, transparent 100%);
+
+  /* Cutefish's stock glass plate (cutefish-toolkit/src/ui/window_controls.cpp):
+     white rim light on the top and bottom edges, a lower glow, and a clear
+     glass body. Shared by the window buttons, the Settings-style back/forward
+     pill and the Calendar-style sidebar button. */
+  --cf-plate:
+    linear-gradient(to bottom,
+      rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 1) 3.5%,
+      rgba(255, 255, 255, 0.5) 7%, rgba(255, 255, 255, 0.25) 12%,
+      rgba(255, 255, 255, 0) 25%, rgba(255, 255, 255, 0) 85%,
+      rgba(255, 255, 255, 0.3) 93%, rgba(255, 255, 255, 0.6) 95.5%,
+      rgba(255, 255, 255, 1) 97%, rgba(255, 255, 255, 1) 100%),
+    linear-gradient(to bottom,
+      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.32) 75%),
+    linear-gradient(to right,
+      rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.2) 50%,
+      rgba(255, 255, 255, 0.04) 100%);
+  --cf-plate-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.22),
+    0 1px 1px rgba(0, 0, 0, 0.04);
+  --cf-plate-hover: inset 0 0 0 999px rgba(0, 0, 0, 0.04);
+  --cf-plate-pressed: inset 0 0 0 999px rgba(0, 0, 0, 0.08);
+
+  /* Cutefish toolkit glyphs with the ink colour baked into each SVG data URL.
+     Firefox's -moz-context-properties (context-fill / context-stroke) only
+     colours SVG images loaded from chrome:// or resource:// URLs, not data:
+     URLs (SVGContextPaint::IsAllowedForImageFromURI), so no context colour is
+     used here. Colours: #0C0C0C at full ink, -half at 50% (inactive window),
+     -dim at 35% (disabled), -faint at 17.5% (0.5 x 0.35, disabled in an
+     inactive window). */
+  --cf-glyph-close: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M3.967%203.967L10.033%2010.033M10.033%203.967L3.967%2010.033'%20stroke='%230c0c0c'%20stroke-width='1.12'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-close-half: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M3.967%203.967L10.033%2010.033M10.033%203.967L3.967%2010.033'%20stroke='%230c0c0c'%20stroke-opacity='0.5'%20stroke-width='1.12'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-min: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M3.267%206.4H10.733'%20stroke='%230c0c0c'%20stroke-width='1.12'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-min-half: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M3.267%206.4H10.733'%20stroke='%230c0c0c'%20stroke-opacity='0.5'%20stroke-width='1.12'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-max: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M7.5%203.6H10.4V6.5M6.5%2010.4H3.6V7.5'%20stroke='%230c0c0c'%20stroke-width='1.12'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-max-half: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M7.5%203.6H10.4V6.5M6.5%2010.4H3.6V7.5'%20stroke='%230c0c0c'%20stroke-opacity='0.5'%20stroke-width='1.12'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-restore: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M8.45%203.05V5.55H10.95M5.55%2010.95V8.45H3.05'%20stroke='%230c0c0c'%20stroke-width='1.2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-restore-half: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M8.45%203.05V5.55H10.95M5.55%2010.95V8.45H3.05'%20stroke='%230c0c0c'%20stroke-opacity='0.5'%20stroke-width='1.2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-left: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M10.5%202.5l-5%205%205%205'%20stroke='%230c0c0c'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-left-half: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M10.5%202.5l-5%205%205%205'%20stroke='%230c0c0c'%20stroke-opacity='0.5'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-left-dim: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M10.5%202.5l-5%205%205%205'%20stroke='%230c0c0c'%20stroke-opacity='0.35'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-left-faint: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M10.5%202.5l-5%205%205%205'%20stroke='%230c0c0c'%20stroke-opacity='0.175'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-right: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M5.5%202.5l5%205-5%205'%20stroke='%230c0c0c'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-right-half: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M5.5%202.5l5%205-5%205'%20stroke='%230c0c0c'%20stroke-opacity='0.5'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-right-dim: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M5.5%202.5l5%205-5%205'%20stroke='%230c0c0c'%20stroke-opacity='0.35'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-right-faint: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M5.5%202.5l5%205-5%205'%20stroke='%230c0c0c'%20stroke-opacity='0.175'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-sidebar: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%20fill='none'%3E%3Crect%20x='5.5'%20y='7.5'%20width='13'%20height='9'%20rx='2'%20stroke='%230c0c0c'/%3E%3Cpath%20d='M9.5%207.5v9'%20stroke='%230c0c0c'/%3E%3C/svg%3E");
+  --cf-glyph-sidebar-half: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%20fill='none'%3E%3Crect%20x='5.5'%20y='7.5'%20width='13'%20height='9'%20rx='2'%20stroke='%230c0c0c'%20stroke-opacity='0.5'/%3E%3Cpath%20d='M9.5%207.5v9'%20stroke='%230c0c0c'%20stroke-opacity='0.5'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+:root {
+  color-scheme: dark;
+  --cf-ink: #f2f3f5;
+  --cf-ink-strong: #c9ccd2;
+  --cf-muted: #9aa0ab;
+  --cf-surface: #232427;
+  --cf-surface-2: rgba(44, 45, 49, 0.82);
+  --cf-line: rgba(255, 255, 255, 0.12);
+  --cf-line-strong: rgba(255, 255, 255, 0.16);
+  --cf-glass-top: rgba(76, 78, 86, 0.96);
+  --cf-glass-bottom: rgba(50, 52, 58, 0.92);
+  --cf-bar-grad: linear-gradient(to bottom, rgba(54, 56, 63, 0.95), rgba(38, 40, 45, 0.92));
+  --cf-bar-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --cf-tab-hover: rgba(255, 255, 255, 0.08);
+  --cf-tab-selected: linear-gradient(to bottom, #41434b, #35373d);
+  --cf-tab-selected-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --cf-field-grad: linear-gradient(to bottom, rgba(46, 48, 55, 0.97), rgba(33, 35, 40, 0.94));
+  --cf-field-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.30);
+  --cf-field-focus-shadow: 0 0 0 2px rgba(47, 124, 246, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --cf-popup-bg: rgba(46, 48, 55, 0.97);
+  --cf-hover-tint: rgba(255, 255, 255, 0.10);
+  --cf-close-hover: rgba(255, 255, 255, 0.14);
+  --cf-circle-hover: linear-gradient(to bottom, rgba(94, 96, 106, 0.96), rgba(64, 66, 74, 0.94));
+  --cf-circle-active: linear-gradient(to bottom, rgba(38, 40, 46, 0.96), rgba(60, 62, 70, 0.94));
+  --cf-circle-active-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.40);
+  --cf-circle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --cf-plate-hover: inset 0 0 0 999px rgba(255, 255, 255, 0.06);
+  --cf-plate-pressed: inset 0 0 0 999px rgba(255, 255, 255, 0.10);
+  --cf-nav-rim-left:
+    inset 0.5px 0 0 0 rgba(255, 255, 255, 0.16), inset 0 0.5px 0 0 rgba(255, 255, 255, 0.16),
+    inset 0 -0.5px 0 0 rgba(0, 0, 0, 0.40);
+  --cf-nav-rim-right:
+    inset -0.5px 0 0 0 rgba(255, 255, 255, 0.16), inset 0 0.5px 0 0 rgba(255, 255, 255, 0.16),
+    inset 0 -0.5px 0 0 rgba(0, 0, 0, 0.40);
+  --cf-nav-divider-line:
+    linear-gradient(to bottom,
+      transparent 0, transparent 6px,
+      rgba(255, 255, 255, 0.14) 6px, rgba(255, 255, 255, 0.14) 20px,
+      transparent 20px, transparent 100%);
+  --cf-plate:
+    linear-gradient(to bottom,
+      rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.14) 3.5%,
+      rgba(255, 255, 255, 0.07) 7%, rgba(255, 255, 255, 0.04) 12%,
+      rgba(255, 255, 255, 0) 25%, rgba(255, 255, 255, 0) 85%,
+      rgba(255, 255, 255, 0.05) 93%, rgba(255, 255, 255, 0.09) 95.5%,
+      rgba(255, 255, 255, 0.14) 97%, rgba(255, 255, 255, 0.14) 100%),
+    linear-gradient(to bottom, rgba(70, 72, 81, 0.96), rgba(46, 48, 54, 0.94));
+  --cf-plate-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.55), inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --cf-glyph-close: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M3.967%203.967L10.033%2010.033M10.033%203.967L3.967%2010.033'%20stroke='%23ffffff'%20stroke-width='1.12'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-close-half: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M3.967%203.967L10.033%2010.033M10.033%203.967L3.967%2010.033'%20stroke='%23ffffff'%20stroke-opacity='0.72'%20stroke-width='1.12'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-min: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M3.267%206.4H10.733'%20stroke='%23ffffff'%20stroke-width='1.12'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-min-half: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M3.267%206.4H10.733'%20stroke='%23ffffff'%20stroke-opacity='0.72'%20stroke-width='1.12'%20stroke-linecap='round'/%3E%3C/svg%3E");
+  --cf-glyph-max: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M7.5%203.6H10.4V6.5M6.5%2010.4H3.6V7.5'%20stroke='%23ffffff'%20stroke-width='1.12'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-max-half: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M7.5%203.6H10.4V6.5M6.5%2010.4H3.6V7.5'%20stroke='%23ffffff'%20stroke-opacity='0.72'%20stroke-width='1.12'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-restore: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M8.45%203.05V5.55H10.95M5.55%2010.95V8.45H3.05'%20stroke='%23ffffff'%20stroke-width='1.2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-restore-half: url("data:image/svg+xml,%3Csvg%20width='14'%20height='14'%20viewBox='0%200%2014%2014'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3E%3Cpath%20d='M8.45%203.05V5.55H10.95M5.55%2010.95V8.45H3.05'%20stroke='%23ffffff'%20stroke-opacity='0.72'%20stroke-width='1.2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-left: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M10.5%202.5l-5%205%205%205'%20stroke='%23ffffff'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-left-half: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M10.5%202.5l-5%205%205%205'%20stroke='%23ffffff'%20stroke-opacity='0.72'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-left-dim: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M10.5%202.5l-5%205%205%205'%20stroke='%23ffffff'%20stroke-opacity='0.35'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-left-faint: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M10.5%202.5l-5%205%205%205'%20stroke='%23ffffff'%20stroke-opacity='0.25'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-right: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M5.5%202.5l5%205-5%205'%20stroke='%23ffffff'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-right-half: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M5.5%202.5l5%205-5%205'%20stroke='%23ffffff'%20stroke-opacity='0.72'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-right-dim: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M5.5%202.5l5%205-5%205'%20stroke='%23ffffff'%20stroke-opacity='0.35'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-chevron-right-faint: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2016%2016'%20fill='none'%3E%3Cpath%20d='M5.5%202.5l5%205-5%205'%20stroke='%23ffffff'%20stroke-opacity='0.25'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cf-glyph-sidebar: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%20fill='none'%3E%3Crect%20x='5.5'%20y='7.5'%20width='13'%20height='9'%20rx='2'%20stroke='%23ffffff'/%3E%3Cpath%20d='M9.5%207.5v9'%20stroke='%23ffffff'/%3E%3C/svg%3E");
+  --cf-glyph-sidebar-half: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%20fill='none'%3E%3Crect%20x='5.5'%20y='7.5'%20width='13'%20height='9'%20rx='2'%20stroke='%23ffffff'%20stroke-opacity='0.72'/%3E%3Cpath%20d='M9.5%207.5v9'%20stroke='%23ffffff'%20stroke-opacity='0.72'/%3E%3C/svg%3E");
+}
+}
+
+/* ---------------------------------------------------------------- titlebar */
+#titlebar,
+#TabsToolbar,
+#toolbar-menubar {
+  background: transparent !important;
+  color: var(--cf-ink) !important;
+}
+
+/* Window buttons: Cutefish's stock window-control drawing (toolkit
+   src/ui/window_controls.cpp and data/icons/window-control-*.svg), in
+   Firefox's own top bar. 22 px circles, 6 px apart: a clear glass plate with
+   white rim light along the top and bottom edges, a half-pixel dark rim, a
+   faint shadow, and the toolkit glyphs in ink #0C0C0C (50% while the window
+   is inactive; hover restores full ink). Hover adds 4% black to the plate,
+   pressed 8%. The glyph is the first background-image layer, like Firefox's
+   own titlebar icons. Its ink is baked into the SVG data URL: Firefox's
+   SVGContextPaint::IsAllowedForImageFromURI lets -moz-context-properties
+   colour only images loaded from chrome:// or resource:// URLs, not data:
+   URLs. The titlebar buttons have classes only (titlebar-close, titlebar-min,
+   titlebar-max, titlebar-restore), no #titlebar-* ids. No traffic lights and
+   no extra title bar. */
+.titlebar-buttonbox-container {
+  margin-inline: 8px !important;
+}
+
+.titlebar-button {
+  appearance: none !important;
+  -moz-appearance: none !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+  padding: 0 !important;
+  margin: 0 3px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.titlebar-button > .toolbarbutton-icon,
+.titlebar-button > image {
+  appearance: none !important;
+  -moz-appearance: none !important;
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+  padding: 4px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border: none !important;
+  border-radius: 999px !important;
+  background-color: transparent !important;
+  background-image: var(--cf-window-glyph, none), var(--cf-plate) !important;
+  background-position: center !important;
+  background-size: 14px 14px, auto, auto, auto !important;
+  background-repeat: no-repeat !important;
+  box-shadow: var(--cf-plate-shadow) !important;
+  list-style-image: none !important;
+}
+
+/* Full ink glyphs. Class selectors: the buttons have no #titlebar-* ids. */
+.titlebar-close > .toolbarbutton-icon,
+.titlebar-close > image {
+  --cf-window-glyph: var(--cf-glyph-close);
+}
+
+.titlebar-min > .toolbarbutton-icon,
+.titlebar-min > image {
+  --cf-window-glyph: var(--cf-glyph-min);
+}
+
+.titlebar-max > .toolbarbutton-icon,
+.titlebar-max > image {
+  --cf-window-glyph: var(--cf-glyph-max);
+}
+
+.titlebar-restore > .toolbarbutton-icon,
+.titlebar-restore > image {
+  --cf-window-glyph: var(--cf-glyph-restore);
+}
+
+/* Inactive window: half ink, unless the pointer is on the button. */
+.titlebar-close:-moz-window-inactive:not(:hover) > .toolbarbutton-icon,
+.titlebar-close:-moz-window-inactive:not(:hover) > image {
+  --cf-window-glyph: var(--cf-glyph-close-half);
+}
+
+.titlebar-min:-moz-window-inactive:not(:hover) > .toolbarbutton-icon,
+.titlebar-min:-moz-window-inactive:not(:hover) > image {
+  --cf-window-glyph: var(--cf-glyph-min-half);
+}
+
+.titlebar-max:-moz-window-inactive:not(:hover) > .toolbarbutton-icon,
+.titlebar-max:-moz-window-inactive:not(:hover) > image {
+  --cf-window-glyph: var(--cf-glyph-max-half);
+}
+
+.titlebar-restore:-moz-window-inactive:not(:hover) > .toolbarbutton-icon,
+.titlebar-restore:-moz-window-inactive:not(:hover) > image {
+  --cf-window-glyph: var(--cf-glyph-restore-half);
+}
+
+.titlebar-button:hover > .toolbarbutton-icon,
+.titlebar-button:hover > image {
+  box-shadow: var(--cf-plate-hover), var(--cf-plate-shadow) !important;
+}
+
+.titlebar-button:active > .toolbarbutton-icon,
+.titlebar-button:active > image {
+  box-shadow: var(--cf-plate-pressed), var(--cf-plate-shadow) !important;
+}
+
+/* ------------------------------------------------------------- tabs & bars */
+#navigator-toolbox {
+  background-color: var(--cf-surface) !important;
+  border-bottom: 1px solid var(--cf-line) !important;
+}
+
+#TabsToolbar {
+  padding-inline: 6px !important;
+}
+
+.tabbrowser-tab {
+  padding-inline: 2px !important;
+  min-height: 36px !important;
+}
+
+.tab-background {
+  margin-block: 4px 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 9px 9px 0 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.tabbrowser-tab:hover > .tab-stack > .tab-background {
+  background-color: var(--cf-tab-hover) !important;
+}
+
+.tabbrowser-tab[selected] > .tab-stack > .tab-background {
+  background-image: var(--cf-tab-selected) !important;
+  border-color: var(--cf-line) !important;
+  box-shadow: var(--cf-tab-selected-shadow) !important;
+}
+
+.tab-label {
+  color: var(--cf-ink-strong) !important;
+}
+
+.tabbrowser-tab[selected] .tab-label {
+  color: var(--cf-ink) !important;
+  font-weight: 600 !important;
+}
+
+.tab-close-button {
+  border-radius: 999px !important;
+}
+
+.tab-close-button:hover {
+  background-color: var(--cf-close-hover) !important;
+}
+
+#tabs-newtab-button,
+#new-tab-button {
+  border-radius: 8px !important;
+}
+
+#nav-bar,
+#PersonalToolbar {
+  min-height: 42px !important;
+  background-image: var(--cf-bar-grad) !important;
+  border: none !important;
+  box-shadow: var(--cf-bar-highlight) !important;
+}
+
+#PersonalToolbar {
+  min-height: 32px !important;
+  border-top: 1px solid var(--cf-line) !important;
+}
+
+/* Back and forward: Cutefish Settings' NavigationButtons (cutefish-toolkit
+   src/ui/navigation_buttons.cpp, header_button_group.cpp, header_button.cpp
+   and the toolkit's chevron-left.svg / chevron-right.svg glyphs). One 26 px
+   glass pill split in two 26 px segments with a hairline divider; 16 px
+   chevrons. The ink is baked into the SVG data URLs: full #0C0C0C, -half at
+   50% in an inactive window (hover restores full ink), -dim at 35% when
+   disabled and -faint at 17.5% (0.5 x 0.35) when disabled in an inactive
+   window. Hover adds 4% black, pressed 8%. */
+#back-button,
+#forward-button {
+  appearance: none !important;
+  -moz-appearance: none !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  list-style-image: none !important;
+}
+
+#back-button {
+  margin-inline-start: 6px !important;
+}
+
+#back-button > .toolbarbutton-icon,
+#forward-button > .toolbarbutton-icon {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border: none !important;
+  background-color: transparent !important;
+  background-image:
+    var(--cf-nav-glyph),
+    var(--cf-nav-divider),
+    var(--cf-plate) !important;
+  background-position: center, left top, center, center, center !important;
+  background-size: 16px 16px, 1px 100%, auto, auto, auto !important;
+  background-repeat: no-repeat !important;
+  box-shadow: var(--cf-nav-rim), 0 1px 1px rgba(0, 0, 0, 0.04) !important;
+  list-style-image: none !important;
+}
+
+#back-button > .toolbarbutton-icon {
+  --cf-nav-glyph: var(--cf-glyph-chevron-left);
+  --cf-nav-divider: none;
+  --cf-nav-rim: var(--cf-nav-rim-left);
+  border-radius: 13px 0 0 13px !important;
+}
+
+#forward-button > .toolbarbutton-icon {
+  --cf-nav-glyph: var(--cf-glyph-chevron-right);
+  --cf-nav-divider: var(--cf-nav-divider-line);
+  --cf-nav-rim: var(--cf-nav-rim-right);
+  border-radius: 0 13px 13px 0 !important;
+}
+
+#back-button:-moz-window-inactive:not(:hover) > .toolbarbutton-icon {
+  --cf-nav-glyph: var(--cf-glyph-chevron-left-half);
+}
+
+#forward-button:-moz-window-inactive:not(:hover) > .toolbarbutton-icon {
+  --cf-nav-glyph: var(--cf-glyph-chevron-right-half);
+}
+
+#back-button:not([disabled]):hover > .toolbarbutton-icon,
+#forward-button:not([disabled]):hover > .toolbarbutton-icon {
+  box-shadow: var(--cf-plate-hover), var(--cf-nav-rim), 0 1px 1px rgba(0, 0, 0, 0.04) !important;
+}
+
+#back-button:not([disabled]):active > .toolbarbutton-icon,
+#forward-button:not([disabled]):active > .toolbarbutton-icon {
+  box-shadow: var(--cf-plate-pressed), var(--cf-nav-rim), 0 1px 1px rgba(0, 0, 0, 0.04) !important;
+}
+
+/* Firefox fades the whole button when it is disabled. Cutefish keeps the
+   plate clear and dims only the chevron: 35% ink, or 17.5% in an inactive
+   window. */
+#back-button[disabled],
+#forward-button[disabled] {
+  opacity: 1 !important;
+}
+
+#back-button[disabled] > .toolbarbutton-icon {
+  --cf-nav-glyph: var(--cf-glyph-chevron-left-dim);
+}
+
+#forward-button[disabled] > .toolbarbutton-icon {
+  --cf-nav-glyph: var(--cf-glyph-chevron-right-dim);
+}
+
+#back-button[disabled]:-moz-window-inactive:not(:hover) > .toolbarbutton-icon {
+  --cf-nav-glyph: var(--cf-glyph-chevron-left-faint);
+}
+
+#forward-button[disabled]:-moz-window-inactive:not(:hover) > .toolbarbutton-icon {
+  --cf-nav-glyph: var(--cf-glyph-chevron-right-faint);
+}
+
+/* Sidebar show/hide: Cutefish Calendar's header button (src/ui/headerbar.cpp:
+   a one-segment HeaderButtonGroup, and data/icons/sidebar.svg): the 24 px
+   sidebar glyph on a 26 px glass plate. The ink is baked into the SVG data
+   URLs: full #0C0C0C, -half at 50% in an inactive window (hover restores
+   full ink). Hover adds 4% black, pressed 8%. Firefox 162's sidebar button
+   is badged (sidebar.revamp), so its icon is inside
+   .toolbarbutton-badge-stack, not a direct child of the button. The
+   descendant selectors below match both forms. */
+#sidebar-button {
+  appearance: none !important;
+  -moz-appearance: none !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 2px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  list-style-image: none !important;
+}
+
+/* Remove the badge stack's own padding and hover background so the 26 px
+   plate is the whole button. Keep the stack's outline for keyboard focus
+   and its badge (Firefox's notification dot) on top. */
+#sidebar-button > .toolbarbutton-badge-stack {
+  padding: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+}
+
+#sidebar-button .toolbarbutton-icon {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border: none !important;
+  border-radius: 999px !important;
+  background-color: transparent !important;
+  background-image: var(--cf-glyph-sidebar), var(--cf-plate) !important;
+  background-position: center !important;
+  background-size: 24px 24px, auto, auto, auto !important;
+  background-repeat: no-repeat !important;
+  box-shadow: var(--cf-plate-shadow) !important;
+  list-style-image: none !important;
+}
+
+#sidebar-button:-moz-window-inactive:not(:hover) .toolbarbutton-icon {
+  background-image: var(--cf-glyph-sidebar-half), var(--cf-plate) !important;
+}
+
+#sidebar-button:not([disabled]):hover .toolbarbutton-icon {
+  box-shadow: var(--cf-plate-hover), var(--cf-plate-shadow) !important;
+}
+
+#sidebar-button:not([disabled]):active .toolbarbutton-icon {
+  box-shadow: var(--cf-plate-pressed), var(--cf-plate-shadow) !important;
+}
+
+/* Reload, stop and home stay small glass buttons. */
+#reload-button > .toolbarbutton-icon,
+#stop-button > .toolbarbutton-icon,
+#home-button > .toolbarbutton-icon {
+  width: 28px !important;
+  height: 28px !important;
+  padding: 6px !important;
+  border: 1px solid var(--cf-line) !important;
+  border-radius: 999px !important;
+  background-image: var(--cf-circle-grad) !important;
+  box-shadow: var(--cf-circle-shadow) !important;
+  color: var(--cf-ink) !important;
+  fill: var(--cf-ink) !important;
+}
+
+#reload-button:hover > .toolbarbutton-icon,
+#stop-button:hover > .toolbarbutton-icon,
+#home-button:hover > .toolbarbutton-icon {
+  background-image: var(--cf-circle-hover) !important;
+  border-color: var(--cf-accent) !important;
+}
+
+#reload-button:active > .toolbarbutton-icon {
+  background-image: var(--cf-circle-active) !important;
+  box-shadow: var(--cf-circle-active-shadow) !important;
+}
+
+/* URL and search fields: rounded glass with a clear blue focus ring. */
+#urlbar-background,
+#searchbar {
+  background-image: var(--cf-field-grad) !important;
+  border: 1px solid var(--cf-line-strong) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--cf-field-shadow) !important;
+}
+
+#urlbar[focused="true"] > #urlbar-background,
+#urlbar:focus-within > #urlbar-background,
+#searchbar:focus-within {
+  border-color: var(--cf-accent) !important;
+  box-shadow: var(--cf-field-focus-shadow) !important;
+}
+
+#urlbar-input,
+#urlbar-input-container,
+#urlbar {
+  color: var(--cf-ink) !important;
+}
+
+#urlbar-input::placeholder {
+  color: var(--cf-muted) !important;
+}
+
+/* Results popup and menus use the same rounded white glass cards. */
+.urlbarView {
+  background-color: var(--cf-popup-bg) !important;
+  color: var(--cf-ink) !important;
+}
+
+.urlbarView-row[selected] {
+  background-color: var(--cf-accent-soft) !important;
+  border-radius: 8px !important;
+}
+
+panelview,
+.panel-subview-body {
+  background-color: var(--cf-popup-bg) !important;
+  color: var(--cf-ink) !important;
+}
+
+/* Sidebar and library panels follow the Cutefish glass sidebar. */
+#sidebar-box {
+  background-color: var(--cf-surface-2) !important;
+}
+
+#sidebar-header {
+  border-bottom: 1px solid var(--cf-line) !important;
+}
+
+/* Extension and app-menu buttons: small glass pills on hover/open. Back,
+   forward and the sidebar button keep their own Cutefish plate and states. */
+#nav-bar .toolbarbutton-1:not(#back-button):not(#forward-button) > .toolbarbutton-icon,
+#nav-bar toolbarbutton:not(#back-button):not(#forward-button):not(#reload-button):not(#stop-button):not(#home-button):not(#sidebar-button) > .toolbarbutton-icon {
+  border-radius: 999px !important;
+}
+
+#nav-bar toolbarbutton:not(#back-button):not(#forward-button):not(#sidebar-button):hover > .toolbarbutton-icon,
+toolbar .toolbarbutton-1:not(#back-button):not(#forward-button):not(#sidebar-button):hover > .toolbarbutton-icon {
+  background-color: var(--cf-hover-tint) !important;
+}
+
+toolbar .toolbarbutton-1[open="true"] > .toolbarbutton-icon {
+  background-color: rgba(47, 124, 246, 0.14) !important;
+}
+
+/* Keep the find bar readable on the glass surface. */
+findbar {
+  background-image: var(--cf-bar-grad) !important;
+  border-top: 1px solid var(--cf-line) !important;
+  color: var(--cf-ink) !important;
+}
+
+/* Text and small controls that the Firefox dark theme recolours. */
+.tab-close-button {
+  color: var(--cf-muted) !important;
+  fill: var(--cf-muted) !important;
+}
+
+.tab-close-button:hover {
+  color: var(--cf-ink) !important;
+  fill: var(--cf-ink) !important;
+}
+
+#nav-bar {
+  color: var(--cf-ink) !important;
+}
+
+#navigator-toolbox,
+#titlebar,
+#TabsToolbar,
+#nav-bar,
+#PersonalToolbar {
+  color: var(--cf-ink) !important;
+}
+
+#urlbar-input::selection,
+#searchbar .searchbar-input::selection {
+  background-color: rgba(47, 124, 246, 0.30) !important;
+  color: var(--cf-ink) !important;
+}
+
+/* Keep the window background behind the rounded tab strip in the same
+   palette as the toolbox in both themes. */
+:root {
+  --lwt-accent-color: var(--cf-surface) !important;
+  --lwt-text-color: var(--cf-ink) !important;
+  --toolbar-color: var(--cf-ink) !important;
+  --toolbar-field-color: var(--cf-ink) !important;
+  --toolbar-field-focus-color: var(--cf-ink) !important;
+  --toolbarbutton-icon-fill: var(--cf-ink) !important;
+  --toolbarbutton-hover-background: var(--cf-hover-tint) !important;
+  --tab-selected-textcolor: var(--cf-ink) !important;
+}

@@ -1,0 +1,693 @@
+#!/usr/bin/env bash
+# Give every app the Cutefish window buttons, now and for apps installed later.
+#
+# The buttons are Cutefish's own stock drawing: monochrome circular plates with
+# ink glyphs (x, minus, expand corners) at the top left, sitting in the app's
+# own header or titlebar. No red/yellow/green traffic lights, and no extra
+# system titlebar above client-side headers.
+#
+# What this script does:
+#   - Cutefish apps and compositor windows: ColoredWindowControls=false, so the
+#     stock Cutefish window-control code draws the glyph plates.
+#   - Environment (system-wide and user): Qt asks for the compositor titlebar
+#     (Cutefish plates), Firefox asks for its own top bar, and GTK/Firefox/
+#     Electron run on Wayland. GTK_CSD is not set: it made GTK and Firefox
+#     draw a second header bar on top of their own.
+#   - GTK 3, GTK 4 and libadwaita: the apps keep their own header. CSS restyles
+#     their existing header window buttons in place with Cutefish's plate
+#     drawing, in the Cutefish order (close, minimize, maximize on the left).
+#     The symbolic close/minimize/maximize/restore icons are replaced with
+#     the Cutefish window-control glyphs in the icon theme. Installed
+#     system-wide, in the user config, in /etc/skel and in /etc/gtk-*, so
+#     future apps get it too.
+#   - Qt/KDE: Kvantum CutefishGlass as the default for all users.
+#   - Firefox: tabs stay in Firefox's own top bar, with client-side decoration
+#     forced. userChrome.css redraws the existing window buttons in place with
+#     the Cutefish plate drawing and the toolkit's window-control glyphs. It
+#     also styles Firefox's back/forward buttons like Cutefish Settings'
+#     NavigationButtons pill and its sidebar button like Cutefish Calendar's
+#     sidebar button.
+#   - Aeri (ytm-rs): its own titlebar mode draws the window buttons in its own
+#     top row, so no extra system titlebar on top. A YTM_NATIVE_TITLEBAR
+#     value in its launcher or autostart entry (which forces the system
+#     titlebar) is removed.
+#   - Chromium/Chrome/Brave/Edge: keep their own titlebar (no extra system
+#     titlebar). This script removes the old system-titlebar policy and pref
+#     from earlier versions of this script.
+#
+# Usage: ./65-apply-all-app-buttons.sh [BACKUP_DIR]
+
+set -Eeuo pipefail
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=lib/common.sh
+source "$SCRIPT_DIR/lib/common.sh"
+
+if (( $# > 0 )); then
+    case "$1" in
+        -h|--help)
+            cat <<EOF
+Usage: ${0##*/} [BACKUP_DIR]
+
+Apply the Cutefish window buttons to all apps and future apps: stock Cutefish
+buttons in Cutefish apps, system-wide and per-user environment, GTK 3/4 and
+libadwaita in-place button styling, Qt/Kvantum defaults, and Firefox in-place
+button styling. Backups go to BACKUP_DIR, or to a new timestamped directory
+under ~/.local/share/cutefish-enhancements/backups/. Log out and back in after
+it runs.
+EOF
+            exit 0
+            ;;
+        -*) die "Unknown option: $1" ;;
+    esac
+fi
+
+init_sudo
+init_target
+command -v python3 >/dev/null 2>&1 || die "python3 is required to edit browser profiles and policies."
+
+if (( $# >= 1 )); then
+    backup=$1
+else
+    backup=$(make_backup_dir all-app-buttons)
+fi
+mkdir -p "$backup"
+
+# Back up a file whether it is a user file or a system file.
+backup_any() {
+    local src=$1
+    [[ -e $src || -L $src ]] || return 0
+    local rel=${src#/}
+    mkdir -p "$backup/$(dirname "$rel")"
+    if ! cp -a -- "$src" "$backup/$rel" 2>/dev/null; then
+        as_root cat -- "$src" > "$backup/$rel" 2>/dev/null || true
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# 1. Cutefish apps and compositor windows: use the stock Cutefish button
+#    drawing (monochrome circular plates with ink glyphs), not the coloured
+#    red/yellow/green traffic-light mode.
+# ---------------------------------------------------------------------------
+info "Using the stock Cutefish window buttons in Cutefish apps"
+
+services_conf="$TARGET_HOME/.config/cutefish/services.conf"
+backup_any "$services_conf"
+mkdir -p "$(dirname "$services_conf")"
+ini_set "$services_conf" Appearance ColoredWindowControls false
+
+# ---------------------------------------------------------------------------
+# 2. Environment for every app: system-wide, per shell, and for this user.
+# ---------------------------------------------------------------------------
+info "Writing the all-app environment (Qt, GTK, Firefox, Chromium/Electron)"
+
+env_vars=(
+    QT_QPA_PLATFORMTHEME=cutefish
+    QT_STYLE_OVERRIDE=kvantum
+    QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+    QT_QPA_UPDATE_IDLE_TIME=10
+    MOZ_ENABLE_WAYLAND=1
+    # Firefox draws its own top bar; never ask the compositor for a titlebar.
+    MOZ_GTK_TITLEBAR_DECORATION=client
+    ELECTRON_OZONE_PLATFORM_HINT=auto
+)
+# Keys that caused a second titlebar or double header bar, or force the
+# system titlebar on Aeri, if they are present from an older setup. GTK_CSD=0
+# is removed; the Firefox decoration value is replaced in place with "client"
+# through env_vars.
+obsolete_env_keys=(
+    GTK_CSD
+    YTM_NATIVE_TITLEBAR
+)
+
+stage=$(mktemp -d)
+cleanup_stage() { rm -rf "$stage"; }
+trap cleanup_stage EXIT
+
+# 2a. systemd user manager, imported by cutefish-session for every app it starts.
+env_conf_system=/etc/environment.d/60-cutefish-window-buttons.conf
+backup_any "$env_conf_system"
+{
+    printf '# Managed by Cutefish Enhancements (65-apply-all-app-buttons.sh)\n'
+    printf '%s\n' "${env_vars[@]}"
+} > "$stage/system-environment.d.conf"
+as_root install -Dm644 "$stage/system-environment.d.conf" "$env_conf_system"
+
+# 2b. Login shells: terminals and anything started from them.
+profile_conf=/etc/profile.d/60-cutefish-window-buttons.sh
+backup_any "$profile_conf"
+{
+    printf '# Managed by Cutefish Enhancements (65-apply-all-app-buttons.sh)\n'
+    for kv in "${env_vars[@]}"; do
+        printf 'export %s\n' "$kv"
+    done
+} > "$stage/profile.sh"
+as_root install -Dm644 "$stage/profile.sh" "$profile_conf"
+
+# 2c. PAM login environment: reaches the session even without systemd import.
+etc_environment=/etc/environment
+backup_any "$etc_environment"
+env_tmp="$stage/environment"
+if [[ -f $etc_environment ]]; then
+    cp "$etc_environment" "$env_tmp"
+else
+    : > "$env_tmp"
+fi
+for key in "${obsolete_env_keys[@]}"; do
+    sed -i "/^${key}=/d" "$env_tmp"
+done
+for kv in "${env_vars[@]}"; do
+    key=${kv%%=*}
+    if grep -q "^${key}=" "$env_tmp"; then
+        sed -i "s|^${key}=.*|${kv}|" "$env_tmp"
+    else
+        printf '%s\n' "$kv" >> "$env_tmp"
+    fi
+done
+as_root install -Dm644 "$env_tmp" "$etc_environment"
+
+# 2d. This user's environment.d file (also read by cutefish-session).
+env_conf_user="$TARGET_HOME/.config/environment.d/60-cutefish-enhancements.conf"
+backup_any "$env_conf_user"
+{
+    printf '# Managed by Cutefish Enhancements (65-apply-all-app-buttons.sh)\n'
+    printf '%s\n' "${env_vars[@]}"
+} > "$stage/user-environment.d.conf"
+mkdir -p "$(dirname "$env_conf_user")"
+install -m 644 "$stage/user-environment.d.conf" "$env_conf_user"
+
+# ---------------------------------------------------------------------------
+# 3. GTK 3, GTK 4 and libadwaita: Cutefish monochrome buttons in the app's own
+#    header, never an added title bar.
+# ---------------------------------------------------------------------------
+info "Installing GTK 3/4 and libadwaita window-button styling"
+
+as_root install -d /usr/share/cutefish-enhancements/gtk/icons
+as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/gtk-3.0.css" /usr/share/cutefish-enhancements/gtk/gtk-3.0.css
+as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/gtk-4.0.css" /usr/share/cutefish-enhancements/gtk/gtk-4.0.css
+as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/cutefish-light.css" /usr/share/cutefish-enhancements/gtk/cutefish-light.css
+as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/cutefish-dark.css" /usr/share/cutefish-enhancements/gtk/cutefish-dark.css
+
+# Cutefish GTK 3 theme wrappers: GTK 3 apps pick their theme by name.
+# Cutefish's appearance service names it "Cutefish-Light" in light mode and
+# "Adwaita-dark" in dark mode. GTK 3 resolves the name "Adwaita" itself to its
+# built-in light theme and ignores a theme folder with that name, and it has
+# no built-in "Adwaita-dark" (that name fell back to light Adwaita). These
+# wrappers give both names the built-in Adwaita plus the Cutefish glass chrome
+# (cutefish-light.css or cutefish-dark.css, next to the wrapper). Installed
+# for all users and in the user's own theme folder, which Flatpak apps can see
+# too. The Adwaita folder stays for apps that ask for Adwaita directly.
+for theme in Cutefish-Light Adwaita Adwaita-dark; do
+    wrapper_dir="$SYSTEM_THEMES_DIR/gtk/adwaita/$theme/gtk-3.0"
+    for root in /usr/share/themes "$TARGET_HOME/.local/share/themes"; do
+        theme_dir="$root/$theme/gtk-3.0"
+        for f in cutefish-light.css cutefish-dark.css gtk.css gtk-dark.css; do
+            src="$wrapper_dir/$f"
+            if [[ $f == cutefish-* ]]; then
+                src="$SYSTEM_THEMES_DIR/gtk/$f"
+            fi
+            [[ -f $src ]] || continue
+            target="$theme_dir/$f"
+            backup_any "$target"
+            if [[ $target == "$TARGET_HOME"/* ]]; then
+                mkdir -p "$theme_dir"
+                install -m 644 "$src" "$target"
+            else
+                as_root install -Dm644 "$src" "$target"
+            fi
+        done
+    done
+done
+
+# The buttons in GTK headers draw the symbolic icons window-close-symbolic,
+# window-minimize-symbolic, window-maximize-symbolic and window-restore-symbolic.
+# Put the Cutefish window-control glyphs in their place, in the Cutefish icon
+# theme and in hicolor as a fallback. The apps keep their own header and their
+# own button widgets, but the glyphs are now the Cutefish ones.
+for icon in close minimize maximize restore; do
+    icon_src="$SYSTEM_THEMES_DIR/gtk/icons/window-$icon-symbolic.svg"
+    as_root install -m 644 "$icon_src" "/usr/share/cutefish-enhancements/gtk/icons/window-$icon-symbolic.svg"
+    for theme_dir in /usr/share/icons/Cutefish /usr/share/icons/Cutefish-dark; do
+        [[ -d $theme_dir ]] || continue
+        for sub in actions/symbolic actions@2x/symbolic actions@3x/symbolic symbolic/actions; do
+            [[ -d $theme_dir/$sub ]] || continue
+            target="$theme_dir/$sub/window-$icon-symbolic.svg"
+            backup_any "$target"
+            as_root install -m 644 "$icon_src" "$target"
+        done
+    done
+    target="/usr/share/icons/hicolor/scalable/actions/window-$icon-symbolic.svg"
+    backup_any "$target"
+    as_root install -Dm644 "$icon_src" "$target"
+done
+
+# GTK looks the glyphs up through each theme's icon-theme.cache. A cache built
+# before the glyphs were installed makes GTK show empty header buttons on the
+# desktop (GSETTINGS_BACKEND=keyfile, icon theme Cutefish), so rebuild it now.
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    for theme_dir in /usr/share/icons/Cutefish /usr/share/icons/Cutefish-dark /usr/share/icons/hicolor; do
+        [[ -d $theme_dir ]] || continue
+        as_root gtk-update-icon-cache -f -t "$theme_dir" >/dev/null 2>&1 || true
+    done
+fi
+
+cs_start='/* >>> Cutefish Enhancements window buttons (managed) >>> */'
+cs_end='/* <<< Cutefish Enhancements window buttons <<< */'
+
+css_block() {
+    local src=$1 out=$2
+    {
+        printf '%s\n' "$cs_start"
+        cat "$src"
+        printf '%s\n' "$cs_end"
+    } > "$out"
+}
+
+# Inline user CSS: works for native, Flatpak and Snap GTK apps, and for every
+# GTK app installed later.
+for ver in 3.0 4.0; do
+    user_css="$TARGET_HOME/.config/gtk-$ver/gtk.css"
+    backup_any "$user_css"
+    css_block "$SYSTEM_THEMES_DIR/gtk/gtk-$ver.css" "$stage/gtk-$ver-block.css"
+    mkdir -p "$(dirname "$user_css")"
+    replace_managed_block "$user_css" "$cs_start" "$cs_end" "$stage/gtk-$ver-block.css"
+done
+
+# Same block in /etc/skel so a new user account starts with it.
+if [[ -d /etc/skel ]]; then
+    for ver in 3.0 4.0; do
+        skel_css=/etc/skel/.config/gtk-$ver/gtk.css
+        backup_any "$skel_css"
+        css_block "$SYSTEM_THEMES_DIR/gtk/gtk-$ver.css" "$stage/skel-gtk-$ver-block.css"
+        skel_tmp="$stage/skel-gtk-$ver.css"
+        if [[ -f $skel_css ]]; then cp "$skel_css" "$skel_tmp"; else : > "$skel_tmp"; fi
+        replace_managed_block "$skel_tmp" "$cs_start" "$cs_end" "$stage/skel-gtk-$ver-block.css"
+        as_root install -Dm644 "$skel_tmp" "$skel_css"
+    done
+fi
+
+# System-wide GTK CSS imports for all accounts, where GTK reads them.
+for ver in 3.0 4.0; do
+    sys_css=/etc/gtk-$ver/gtk.css
+    backup_any "$sys_css"
+    sys_tmp="$stage/sys-gtk-$ver.css"
+    if [[ -f $sys_css ]]; then cp "$sys_css" "$sys_tmp"; else : > "$sys_tmp"; fi
+    ensure_css_import "$sys_tmp" "file:///usr/share/cutefish-enhancements/gtk/gtk-$ver.css"
+    as_root install -Dm644 "$sys_tmp" "$sys_css"
+done
+
+# Put minimize/maximize/close on the right, as in the Cutefish apps, for GTK
+# CSD headers too. Cutefish's appearance service rewrites this key at login; 
+# its own writer in cutefish-services must use the same layout.
+gtk_icon_theme=()
+[[ -d /usr/share/icons/Cutefish ]] && gtk_icon_theme=(gtk-icon-theme-name Cutefish)
+
+for ver in 3.0 4.0; do
+    ini_set "$TARGET_HOME/.config/gtk-$ver/settings.ini" Settings gtk-decoration-layout ':minimize,maximize,close'
+    if (( ${#gtk_icon_theme[@]} > 0 )); then
+        ini_set "$TARGET_HOME/.config/gtk-$ver/settings.ini" Settings "${gtk_icon_theme[@]}"
+    fi
+
+    sys_settings=/etc/gtk-$ver/settings.ini
+    backup_any "$sys_settings"
+    sys_tmp="$stage/sys-gtk-$ver-settings.ini"
+    if [[ -f $sys_settings ]]; then cp "$sys_settings" "$sys_tmp"; else : > "$sys_tmp"; fi
+    ini_set "$sys_tmp" Settings gtk-decoration-layout ':minimize,maximize,close'
+    if (( ${#gtk_icon_theme[@]} > 0 )); then
+        ini_set "$sys_tmp" Settings "${gtk_icon_theme[@]}"
+    fi
+    as_root install -Dm644 "$sys_tmp" "$sys_settings"
+
+    if [[ -d /etc/skel ]]; then
+        skel_settings=/etc/skel/.config/gtk-$ver/settings.ini
+        backup_any "$skel_settings"
+        skel_tmp="$stage/skel-gtk-$ver-settings.ini"
+        if [[ -f $skel_settings ]]; then cp "$skel_settings" "$skel_tmp"; else : > "$skel_tmp"; fi
+        ini_set "$skel_tmp" Settings gtk-decoration-layout ':minimize,maximize,close'
+        if (( ${#gtk_icon_theme[@]} > 0 )); then
+            ini_set "$skel_tmp" Settings "${gtk_icon_theme[@]}"
+        fi
+        as_root install -Dm644 "$skel_tmp" "$skel_settings"
+    fi
+done
+
+# Keep the GSettings keyfile copy in step too: GTK on Wayland reads the button
+# layout from org.gnome.desktop.wm.preferences when the dconf/keyfile backend
+# is active (Cutefish runs with GSETTINGS_BACKEND=keyfile).
+if command -v gsettings >/dev/null 2>&1; then
+    GSETTINGS_BACKEND=keyfile gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close' >/dev/null 2>&1 || true
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Qt/KDE: Kvantum CutefishGlass as the default for all users and new apps.
+# ---------------------------------------------------------------------------
+info "Setting Kvantum CutefishGlass as the Qt default for all users"
+kv_theme=/usr/share/Kvantum/CutefishGlass
+kv_base=/usr/share/Kvantum/KvMojaveLight
+if [[ ! -f "$kv_theme/CutefishGlass.kvconfig" ]]; then
+    if [[ -f "$kv_base/KvMojaveLight.svg" && -f "$kv_base/KvMojaveLight.kvconfig" ]]; then
+        python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --base "$kv_base" --out "$stage/CutefishGlass" || \
+            die "Could not build the CutefishGlass Kvantum theme."
+        as_root rm -rf "$kv_theme"
+        as_root install -d "$kv_theme"
+        as_root cp -a "$stage/CutefishGlass/." "$kv_theme/"
+    else
+        warn "Kvantum (KvMojaveLight) is not installed. Run 60-apply-theme.sh first; skipping the Kvantum default."
+    fi
+fi
+
+if [[ -f "$kv_theme/CutefishGlass.kvconfig" ]]; then
+    sys_kv=/etc/xdg/Kvantum/kvantum.kvconfig
+    backup_any "$sys_kv"
+    kv_tmp="$stage/kvantum.kvconfig"
+    if [[ -f $sys_kv ]]; then cp "$sys_kv" "$kv_tmp"; else : > "$kv_tmp"; fi
+    ini_set "$kv_tmp" General theme CutefishGlass
+    as_root install -Dm644 "$kv_tmp" "$sys_kv"
+
+    ini_set "$TARGET_HOME/.config/Kvantum/kvantum.kvconfig" General theme CutefishGlass
+
+    for qtct in qt6ct qt5ct; do
+        sys_qtct=/etc/xdg/$qtct/$qtct.conf
+        backup_any "$sys_qtct"
+        qt_tmp="$stage/$qtct.conf"
+        if [[ -f $sys_qtct ]]; then cp "$sys_qtct" "$qt_tmp"; else : > "$qt_tmp"; fi
+        ini_set "$qt_tmp" Appearance style kvantum
+        ini_set "$qt_tmp" Appearance icon_theme Cutefish
+        ini_set "$qt_tmp" Appearance standard_dialogs default
+        as_root install -Dm644 "$qt_tmp" "$sys_qtct"
+
+        user_qtct="$TARGET_HOME/.config/$qtct/$qtct.conf"
+        mkdir -p "$(dirname "$user_qtct")"
+        ini_set "$user_qtct" Appearance style kvantum
+        ini_set "$user_qtct" Appearance icon_theme Cutefish
+        ini_set "$user_qtct" Appearance standard_dialogs default
+    done
+fi
+
+# ---------------------------------------------------------------------------
+# 5. Firefox: tabs stay in Firefox's own top bar. userChrome.css redraws the
+#    existing window buttons in place as Cutefish circles (no system titlebar).
+#    Remove a system-titlebar policy if an earlier run of this script added it.
+# ---------------------------------------------------------------------------
+info "Setting Firefox to keep its own top bar with Cutefish window buttons"
+
+cleanup_firefox_policy() {
+    local file=$1
+    backup_any "$file"
+    local tmp="$stage/firefox-policies.json"
+    if [[ -f $file ]]; then cp "$file" "$tmp"; else return 0; fi
+    if python3 - "$tmp" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+except Exception as exc:
+    raise SystemExit(f"invalid JSON: {exc}")
+
+if not isinstance(data, dict):
+    raise SystemExit("policy root is not an object")
+policies = data.get("policies")
+if not isinstance(policies, dict):
+    sys.exit(3)
+prefs = policies.get("Preferences")
+if not isinstance(prefs, dict):
+    sys.exit(3)
+changed = False
+for key in ("browser.tabs.inTitlebar", "browser.tabs.drawInTitlebar"):
+    if key in prefs:
+        del prefs[key]
+        changed = True
+if not prefs:
+    policies.pop("Preferences", None)
+if not changed:
+    sys.exit(3)
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PY
+    then
+        as_root install -Dm644 "$tmp" "$file"
+        info "Removed the old system-titlebar preference from $file"
+    else
+        status=$?
+        if (( status != 3 )); then
+            warn "Could not update $file (invalid JSON). The existing file is kept."
+        fi
+    fi
+}
+
+for policy_file in /etc/firefox/policies/policies.json /etc/librewolf/policies/policies.json; do
+    cleanup_firefox_policy "$policy_file"
+done
+
+bash "$SCRIPT_DIR/apply-firefox.sh" "$backup"
+
+# ---------------------------------------------------------------------------
+# 6. Aeri (ytm-rs): no extra titlebar strip on top. Aeri draws its own
+#    interface with egui, so CSS cannot restyle its buttons. Its "own"
+#    titlebar mode draws the window buttons in its own top row and asks the
+#    compositor for no frame; "system", or YTM_NATIVE_TITLEBAR in the
+#    environment, adds a titlebar above the app.
+# ---------------------------------------------------------------------------
+info "Configuring Aeri (ytm-rs) to use its own top row, with no extra titlebar"
+
+# Aeri's data folder: $YTM_DATA_DIR, else $XDG_DATA_HOME/ytm-rs, else
+# ~/.local/share/ytm-rs (src/main.rs, data_dir()).
+aeri_data_dirs=(
+    "$TARGET_HOME/.local/share/ytm-rs"
+    "$TARGET_HOME/.local/share/aeri"
+)
+aeri_primary_dir="$TARGET_HOME/.local/share/ytm-rs"
+if [[ -n ${XDG_DATA_HOME:-} && $XDG_DATA_HOME != "$TARGET_HOME/.local/share" ]]; then
+    aeri_data_dirs+=("$XDG_DATA_HOME/ytm-rs" "$XDG_DATA_HOME/aeri")
+    aeri_primary_dir="$XDG_DATA_HOME/ytm-rs"
+fi
+if [[ -n ${YTM_DATA_DIR:-} && -d $YTM_DATA_DIR ]]; then
+    aeri_data_dirs+=("$YTM_DATA_DIR")
+fi
+
+aeri_detect=(
+    "${aeri_data_dirs[@]}"
+    "$TARGET_HOME/.local/lib/ytm-rs"
+    "$TARGET_HOME/.local/bin/ytm-rs"
+    "$TARGET_HOME/.local/bin/aeri"
+    "$TARGET_HOME/.local/share/applications/ytm-rs.desktop"
+    "$TARGET_HOME/.local/share/applications/aeri.desktop"
+    /usr/bin/ytm-rs
+    /usr/bin/aeri
+    /usr/local/bin/ytm-rs
+    /usr/local/bin/aeri
+    /usr/lib/ytm-rs
+    /usr/local/lib/ytm-rs
+    /usr/share/applications/ytm-rs.desktop
+    /usr/share/applications/aeri.desktop
+    /usr/local/share/applications/ytm-rs.desktop
+    /usr/local/share/applications/aeri.desktop
+)
+aeri_found=0
+for candidate in "${aeri_detect[@]}"; do
+    if [[ -e $candidate ]]; then
+        aeri_found=1
+        break
+    fi
+done
+
+if (( aeri_found )); then
+    # Aeri reads this choice at start from its data folder. "own" is its
+    # "Aeri's" title bar option (Settings > Advanced > Title bar).
+    aeri_wrote=0
+    for dir in "${aeri_data_dirs[@]}"; do
+        [[ -d $dir ]] || continue
+        file="$dir/titlebar"
+        backup_any "$file"
+        printf 'own\n' > "$file"
+        aeri_wrote=1
+    done
+    if (( ! aeri_wrote )); then
+        # Installed, but Aeri has not written its data folder yet.
+        file="$aeri_primary_dir/titlebar"
+        backup_any "$file"
+        mkdir -p "$aeri_primary_dir"
+        printf 'own\n' > "$file"
+    fi
+    info "Aeri titlebar mode set to own (no system titlebar); restart Aeri to apply it."
+
+    # Remove YTM_NATIVE_TITLEBAR from Aeri's launcher and autostart entries.
+    # A launcher had it set to force system decorations, which brought the
+    # extra titlebar back even with the "own" setting (src/ui/titlebar.rs:
+    # decide() returns false whenever YTM_NATIVE_TITLEBAR is in the
+    # environment). Only lines that contain the variable are rewritten.
+    rewrite_aeri_desktop() {
+        local file=$1 tmp status=0
+        tmp=$(mktemp "$stage/aeri-desktop.XXXXXX")
+        cp "$file" "$tmp"
+        if python3 - "$tmp" <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8", newline="") as f:
+    lines = f.read().splitlines(keepends=True)
+
+changed = False
+out = []
+for line in lines:
+    if line.startswith("Exec=") and "YTM_NATIVE_TITLEBAR=" in line:
+        raw = line[5:]
+        body = raw.rstrip("\r\n")
+        ending = raw[len(body):]
+        new = re.sub(r"^YTM_NATIVE_TITLEBAR=\S+[ \t]+", "", body)
+        new = re.sub(r"[ \t]+YTM_NATIVE_TITLEBAR=\S+", "", new)
+        if new != body:
+            # Drop the /usr/bin/env prefix when it only carried the removed
+            # variable. Keep env for options (-S, --) and other assignments.
+            match = re.match(r"^/usr/bin/env[ \t]+(\S+)(.*)$", new)
+            if (match and not match.group(1).startswith("-")
+                    and not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", match.group(1))):
+                new = match.group(1) + match.group(2)
+            line = "Exec=" + new + ending
+            changed = True
+    out.append(line)
+
+if changed:
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.writelines(out)
+sys.exit(0 if changed else 3)
+PY
+        then
+            if [[ $file == "$TARGET_HOME"/* ]]; then
+                install -m 644 "$tmp" "$file"
+            else
+                as_root install -Dm644 "$tmp" "$file"
+            fi
+            info "Removed YTM_NATIVE_TITLEBAR from $file"
+        else
+            status=$?
+            if (( status != 3 )); then
+                warn "Could not update $file; it was not changed."
+            fi
+        fi
+        rm -f "$tmp"
+    }
+
+    aeri_desktop_dirs=(
+        "$TARGET_HOME/.local/share/applications"
+        "$TARGET_HOME/.config/autostart"
+        /usr/share/applications
+        /usr/local/share/applications
+    )
+    for dir in "${aeri_desktop_dirs[@]}"; do
+        [[ -d $dir ]] || continue
+        for name in ytm-rs.desktop aeri.desktop; do
+            file="$dir/$name"
+            [[ -f $file ]] || continue
+            backup_any "$file"
+            rewrite_aeri_desktop "$file"
+        done
+    done
+else
+    info "Aeri (ytm-rs) is not installed; skipped its titlebar setting."
+fi
+
+# ---------------------------------------------------------------------------
+# 7. Chromium, Chrome, Brave, Edge: keep their own titlebar. Remove the old
+#    managed policy and restore the custom-frame pref from earlier runs so no
+#    extra system titlebar appears above the browser's own top bar.
+# ---------------------------------------------------------------------------
+info "Restoring Chromium-based browsers to their own titlebar"
+
+for policy_dir in \
+    /etc/chromium/policies/managed \
+    /etc/opt/chrome/policies/managed \
+    /etc/brave/policies/managed \
+    /etc/opt/edge/policies/managed; do
+    policy_file="$policy_dir/60-cutefish-window-buttons.json"
+    if as_root test -f "$policy_file"; then
+        backup_any "$policy_file"
+        as_root rm -f "$policy_file"
+    fi
+done
+
+browser_running() {
+    local proc
+    for proc in chromium chrome google-chrome brave brave-browser msedge microsoft-edge vivaldi-bin; do
+        if pgrep -u "$(id -u)" -x "$proc" >/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+chrome_roots=(
+    "$TARGET_HOME/.config/chromium"
+    "$TARGET_HOME/.config/google-chrome"
+    "$TARGET_HOME/.config/chromium-browser"
+    "$TARGET_HOME/.config/BraveSoftware/Brave-Browser"
+    "$TARGET_HOME/.config/microsoft-edge"
+    "$TARGET_HOME/.config/vivaldi"
+    "$TARGET_HOME/.var/app/org.chromium.Chromium/config/chromium"
+    "$TARGET_HOME/.var/app/com.google.Chrome/config/google-chrome"
+    "$TARGET_HOME/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"
+    "$TARGET_HOME/.var/app/com.microsoft.Edge/config/microsoft-edge"
+)
+
+chrome_profiles=()
+for root in "${chrome_roots[@]}"; do
+    [[ -d $root ]] || continue
+    while IFS= read -r prefs; do
+        chrome_profiles+=("$prefs")
+    done < <(find "$root" -mindepth 2 -maxdepth 2 -type f -name Preferences 2>/dev/null | sort)
+done
+
+if ((${#chrome_profiles[@]} > 0)); then
+    if browser_running; then
+        warn "A Chromium-based browser is running. Quit it and run this script again so its titlebar preference is restored."
+    else
+        changed=0
+        for prefs in "${chrome_profiles[@]}"; do
+            backup_any "$prefs"
+            if python3 - "$prefs" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+except Exception as exc:
+    raise SystemExit(f"invalid JSON: {exc}")
+
+if not isinstance(data, dict):
+    raise SystemExit("root is not an object")
+browser = data.get("browser")
+if not isinstance(browser, dict):
+    sys.exit(3)
+if browser.get("custom_chrome_frame") is not False:
+    sys.exit(3)
+browser["custom_chrome_frame"] = True
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f)
+PY
+            then
+                changed=$((changed + 1))
+            else
+                status=$?
+                if (( status != 3 )); then
+                    warn "Could not update the browser profile $prefs; it was not changed."
+                fi
+            fi
+        done
+        if (( changed > 0 )); then
+            info "Restored Chromium's own titlebar in $changed browser profile(s)."
+        fi
+    fi
+fi
+
+printf '\n'
+info "All-app window buttons applied. Backups: $backup"
+info "Log out and back in (or reboot) so every app drops the old GTK_CSD and system-titlebar values from its environment. Restart Aeri after the script."
+info "Firefox, Chromium, Chrome, Brave and Edge keep their own top bar; Firefox buttons are redrawn in place. Electron apps keep their own buttons. Aeri draws its own top row without an extra titlebar."

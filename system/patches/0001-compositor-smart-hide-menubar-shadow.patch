@@ -1,0 +1,245 @@
+diff --git a/src/accelerators/accelerator_table.h b/src/accelerators/accelerator_table.h
+index 1fa63c3..778240a 100644
+--- a/src/accelerators/accelerator_table.h
++++ b/src/accelerators/accelerator_table.h
+@@ -34,6 +34,7 @@ struct AcceleratorData {
+ // is fullscreen.
+ inline constexpr auto kAcceleratorData = std::to_array<AcceleratorData>({
+         {false, XKB_KEY_Super_L, NoModifier, AcceleratorAction::ToggleAppList},
++        {false, XKB_KEY_Super_R, NoModifier, AcceleratorAction::ToggleAppList},
+         {true, XKB_KEY_l, MetaDown, AcceleratorAction::LockScreen},
+ 
+         {true, XKB_KEY_Tab, AltDown, AcceleratorAction::CycleForwardMru},
+diff --git a/src/shell/dock/dock_window.cpp b/src/shell/dock/dock_window.cpp
+index 9795684..de0e1c6 100644
+--- a/src/shell/dock/dock_window.cpp
++++ b/src/shell/dock/dock_window.cpp
+@@ -765,15 +765,21 @@ void DockWindow::updateStrut()
+     case DockSettings::Bottom:
+         break;
+     }
++    wm::WindowManager *manager = m_shell->windowManager();
+     switch (settings.visibility()) {
+     case DockSettings::AlwaysShow:
+         m_window->setExclusiveZone(edge, thickness);
++        manager->setDockVisibilityPolicy(wm::DockVisibilityPolicy::AlwaysShow);
+         break;
+     case DockSettings::IntellHide:
++        // A yielding strut drops the reservation while a window is maximized,
++        // so the window can cover the whole output as the dock slides away.
+         m_window->setExclusiveZone(edge, thickness, true);
++        manager->setDockVisibilityPolicy(wm::DockVisibilityPolicy::SmartHide);
+         break;
+     case DockSettings::AlwaysHide:
+         m_window->setExclusiveZone(edge, 0);
++        manager->setDockVisibilityPolicy(wm::DockVisibilityPolicy::AlwaysHide);
+         break;
+     }
+ }
+diff --git a/src/shell/menubar/bar_item.cpp b/src/shell/menubar/bar_item.cpp
+index 21ea2e1..bef1745 100644
+--- a/src/shell/menubar/bar_item.cpp
++++ b/src/shell/menubar/bar_item.cpp
+@@ -99,7 +99,8 @@ ui::RectF BarItem::plateRect() const
+ 
+ ui::Color BarItem::plateColor() const
+ {
+-    return m_bar->lightContents() ? ui::Color {255, 255, 255, 51} : ui::Color {0, 0, 0, 26};
++    // A checked or open item sits on a smoked-glass plate when the bar is white.
++    return m_bar->lightContents() ? ui::Color {8, 14, 24, 88} : ui::Color {0, 0, 0, 26};
+ }
+ 
+ void BarItem::paint(ui::Painter &painter)
+@@ -235,9 +236,10 @@ private:
+ 
+ BarIcon::BarIcon()
+ {
+-    // First, so it is drawn under the icon.
+-    m_shadow = addChild<ui::BlurredCopy>(6, 0.5);
+-    m_shadow->setOpacity(0.25);
++    // First, so it is drawn under the icon. A tight, fairly dark shadow keeps
++    // white glyphs readable on bright parts of the wallpaper.
++    m_shadow = addChild<ui::BlurredCopy>(5, 0.45);
++    m_shadow->setOpacity(0.82);
+     m_shadow->setVisible(false);
+     auto *content = m_shadow->setContent<ShadowContent>();
+     m_shadowFace = content->addChild<Face>();
+@@ -303,8 +305,8 @@ void BarIcon::layout()
+ 
+ BarLabel::BarLabel()
+ {
+-    m_shadow = addChild<ui::BlurredCopy>(6, 0.5);
+-    m_shadow->setOpacity(0.3);
++    m_shadow = addChild<ui::BlurredCopy>(5, 0.45);
++    m_shadow->setOpacity(0.78);
+     m_shadow->setVisible(false);
+     auto *content = m_shadow->setContent<ShadowContent>();
+     m_shadowText = content->addChild<ui::Label>();
+@@ -353,8 +355,10 @@ void BarLabel::setFontFeatures(const std::vector<std::pair<std::string, int>> &f
+ 
+ void BarLabel::setDropShadow(bool shadow)
+ {
++    // A firm one-pixel lower edge plus the soft halo above; the old 14% edge
++    // disappeared on light wallpapers.
+     m_label->setStyle(shadow ? ui::StyledLabel::Style::Raised : ui::StyledLabel::Style::Normal,
+-                      ui::Color {0, 0, 0, 36});
++                      ui::Color {0, 0, 0, shadow ? 160 : 0});
+     m_shadow->setVisible(shadow);
+ }
+ 
+diff --git a/src/shell/menubar/menu_bar_window.cpp b/src/shell/menubar/menu_bar_window.cpp
+index c23a7c6..339df93 100644
+--- a/src/shell/menubar/menu_bar_window.cpp
++++ b/src/shell/menubar/menu_bar_window.cpp
+@@ -320,6 +320,10 @@ void MenuBarWindow::updateLook()
+         m_fill = mean.withAlpha(kBackgroundAlpha);
+         light = BarBackdrop::prefersWhite(BarBackdrop::relativeLuminance(mean.r, mean.g, mean.b));
+     }
++    // White menu-bar contents sit on a thin smoked-glass strip so every item,
++    // including tray icons, stays readable over a bright wallpaper.
++    if (!opaque && light)
++        m_fill = ui::Color {8, 14, 24, 96};
+     if (m_wallpaper)
+         m_wallpaper->setGradientSuppressed(m_menuBar->isBackgroundShown());
+     m_window->window()->setBackgroundColor(m_fill);
+diff --git a/src/wm/dock_layout_manager.cpp b/src/wm/dock_layout_manager.cpp
+index 8d6d34e..81f5acf 100644
+--- a/src/wm/dock_layout_manager.cpp
++++ b/src/wm/dock_layout_manager.cpp
+@@ -149,6 +149,7 @@ DockLayoutManager::DockLayoutManager(WindowManager *manager)
+     m_managerSignals.push_back(m_manager->activeWindowChanged.connect([this](Window *) {
+         update();
+     }));
++    m_managerSignals.push_back(m_manager->dockVisibilityPolicyChanged.connect([this] { update(); }));
+     m_managerSignals.push_back(m_manager->pointerMoved.connect([this](const base::PointF &location) {
+         onPointerMoved(location);
+     }));
+@@ -288,7 +289,23 @@ DockVisibilityState DockLayoutManager::computeVisibility(const Window *dock,
+         return DockVisibilityState::AutoHide;
+     if (dock->role() == WindowRole::Panel)
+         return DockVisibilityState::Visible;
+-    switch (m_behavior) {
++    // The dock tells us its mode directly whenever its strut changes. That is
++    // the authority for the dock; the shell.conf watcher is only a fallback.
++    DockAutoHideBehavior behavior = m_behavior;
++    switch (m_manager->dockVisibilityPolicy()) {
++    case DockVisibilityPolicy::SmartHide:
++        behavior = DockAutoHideBehavior::WhenObstructed;
++        break;
++    case DockVisibilityPolicy::AlwaysHide:
++        behavior = DockAutoHideBehavior::Always;
++        break;
++    case DockVisibilityPolicy::AlwaysShow:
++        behavior = DockAutoHideBehavior::Never;
++        break;
++    case DockVisibilityPolicy::Unset:
++        break;
++    }
++    switch (behavior) {
+     case DockAutoHideBehavior::Never:
+         return DockVisibilityState::Visible;
+     case DockAutoHideBehavior::Always:
+diff --git a/src/wm/window_manager.cpp b/src/wm/window_manager.cpp
+index 54aceb9..169b9b0 100644
+--- a/src/wm/window_manager.cpp
++++ b/src/wm/window_manager.cpp
+@@ -447,6 +447,14 @@ void WindowManager::setDockHidden(const Window *dock, bool hidden)
+         m_hiddenDocks.erase(dock);
+ }
+ 
++void WindowManager::setDockVisibilityPolicy(DockVisibilityPolicy policy)
++{
++    if (policy == m_dockVisibilityPolicy)
++        return;
++    m_dockVisibilityPolicy = policy;
++    dockVisibilityPolicyChanged();
++}
++
+ std::vector<WindowManager::OutputArea> WindowManager::outputAreas() const
+ {
+     std::vector<OutputArea> areas;
+diff --git a/src/wm/window_manager.h b/src/wm/window_manager.h
+index b2a95df..276719c 100644
+--- a/src/wm/window_manager.h
++++ b/src/wm/window_manager.h
+@@ -62,6 +62,15 @@ class ToplevelEventHandler;
+ class TransientManager;
+ class Window;
+ 
++// The dock's visibility mode, pushed straight from the dock's own settings so
++// smart hide never depends on the shell.conf watcher being up to date.
++enum class DockVisibilityPolicy {
++    Unset,
++    AlwaysShow,
++    AlwaysHide,
++    SmartHide,
++};
++
+ struct ShellWindowMetadata {
+     WindowRole role = WindowRole::Normal;
+     FocusPolicy focusPolicy = FocusPolicy::Normal;
+@@ -240,6 +249,8 @@ public:
+     void clearExclusiveZone(const void *token);
+     bool hasMaximizedWindow(const base::Rect &outputBounds) const;
+     void setDockHidden(const Window *dock, bool hidden);
++    void setDockVisibilityPolicy(DockVisibilityPolicy policy);
++    DockVisibilityPolicy dockVisibilityPolicy() const { return m_dockVisibilityPolicy; }
+     void updateWorkAreas();
+ 
+     void setSurfaceOwner(compositor::Surface *surface, Window *owner);
+@@ -339,6 +350,7 @@ public:
+     base::Signal<> outputsChanged;
+     base::Signal<Window *> windowMoved;
+     base::Signal<> exclusiveZonesChanged;
++    base::Signal<> dockVisibilityPolicyChanged;
+     base::Signal<> popupGrabsChanged;
+     // The reach into the window, then the slide duration in milliseconds.
+     base::Signal<Window *, int, int> fullscreenRevealChanged;
+@@ -418,6 +430,7 @@ private:
+     base::Rect m_workArea;
+     std::vector<OutputArea> m_outputAreas;
+     ExclusiveZones m_exclusiveZones;
++    DockVisibilityPolicy m_dockVisibilityPolicy = DockVisibilityPolicy::Unset;
+     std::vector<base::Rect> m_maximizedOutputs;
+     std::set<const Window *> m_hiddenDocks;
+     std::map<compositor::Surface *, ShellWindowMetadata> m_shellMetadata;
+diff --git a/tests/dock_layout_test.cpp b/tests/dock_layout_test.cpp
+index ddad505..210a596 100644
+--- a/tests/dock_layout_test.cpp
++++ b/tests/dock_layout_test.cpp
+@@ -399,6 +399,35 @@ TEST_F(DockLayoutTest, WhenObstructedFollowsMaximizedWindows)
+     EXPECT_TRUE(isShown());
+ }
+ 
++TEST_F(DockLayoutTest, DockPolicyFromItsSettingsOverridesAStalePreference)
++{
++    // Even if the shell.conf watcher has not caught up, the dock's own update
++    // switches smart hide on and maximized windows get the full output.
++    layout.setBehavior(DockAutoHideBehavior::Never);
++    manager.setExclusiveZone(dock, ScreenEdge::Bottom, 80, {}, true);
++    manager.setDockVisibilityPolicy(DockVisibilityPolicy::SmartHide);
++
++    Window *window = makeWindow(base::Rect(100, 100, 300, 200));
++    EXPECT_TRUE(isShown());
++
++    window->maximize();
++    EXPECT_EQ(DockVisibilityState::AutoHide, layout.visibilityState(dock));
++    EXPECT_FALSE(isShown());
++    EXPECT_EQ(kOutput, manager.workAreaForOutput(kOutput));
++    EXPECT_EQ(kOutput, window->bounds());
++
++    window->restore();
++    EXPECT_TRUE(isShown());
++    EXPECT_EQ(base::Rect(0, 0, 1000, 720), manager.workAreaForOutput(kOutput));
++
++    manager.setDockVisibilityPolicy(DockVisibilityPolicy::AlwaysHide);
++    EXPECT_EQ(DockVisibilityState::AutoHide, layout.visibilityState(dock));
++    EXPECT_FALSE(isShown());
++    manager.setDockVisibilityPolicy(DockVisibilityPolicy::AlwaysShow);
++    EXPECT_EQ(DockVisibilityState::Visible, layout.visibilityState(dock));
++    EXPECT_TRUE(isShown());
++}
++
+ TEST_F(DockLayoutTest, YieldingZoneLeavesTheWorkAreaToMaximizedWindows)
+ {
+     layout.setBehavior(DockAutoHideBehavior::WhenObstructed);

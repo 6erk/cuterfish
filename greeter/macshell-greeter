@@ -1,0 +1,76 @@
+#!/bin/sh
+# macshell-greeter: what greetd runs (as the "greeter" account) to show the MacShell login screen.
+# It starts a tiny sway whose only job is to host the login screen (see run-greeter.sh); Hyprland is not needed.
+SYS=/usr/local/share/macshell-greeter
+STATE=/var/lib/macshell-greeter
+RT="${XDG_RUNTIME_DIR:-/tmp}"
+
+# keyboard layout: the one the last user to log in has (macshell-greeter-sync saved it), else any user's, else us
+layout=""; variant=""
+lu=$(cat "$STATE/state/last-user" 2>/dev/null)
+for f in "$STATE/users/$lu/kb" "$STATE"/users/*/kb; do
+    [ -f "$f" ] || continue
+    layout=$(sed -n 1p "$f"); variant=$(sed -n 2p "$f")
+    [ -n "$layout" ] && break
+done
+layout="${layout:-us}"
+
+# keep only characters a layout/variant name can contain (the values go into a config file)
+variant=${variant#\[\[EMPTY\]\]}; variant=${variant%\[\[EMPTY\]\]}
+layout=$(printf '%s' "$layout" | tr -cd 'A-Za-z0-9_,:.-')
+variant=$(printf '%s' "$variant" | tr -cd 'A-Za-z0-9_,:.-')
+
+# sway exits when it cannot build the keymap, so check the layout first (when xkbcli exists)
+# and fall back to the first layout of the list, then to us
+if command -v xkbcli >/dev/null 2>&1; then
+    xkbcli compile-keymap --layout "$layout" --variant "$variant" >/dev/null 2>&1 || { layout=${layout%%,*}; variant=${variant%%,*}
+        xkbcli compile-keymap --layout "$layout" --variant "$variant" >/dev/null 2>&1 || { layout=us; variant=""; }; }
+else
+    layout=${layout%%,*}; variant=${variant%%,*}; layout="${layout:-us}"
+fi
+
+# tap-to-click: the switch the user set on the Touchpad page of the system settings.
+# The compositor copies it to users/<user>/touchpad (next to profile.json).
+tap="disabled"
+tapfile=""
+if [ -n "$lu" ] && [ -f "$STATE/users/$lu/touchpad" ]; then
+    tapfile="$STATE/users/$lu/touchpad"
+else
+    for f in "$STATE"/users/*/touchpad; do
+        [ -f "$f" ] || continue
+        tapfile="$f"
+        break
+    done
+fi
+if [ -n "$tapfile" ] && grep -q '^tapToClick=true' "$tapfile" 2>/dev/null; then
+    tap="enabled"
+fi
+
+CONF="$RT/macshell-greeter-sway.conf"
+# Never let sway show its error bar (swaynag) over the login screen, and do not write an
+# empty xkb_variant line: sway rejects it and that raised the red error bar at login.
+KB=""
+if [ -n "$variant" ]; then KB="
+    xkb_variant $variant"; fi
+cat > "$CONF" <<EOF
+# written by macshell-greeter; hosts the login screen only (sway, no bar, no decorations)
+swaynag_command /bin/true
+xwayland disable
+default_border none
+default_floating_border none
+gaps inner 0
+gaps outer 0
+smart_gaps off
+input "type:keyboard" {
+    xkb_layout $layout$KB
+}
+input "type:touchpad" {
+    tap $tap
+}
+exec "$SYS/run-greeter.sh"
+EOF
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=sway
+export MACGREETER_STATE="$STATE"
+exec sway -c "$CONF" >>"$STATE/state/sway.log" 2>&1

@@ -1,0 +1,175 @@
+/* Cutefish GTK 3 window chrome: geometry for every GTK 3 app.
+   Loaded as user CSS (outranks app, cutefish-services and theme rules) and
+   imported by /etc/gtk-3.0/gtk.css, so LocalSend (Flutter) and other apps
+   get the Cutefish proportions. The plate and header colours live in the
+   Adwaita theme wrappers (cutefish-dark.css and cutefish-light.css), which
+   GTK loads for the Adwaita and Adwaita-dark theme names; this file keeps
+   the sizes, spacing and shapes so the same rules give the Cutefish shapes
+   in the light and in the dark. */
+
+window.csd,
+window.csd > decoration {
+  border-radius: 14px;
+}
+
+/* Header: 40 px, as in the Cutefish apps (Cutefish Settings headerHeight,
+   toolkit ui/window_header.cpp). With 22 px buttons and 7 px top and bottom
+   margins the buttons sit 9 px from the top edge, centred. The side padding
+   of 9 px puts the first and last button 9 px from the window edges, as in
+   the Cutefish headers. */
+headerbar,
+headerbar.titlebar,
+.titlebar:not(headerbar) {
+  min-height: 40px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 14px 14px 0 0;
+  color: @theme_fg_color;
+  text-shadow: none;
+}
+
+headerbar .title,
+headerbar title,
+headerbar label {
+  color: @theme_fg_color;
+  text-shadow: none;
+}
+
+/* Extra header buttons: the menu, sidebar toggle, search and similar controls
+   become round glass pills, matching the Cutefish headers. */
+window headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize),
+window headerbar menubutton > button,
+window headerbar splitbutton > button,
+window headerbar dropdown > button,
+window .titlebar:not(headerbar) button:not(.titlebutton):not(.close):not(.minimize):not(.maximize) {
+  min-height: 18px;
+  padding: 4px 10px;
+  margin: 6px 4px;
+  border-radius: 999px;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+  transition: none;
+}
+
+/* Window controls: Cutefish's stock window-control drawing (toolkit
+   src/ui/window_controls.cpp): 22 px circles, 6 px apart (the header's
+   button box already spaces them 6 px), 14 px glyphs.
+   Only the geometry is set here; the plate colours come from the Adwaita
+   wrappers. The selectors carry :not(.appmenu) to outrank the
+   cutefish-services header rules (both are user CSS); the :not(.appmenu)
+   variants are the same buttons as the plain ones. */
+window headerbar button.titlebutton.titlebutton,
+window headerbar button.titlebutton.titlebutton:not(.appmenu),
+window .titlebar:not(headerbar) button.titlebutton.titlebutton,
+window .titlebar:not(headerbar) button.titlebutton.titlebutton:not(.appmenu),
+window headerbar.default-decoration button.titlebutton.titlebutton,
+window headerbar.default-decoration button.titlebutton.titlebutton:not(.appmenu),
+window .default-decoration.titlebar:not(headerbar) button.titlebutton.titlebutton,
+window .default-decoration.titlebar:not(headerbar) button.titlebutton.titlebutton:not(.appmenu),
+window windowcontrols > button.titlebutton,
+window headerbar windowcontrols > button.titlebutton {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  margin: 7px 0;
+  border: none;
+  border-radius: 999px;
+  background-color: transparent;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+  transition: none;
+}
+
+/* libhandy's windowcontrols keeps its own spacing, so those buttons carry
+   the 6 px gap in their margins instead. */
+window windowcontrols > button.titlebutton,
+window headerbar windowcontrols > button.titlebutton {
+  margin: 7px 3px;
+}
+
+/* The glyph image draws only the icon. Without the border and background
+   reset Adwaita's own title button image rules paint a white square inside
+   the round plate (seen in LocalSend's header). */
+window headerbar button.titlebutton.titlebutton > image,
+window headerbar button.titlebutton.titlebutton:not(.appmenu) > image,
+window .titlebar:not(headerbar) button.titlebutton.titlebutton > image,
+window windowcontrols > button.titlebutton > image,
+window headerbar windowcontrols > button.titlebutton > image {
+  min-width: 14px;
+  min-height: 14px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  background-color: transparent;
+  background-image: none;
+  color: inherit;
+  -gtk-icon-shadow: none;
+  box-shadow: none;
+}
+
+/* Sidebars and lists use the Cutefish surface, with soft blue selections. */
+.sidebar,
+stacksidebar list,
+placessidebar list {
+  background-color: alpha(shade(@theme_bg_color, 0.96), 0.78);
+}
+
+stacksidebar row,
+.sidebar row,
+placessidebar row {
+  border-radius: 8px;
+  margin: 1px 6px;
+  padding: 6px 8px;
+}
+
+stacksidebar row:selected,
+.sidebar row:selected,
+placessidebar row:selected {
+  background-image: linear-gradient(to bottom, alpha(@theme_selected_bg_color, 0.20),
+                                             alpha(@theme_selected_bg_color, 0.12));
+  color: @theme_fg_color;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Cards and menus: rounded glass with a light border. */
+popover.background,
+popover > .background {
+  background-color: alpha(shade(@theme_bg_color, 1.04), 0.97);
+  border: 1px solid alpha(@theme_fg_color, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(20, 28, 46, 0.16), 0 1px 2px rgba(20, 28, 46, 0.08);
+}
+
+menu,
+.menu {
+  background-color: alpha(shade(@theme_bg_color, 1.04), 0.97);
+  border-radius: 10px;
+  border: 1px solid alpha(@theme_fg_color, 0.10);
+}
+
+menuitem:hover,
+.menu menuitem:hover {
+  background-color: alpha(@theme_selected_bg_color, 0.14);
+}
+
+entry {
+  border-radius: 8px;
+}
+
+selection,
+*:selected {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+scrollbar slider {
+  border-radius: 999px;
+  min-width: 6px;
+  min-height: 6px;
+  background-color: alpha(@theme_fg_color, 0.24);
+}
+
+scrollbar slider:hover {
+  background-color: alpha(@theme_fg_color, 0.38);
+}

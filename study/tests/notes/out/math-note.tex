@@ -1,0 +1,55 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{ulem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fontspec}
+\IfFontExistsTF{Inter}{\setmainfont{Inter}}{\setmainfont{DejaVu Sans}}
+\IfFontExistsTF{DejaVu Sans Mono}{\setmonofont{DejaVu Sans Mono}}{}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.65em}
+\setlist[itemize]{leftmargin=1.5em,itemsep=0.15em,topsep=0.25em}
+\setlist[enumerate]{leftmargin=1.7em,itemsep=0.15em,topsep=0.25em}
+\hypersetup{pdftitle={Quadratic equations},pdfcreator={Cutefish Study}}
+\begin{document}
+\section*{Quadratic equations}
+
+A \textbf{quadratic equation} has the form \(ax^2 + bx + c = 0\).
+
+\[
+x_{1,2} = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+\]
+
+\subsection*{Steps}
+
+\begin{enumerate}
+\item Compute the discriminant: \(\Delta = b^2 - 4ac\).
+\item If \(\Delta \geq 0\), the equation has two real roots.
+\item Check your answer by substitution.
+\end{enumerate}
+\begin{itemize}
+\item $\checkmark$ Read the formula
+\item $\square$ Try the example below
+\end{itemize}
+\begin{quote}
+Mathematics is not about numbers, but about understanding.\par
+\end{quote}
+
+\begin{longtable}{ll}
+\hline
+\textbf{Step} & \textbf{Formula} \\ \hline
+Discriminant & \(\Delta = b^2 - 4ac\) \\ \hline
+Root & \(x = \frac{-b \pm \sqrt{\Delta}}{2a}\) \\ \hline
+\end{longtable}
+
+See also \textbf{Backlink}.
+
+\[
+\int_0^1 x^2\,\mathrm{d}x = \frac{1}{3}
+\]
+
+\end{document}
