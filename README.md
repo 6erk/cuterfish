@@ -48,8 +48,8 @@ Screenshots, six feature videos and the full feature guide:
   plus the tab overview at the end of the tab strip. The close, minimize and
   maximize buttons are Cutefish glass circles inside the Firefox window, on a
   glass toolbar. Follows the system light and dark mode. **Equal-width tabs**:
-  every tab keeps the same length whatever their number, and the active tab is
-  underlined in the accent colour. **Clean URL bar**: clicking the pill expands
+  every tab keeps the same length whatever their number, and the selected tab
+  sits in a glass pill. **Clean URL bar**: clicking the pill expands
   it into a normal rounded address bar with a focus ring — no grey rectangle
   cuts its bottom edge — and the glass suggestion panel opens below it.
   **System accent colour**: the focus ring and the selected suggestion use the
@@ -63,7 +63,7 @@ Screenshots, six feature videos and the full feature guide:
   clear ↔ more tinted), style **Floating** (detached glass pill) or **Docked**,
   and the **Show menu bar background** switch.
 - **Tiling and windows**: **Command+Ctrl+← / →** snaps the active window to the
-  left or right half. The **Tiling** icon in the menu bar toggles tiling mode:
+  left or right half (Command is the Meta/Super key). The **Tiling** icon in the menu bar toggles tiling mode:
   new windows tile themselves (with three windows two share the top half and
   the newest spans the lower half); utility windows such as Calculator stay
   floating.
@@ -265,14 +265,15 @@ Verified on the CachyOS laptop (x86_64, Cutefish 1.0 Wayland, CachyOS):
   panel, system accent colour on the focus ring and the selected suggestion.
 - The Launchpad delete actions removed two demo apps through
   `/usr/local/bin/cutefish-uninstall-app` (`~/.cache/cutefish-uninstall.log`).
-  The helper refuses critical packages; `bash -n` passes for `install.sh` and
-  the helper, and `--dry-run` covers the helper and `sudoers` install steps.
+  The helper refuses critical packages; `bash -n` passes for `install.sh`, and
+  `python3 -m py_compile` passes for the helper; `--dry-run` covers the helper
+  and `sudoers` install steps.
 - `install.sh` passes `bash -n` and its `--dry-run`, `--help` and bad-option
   paths were run.
 - The six feature videos and the screenshots in `docs/` come from the running
-  laptop with the English UI (desktop 2): live menu bar, notification center
-  and Control Center, Launchpad app management, tiling, Settings appearance
-  and dock, Firefox Glass.
+  laptop with the English UI (desktop 2): live menu bar, notification center,
+  Launchpad app management, tiling, Settings appearance and dock, Firefox
+  Glass.
 
 Verified on Debian 13 (trixie), x86_64, in a KVM virtual machine:
 

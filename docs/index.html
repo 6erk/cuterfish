@@ -125,7 +125,7 @@
         <p>The fullscreen app grid opens from the dock or with <b>Super</b>. Search filters the grid as you type; apps sit on pages with page dots at the bottom.</p>
         <ul>
           <li><b>Right-click an app</b>: New Window, New Private Window, Open Containing Folder, Pin to Dock, Run as Administrator, Move App to…, <b>Delete App</b>.</li>
-          <li><b>Info card</b>: package name, type and source (e.g. <i>Package (pacman)</i>, <i>Arch community</i>), version, install date, size and the desktop file location. The new glass info card follows light and dark mode (it takes effect at the next login; the clip shows the current card with the same fields).</li>
+          <li><b>Info card</b>: package name, type and source (e.g. <i>Package (pacman)</i>, <i>Official repository (extra)</i>), version, install date, size and the desktop file location. The new glass info card follows light and dark mode (it takes effect at the next login; the clip shows the current card with the same fields).</li>
           <li><b>Bulk delete</b>: choose <i>Delete Multiple</i>, tick several apps, confirm <b>“Delete 2 apps?”</b> — Cuterfish uninstalls them with the system package manager through the new helper <code>/usr/local/bin/cutefish-uninstall-app</code>. The helper comes with a narrow <code>sudoers</code> rule and refuses to remove critical system packages.</li>
         </ul>
       </div>
@@ -143,7 +143,7 @@
         <h3>Tiling &amp; windows</h3>
         <p>Arrange windows side by side with the keyboard or let tiling mode do it.</p>
         <ul>
-          <li><b>Command+Ctrl+←</b> snaps the active window to the left half, <b>Command+Ctrl+→</b> to the right half.</li>
+          <li><b>Command+Ctrl+←</b> snaps the active window to the left half, <b>Command+Ctrl+→</b> to the right half (Command is the Meta/Super key).</li>
           <li>The new <b>Tiling icon</b> in the menu bar switches <b>tiling mode</b> on and off. While it is on, new windows tile themselves: with three windows two share the top half and the newest spans the lower half.</li>
           <li><b>Utility windows</b> such as Calculator stay floating above the tiled windows instead of taking a slot.</li>
         </ul>
@@ -181,7 +181,7 @@
         <h3>Firefox Glass</h3>
         <p>The Safari-style Firefox layout in the Cutefish glass theme, reworked in this release.</p>
         <ul>
-          <li><b>Equal-width tabs</b>: every tab keeps the same length, like normal Firefox, whether there are three, five or more. The active tab is underlined in the accent colour.</li>
+          <li><b>Equal-width tabs</b>: every tab keeps the same length, like normal Firefox, whether there are three, five or more. The active tab sits in a glass pill.</li>
           <li><b>Clean URL bar</b>: clicking the glass URL pill expands it into a normal, rounded address bar with a focus ring — no grey rectangle cutting off its bottom. The suggestion panel opens below it as a separate glass card.</li>
           <li><b>System accent colour</b>: the focus ring and the selected suggestion use the Cutefish accent colour (blue in the clip) instead of Firefox purple.</li>
           <li>Capsule tabs, the URL pill with reload inside, <b>+</b> and tab overview at the end of the tab strip, Cutefish glass window buttons on a glass toolbar; follows light and dark mode.</li>
@@ -218,7 +218,7 @@
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg></div>
         <h3>Tiling &amp; window management</h3>
         <ul>
-          <li><b>Snap</b> the active window to the left or right half with <b>Command+Ctrl+← / →</b>; the dock yields its space while a window is maximized.</li>
+          <li><b>Snap</b> the active window to the left or right half with <b>Command+Ctrl+← / →</b> (Command is the Meta/Super key); the dock yields its space while a window is maximized.</li>
           <li><b>Tiling mode</b> from the menu bar icon: new windows tile automatically; utility windows (Calculator) stay floating.</li>
           <li>Both <b>Super</b> keys open the Launchpad; while a window is maximized the dock yields its space; the menu bar stays readable on light content.</li>
         </ul>
@@ -238,7 +238,7 @@
         <h3>Firefox Glass</h3>
         <ul>
           <li><b>Safari-style layout for Firefox</b>: capsule tabs (28 px pills in a 34 px strip), one glass <b>URL pill</b> with the reload button inside it, and <b>+</b> plus the tab overview at the end of the tab strip.</li>
-          <li><b>Equal-width tabs</b>: all tabs share one width; the active tab is underlined in the accent colour.</li>
+          <li><b>Equal-width tabs</b>: all tabs share one width; the active tab sits in a glass pill.</li>
           <li><b>Clean URL bar</b>: on click the pill expands into a normal rounded address bar with the glass suggestion panel below — nothing cuts its bottom edge.</li>
           <li><b>System accent colour</b>: focus ring and selected suggestion use the Cutefish accent colour instead of purple.</li>
           <li><b>Cutefish glass window buttons</b> (close, minimize, maximize) inside the Firefox window, on a glass toolbar; follows light and dark mode; applied by <code>apply-firefox.sh</code> to every Firefox profile (Thunderbird profiles are skipped).</li>
@@ -307,7 +307,7 @@
       </figure>
       <figure class="shot">
         <img src="img/launchpad-delete.jpg" alt="Launchpad bulk delete confirmation dialog asking to delete two apps" loading="lazy" width="1920" height="1280">
-        <figcaption>Bulk delete: pick several apps, confirm “Delete these 2 apps?” and the helper removes them.</figcaption>
+        <figcaption>Bulk delete: pick several apps, confirm “Delete 2 apps?” and the helper removes them.</figcaption>
       </figure>
       <figure class="shot">
         <img src="img/tiling.jpg" alt="Three tiled windows: Files top left, Settings top right, Text Editor across the lower half, Calculator floating" loading="lazy" width="1920" height="1280">
@@ -332,10 +332,6 @@
       <figure class="shot">
         <img src="img/firefox-urlbar.jpg" alt="Firefox Glass URL bar focused with search suggestions highlighted in the system accent blue" loading="lazy" width="1920" height="1280">
         <figcaption>URL bar in use: clean expanded pill and suggestions highlighted in the system accent colour (blue).</figcaption>
-      </figure>
-      <figure class="shot">
-        <img src="img/login-manager.png" alt="Cutefish Settings, Login Manager page with live preview and account picture" loading="lazy">
-        <figcaption>Settings › General › Login Manager: live preview with the MacShell clock, picture (“No Picture” clears it) and clock style.</figcaption>
       </figure>
     </div>
   </div>
@@ -375,7 +371,7 @@
     <pre class="code"><span class="c"># build from your own forks of the Cutefish repositories</span>
 ./install.sh --repo-base https://github.com/your-account
 
-<span class="c"># only the theme, helper and login screen on an existing Cutefish 1.0</span>
+<span class="c"># only the theme and login screen on an existing Cutefish 1.0</span>
 ./install.sh --skip-desktop --skip-deps
 
 <span class="c"># core desktop only, 4 compile jobs, no questions</span>
@@ -399,7 +395,7 @@
         <tbody>
           <tr><td><code>--full</code></td><td>Default. Core desktop and all Cutefish desktop apps (file manager, terminal, text editor, calendar, calculator, clock, system monitor, video player, disk utility, preview, Qt plugins).</td></tr>
           <tr><td><code>--minimal</code></td><td>Core desktop only (toolkit, framework, icons, core, file manager, terminal, portal, settings, compositor, wallpapers). No extra apps.</td></tr>
-          <tr><td><code>--skip-desktop</code></td><td>Do not clone, build or install Cutefish. Install or update only the theme, the app-removal helper and the login screen on a machine that already runs Cutefish 1.0.</td></tr>
+          <tr><td><code>--skip-desktop</code></td><td>Do not clone, build or install Cutefish. Install or update only the theme and the login screen on a machine that already runs Cutefish 1.0.</td></tr>
           <tr><td><code>--skip-enhancements</code></td><td>Do not run the theme, GTK and SDDM setup scripts.</td></tr>
           <tr><td><code>--no-greeter</code></td><td>Do not install the MacShell login screen (greetd, sway, quickshell).</td></tr>
           <tr><td><code>--no-xwayland</code></td><td>Build the compositor without XWayland and skip <code>xorg-xwayland</code> / <code>xwayland</code>.</td></tr>
@@ -425,8 +421,8 @@
         <h3>Verified</h3>
         <ul>
           <li><b>CachyOS laptop</b>: the Cuterfish compositor, toolkit, settings, greeter and core sources build and run as part of the desktop; the German compositor, settings and greeter catalogs compile with <code>msgfmt</code> and are installed.</li>
-          <li><b>Six feature videos</b> were recorded on the running laptop in English (desktop 2): live menu bar, notification center and Control Center, Launchpad app management, tiling, Settings appearance/dock and Firefox Glass.</li>
-          <li><b>App removal helper</b>: <code>cutefish-uninstall-app</code> removed two demo apps through the Launchpad bulk delete (log in <code>~/.cache/cutefish-uninstall.log</code>); <code>bash -n</code> passes for <code>install.sh</code> and the helper; <code>--dry-run</code> verified the helper and <code>sudoers</code> installation steps.</li>
+          <li><b>Six feature videos</b> were recorded on the running laptop in English (desktop 2): live menu bar, notification center, Launchpad app management, tiling, Settings appearance/dock and Firefox Glass.</li>
+          <li><b>App removal helper</b>: <code>cutefish-uninstall-app</code> removed two demo apps through the Launchpad bulk delete (log in <code>~/.cache/cutefish-uninstall.log</code>); <code>bash -n</code> passes for <code>install.sh</code> and <code>python3 -m py_compile</code> passes for the helper; <code>--dry-run</code> verified the helper and <code>sudoers</code> installation steps.</li>
           <li><b>Firefox Glass</b> was checked in Firefox with the Cutefish theme in dark and light mode: equal-width tabs, clean URL bar, system accent colour.</li>
           <li><b>Debian 13 (trixie), KVM virtual machine</b>: <code>./install.sh</code> ran from a clean system — packages, clones, build, install, MacShell login screen and the theme scripts on apt. (The virtual machine's cloud kernel has no GPU driver, so the desktop itself was not started there.)</li>
         </ul>
