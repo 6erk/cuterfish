@@ -111,11 +111,11 @@ public:
 
     base::Signal<> backgroundChanged;
 
-    // MenuBar/GlassBackground in shell.conf, on by default: off replaces the
-    // floating glass bar with the classic solid bar (full width, the theme's
-    // window colour, no blur, no tint and no floating gap). The rest of the
-    // desktop stays as it is, so this is the way back for people who dislike
-    // the glass menu bar.
+    // MenuBar/GlassBackground in shell.conf, on by default: off removes the
+    // glass from the menu bar and restores the stock Cutefish bar (full width,
+    // no fill of its own, no tint, no blur and no floating gap; the Show menu
+    // bar background switch and the item plates work as in stock Cutefish).
+    // The rest of the desktop stays as it is.
     bool isGlassBackgroundShown() const { return m_glassBackgroundShown; }
     void setGlassBackgroundShown(bool shown);
 

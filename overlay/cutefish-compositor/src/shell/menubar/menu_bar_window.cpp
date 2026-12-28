@@ -599,13 +599,7 @@ void MenuBarWindow::updateLook()
     bool light = m_backdrop->isValid() ? m_backdrop->useLightForeground() : dark;
     m_fill = {0, 0, 0, 0};
     const bool glass = m_menuBar->isGlassBackgroundShown();
-    if (!glass) {
-        // Glass background off: the classic solid bar spans the top of the
-        // screen in the theme's window colour. Nothing shows through and the
-        // wallpaper keeps its gradient.
-        m_fill = ui::Theme::current().background;
-        light = dark;
-    } else if (m_dockWindow) {
+    if (glass && m_dockWindow) {
         // The whole bar is drawn with the dock's glass material. Its contents
         // keep contrast with the wallpaper behind that glass.
         if (m_backdrop->isValid()) {
@@ -615,6 +609,9 @@ void MenuBarWindow::updateLook()
             light = dark;
         }
     } else if (opaque) {
+        // Glass background off, or no dock glass behind the bar: the stock
+        // Cutefish bar. Without a fill of its own it stays transparent over
+        // the wallpaper; the background switch adds the stock blurred fill.
         m_fill = dark ? ui::Color::rgb(0x202020) : ui::Color::rgb(0xDADADA);
         light = dark;
     } else if (m_menuBar->isBackgroundShown()) {
@@ -627,7 +624,7 @@ void MenuBarWindow::updateLook()
         light = BarBackdrop::prefersWhite(BarBackdrop::relativeLuminance(mean.r, mean.g, mean.b));
     }
     if (m_wallpaper)
-        m_wallpaper->setGradientSuppressed(glass && (m_dockWindow || m_menuBar->isBackgroundShown()));
+        m_wallpaper->setGradientSuppressed(m_menuBar->isBackgroundShown() || (glass && m_dockWindow));
     m_window->window()->setBackgroundColor(m_fill);
     m_lightContents = light;
     if (m_appMenus)
@@ -677,13 +674,43 @@ void MenuBarWindow::updatePlateBlur()
     if (!m_window || !m_root)
         return;
     if (!m_menuBar->isGlassBackgroundShown()) {
-        // The classic solid bar has no glass: no blur behind the bar and no
-        // drop under a held item.
+        // Glass background off: the stock Cutefish bar. No glass lens and no
+        // drop under a held item. "Show menu bar background" still blurs the
+        // whole bar, and a checked or open item still gets its stock plate.
         m_dragGlassDrop = {};
-        if (!(m_blurPlate == ui::RectF {})) {
-            m_blurPlate = {};
-            m_window->setBackgroundBlur(base::Rect(), 0);
+        if (m_menuBar->isBackgroundShown()) {
+            const base::Size size = m_window->geometry().size();
+            const ui::RectF bar {0, 0, double(size.width()), double(size.height())};
+            if (bar == m_blurPlate)
+                return;
+            m_blurPlate = bar;
+            m_window->setBackgroundBlur(base::Rect(0, 0, size.width(), size.height()), 0);
+            return;
         }
+        const BarItem *item = findPlate(m_root);
+        ui::RectF plate = item ? item->plateRect() : ui::RectF();
+        if (plate.width > 0 && plate.height > 0) {
+            const ui::PointF origin = item->mapToWindow({plate.x, plate.y});
+            const ui::PointF corner = item->mapToWindow({plate.x + plate.width, plate.y + plate.height});
+            plate = {origin.x, origin.y, corner.x - origin.x, corner.y - origin.y};
+        } else {
+            plate = {};
+        }
+        if (plate == m_blurPlate)
+            return;
+        m_blurPlate = plate;
+        if (plate.width <= 0) {
+            m_window->setBackgroundBlur(base::Rect(), 0);
+            return;
+        }
+        const double radius = ui::Theme::current().smallRadius;
+        const int left = int(std::floor(plate.x));
+        const int top = int(std::floor(plate.y));
+        const base::Rect rect(left, top, int(std::ceil(plate.x + plate.width)) - left,
+                              int(std::ceil(plate.y + plate.height)) - top);
+        ui::Path shape;
+        shape.addRoundedRect(plate, radius, radius);
+        m_window->setBackgroundBlur(rect, int(std::lround(radius)), {}, shape);
         return;
     }
     if (m_draggedBarItem) {

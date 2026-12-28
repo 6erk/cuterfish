@@ -200,7 +200,11 @@ else
         as_root() { "$@"; }   # a dry run needs no root rights
     else
         command -v sudo >/dev/null 2>&1 || die "sudo is not installed."
-        sudo -v || die "sudo authentication failed."
+        # A user with NOPASSWD sudo needs no password prompt (and has no
+        # terminal in remote or automated runs).
+        if ! sudo -n true 2>/dev/null; then
+            sudo -v || die "sudo authentication failed."
+        fi
         ( while kill -0 "$$" 2>/dev/null; do sleep 50; sudo -n true 2>/dev/null || exit 0; done ) &
         SUDO_KEEPALIVE_PID=$!
         as_root() { sudo "$@"; }
@@ -331,12 +335,13 @@ DNF_RUNTIME_PKGS=(
 ZYPPER_BUILD_PKGS=(
     gcc-c++ git cmake ninja clang pkg-config python3 gettext-tools curl minisign
     wayland-devel wayland-protocols-devel libglvnd-devel libxkbcommon-devel systemd-devel
-    Mesa-libGL-devel Mesa-libEGL-devel Mesa-libGLESv2-devel libgbm-devel
+    Mesa-libGL-devel Mesa-libEGL-devel Mesa-libGLESv2-devel Mesa-libGLESv3-devel libgbm-devel
     fontconfig-devel freetype2-devel harfbuzz-devel libicu-devel libpng16-devel libjpeg8-devel libexpat-devel
-    libwebp-devel libtiff-devel libheif-devel libjxl-devel liblcms2-devel libopenjp2-7-devel libhwy-devel libabsl-devel
-    libpipewire-0.3-devel libdrm-devel libva-devel ffmpeg-6-devel libinput-devel libseat-devel pam-devel
-    libarchive-devel libfuse3-devel libmtp-devel libsmbclient-devel libssh-devel libzip-devel libcurl-devel
-    libXcursor-devel libxcrypt-devel libpcre2-12-devel gtk2-tools
+    libwebp-devel libtiff-devel libheif-devel libjxl-devel liblcms2-devel openjpeg2-devel highway-devel abseil-cpp-devel
+    pipewire-devel libdrm-devel libva-devel libinput-devel seatd-devel pam-devel
+    libarchive-devel fuse3-devel libmtp-devel samba-devel libssh-devel libzip-devel libcurl-devel
+    libXcursor-devel libxcrypt-devel pcre2-devel gtk2-tools
+    'pkgconfig(libavcodec)' 'pkgconfig(libavformat)' 'pkgconfig(libavutil)' 'pkgconfig(libswscale)' 'pkgconfig(libswresample)'
 )
 ZYPPER_RUNTIME_PKGS=(
     seatd accountsservice polkit gsettings-desktop-schemas dconf glib2-tools
@@ -355,8 +360,8 @@ if (( BUILD_DESKTOP )); then
             pacman) ARCH_BUILD_PKGS+=(qt6-base qt6-declarative qt6-tools librsvg mpv libical) ;;
             # Qt private headers are a separate package on Debian/Ubuntu (Qt6::GuiPrivate).
             apt-get) APT_BUILD_PKGS+=(qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-tools-dev qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-dialogs qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-shapes librsvg2-dev libmpv-dev libical-dev) ;;
-            dnf) DNF_BUILD_PKGS+=(qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel librsvg2-devel mpv-libs-devel libical-devel) ;;
-            zypper) ZYPPER_BUILD_PKGS+=(qt6-base-devel qt6-declarative-devel qt6-tools-devel librsvg-devel mpv-devel libical-devel) ;;
+            dnf) DNF_BUILD_PKGS+=(qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qttools-devel librsvg2-devel mpv-libs-devel libical-devel) ;;
+            zypper) ZYPPER_BUILD_PKGS+=(qt6-base-devel qt6-base-private-devel qt6-declarative-devel qt6-declarative-private-devel qt6-tools-devel librsvg-devel mpv-devel libical-devel) ;;
         esac
     fi
     if (( ENABLE_XWAYLAND )); then
@@ -533,9 +538,17 @@ apply_overlay() {
     # Upstream calls the settings repository "settings"; the overlay directory is cutefish-settings.
     [[ $repo == cutefish-settings ]] && dest="$WORKDIR/settings"
     info "Applying the Cuterfish sources to $repo"
-    cp -a "$src/." "$dest/"
-    # Refresh the timestamps so an incremental build picks up the Cuterfish files.
-    (cd "$src" && find . -type f -print0) | (cd "$dest" && xargs -0 -r touch)
+    # Copy only new or changed files and refresh their timestamps, so a second
+    # run does not rebuild objects whose sources did not change.
+    local rel
+    while IFS= read -r -d '' rel; do
+        rel=${rel#./}
+        if [[ ! -f "$dest/$rel" ]] || ! cmp -s "$src/$rel" "$dest/$rel"; then
+            mkdir -p "$(dirname "$dest/$rel")"
+            cp -p "$src/$rel" "$dest/$rel"
+            touch "$dest/$rel"
+        fi
+    done < <(cd "$src" && find . -type f -print0)
 }
 
 download_signed() {

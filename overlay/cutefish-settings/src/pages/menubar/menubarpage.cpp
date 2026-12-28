@@ -444,13 +444,12 @@ public:
 private:
     void updateGlass()
     {
-        // With the glass background off the bar is the classic solid bar: the
-        // glass tint, the blurred fill and the floating/docked style have no
-        // effect, so they are greyed out.
+        // With the glass background off the bar is the stock Cutefish bar: the
+        // glass tint and the floating/docked style have no effect, so they are
+        // greyed out. "Show menu bar background" keeps working as in stock
+        // Cutefish.
         const bool glass = m_settings.isGlassBackgroundShown() && !m_appearance.reduceTransparency();
         m_glass->setEnabled(glass);
-        if (m_backgroundSwitch)
-            m_backgroundSwitch->setEnabled(m_settings.isGlassBackgroundShown());
         if (m_styleControl)
             m_styleControl->setEnabled(m_settings.isGlassBackgroundShown());
     }

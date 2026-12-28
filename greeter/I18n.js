@@ -14,10 +14,7 @@ var dicts = {
         "Loading lyrics…": "Загрузка текста…",
         "Notification": "Уведомление",
         "Timer": "Таймер",
-        "Stop": "Стоп",
-        "ddd MMM d": "ddd, d MMM",
-        "dddd, MMMM d": "dddd, d MMMM",
-        "dddd, MMMM d yyyy": "dddd, d MMMM yyyy"
+        "Stop": "Стоп"
     },
     de: {
         " more notification": " weitere Benachrichtigung",
@@ -31,10 +28,7 @@ var dicts = {
         "Instrumental": "Instrumental",
         "Loading lyrics…": "Liedtext wird geladen…",
         "Notification": "Mitteilung",
-        "Timer": "Timer",
-        "ddd MMM d": "ddd, d. MMM",
-        "dddd, MMMM d": "dddd, d. MMMM",
-        "dddd, MMMM d yyyy": "dddd, d. MMMM yyyy"
+        "Timer": "Timer"
     }
 };
 // the language chosen in System Settings (shell.qml sets Qt.uiLanguage), or the system locale

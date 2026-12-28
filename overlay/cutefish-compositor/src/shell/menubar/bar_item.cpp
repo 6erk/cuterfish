@@ -91,9 +91,11 @@ double BarItem::plateWidth(double scale) const
 
 bool BarItem::isPlateShown() const
 {
-    // A held (dragging) item carries no plate: the bar window draws its glass
-    // instead, bending around the item (MenuBarWindow::updatePlateBlur).
-    return m_bar->glassBackground() && !m_dragging && (m_checked || m_contextMenuPressed);
+    // A held (dragging) item carries no plate: with glass on, the bar window
+    // draws its glass instead, bending around the item
+    // (MenuBarWindow::updatePlateBlur). With glass off the stock Cutefish
+    // plate shows for a checked or open item.
+    return !m_dragging && (m_checked || m_contextMenuPressed);
 }
 
 ui::RectF BarItem::plateRect() const
