@@ -57,8 +57,64 @@ kb=$(hyprctl getoption input:kb_layout -j 2>/dev/null | jq -r '.str // empty' 2>
 kv=$(hyprctl getoption input:kb_variant -j 2>/dev/null | jq -r '.str // empty' 2>/dev/null)
 [ -n "$kb" ] && printf '%s\n%s\n' "$kb" "$kv" > "$D/kb"
 
+# ── cursor theme and size: the ones chosen on the Cursor Style page of the system settings ──
+# The login screen runs as the "greeter" account and cannot read your home folder. A cursor theme
+# in a system folder (/usr/share/icons, /usr/local/share/icons) is found by its name; a theme that
+# is installed only for you (~/.local/share/icons, ~/.icons) is copied to your folder in the
+# state directory, next to profile.json.
+cur_theme=default
+cur_size=24
+cf="$CFG/cutefish/services.conf"
+if [ -r "$cf" ]; then
+    cur_theme=$(awk -F= '
+        /^\[/ { sec = $0; gsub(/^\[|\]$/, "", sec); next }
+        sec == "Appearance" {
+            key = $1; gsub(/^[ \t]+|[ \t]+$/, "", key)
+            if (key == "CursorTheme") { v = $2; gsub(/^[ \t]+|[ \t\r]+$/, "", v); print v }
+        }' "$cf" 2>/dev/null | tail -n 1)
+    cur_size=$(awk -F= '
+        /^\[/ { sec = $0; gsub(/^\[|\]$/, "", sec); next }
+        sec == "Appearance" {
+            key = $1; gsub(/^[ \t]+|[ \t]+$/, "", key)
+            if (key == "CursorSize") { v = $2; gsub(/[^0-9]/, "", v); print v }
+        }' "$cf" 2>/dev/null | tail -n 1)
+fi
+# the values go into the greeter's sway config: keep only characters a theme name or number can have
+cur_theme=$(printf '%s' "${cur_theme:-default}" | tr -cd 'A-Za-z0-9_.+-')
+[ -n "$cur_theme" ] || cur_theme=default
+case "$cur_size" in ''|*[!0-9]*) cur_size=24 ;; esac
+[ "$cur_size" -ge 8 ] && [ "$cur_size" -le 128 ] || cur_size=24
+
+cur_path=""
+if [ "$cur_theme" != default ]; then
+    for base in "$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons"; do
+        [ -d "$base/$cur_theme/cursors" ] || continue
+        src="$base/$cur_theme"
+        dst="$D/icons/$cur_theme"
+        stamp="$src|$(du -sk "$src" 2>/dev/null | cut -f1)|$(find "$src/cursors" -type f 2>/dev/null | wc -l)"
+        if [ ! -f "$dst/.stamp" ] || [ "$(cat "$dst/.stamp" 2>/dev/null)" != "$stamp" ]; then
+            rm -rf "$D/icons/.new"
+            mkdir -p "$D/icons/.new"
+            cp -R "$src/cursors" "$D/icons/.new/cursors" 2>/dev/null || true
+            for f in cursor.theme index.theme; do
+                [ -f "$src/$f" ] && cp -f "$src/$f" "$D/icons/.new/$f"
+            done
+            printf '%s\n' "$stamp" > "$D/icons/.new/.stamp"
+            rm -rf "$dst"
+            mv "$D/icons/.new" "$dst"
+        fi
+        [ -d "$dst/cursors" ] && cur_path="$D/icons"
+        break
+    done
+fi
+{
+    printf 'theme=%s\n' "$cur_theme"
+    printf 'size=%s\n' "$cur_size"
+    if [ -n "$cur_path" ]; then printf 'path=%s\n' "$cur_path"; fi
+} > "$D/cursor.new" && mv -f "$D/cursor.new" "$D/cursor"
+
 jq -n --arg name "$name" --arg avatar "$avatar" --argjson none "$none" --arg wallpaper "$wall" --argjson use24h "$h" --arg lang "$lang" --argjson clock "$clock" \
     '{name: $name, avatar: $avatar, avatarNone: $none, wallpaper: $wallpaper, use24h: $use24h, language: $lang, clock: $clock}' > "$D/profile.json.new" \
     && mv -f "$D/profile.json.new" "$D/profile.json"
-chmod 755 "$D" 2>/dev/null; chmod 644 "$D"/* 2>/dev/null
+chmod 755 "$D" "$D/icons" 2>/dev/null; for f in "$D"/*; do [ -f "$f" ] && chmod 644 "$f" 2>/dev/null; done
 say "Login screen data updated for $U ($D)"

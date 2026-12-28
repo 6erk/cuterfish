@@ -46,6 +46,41 @@ if [ -n "$tapfile" ] && grep -q '^tapToClick=true' "$tapfile" 2>/dev/null; then
     tap="enabled"
 fi
 
+# cursor theme and size: the ones the user chose on the Cursor Style page of the system
+# settings. The compositor cannot hand them to this separate sway session, so
+# macshell-greeter-sync copies them to users/<user>/cursor (next to profile.json).
+cur_theme="default"; cur_size=24; cur_path=""
+curfile=""
+if [ -n "$lu" ] && [ -f "$STATE/users/$lu/cursor" ]; then
+    curfile="$STATE/users/$lu/cursor"
+else
+    for f in "$STATE"/users/*/cursor; do
+        [ -f "$f" ] || continue
+        curfile="$f"
+        break
+    done
+fi
+if [ -n "$curfile" ]; then
+    t=$(sed -n 's/^theme=//p' "$curfile" | head -n 1)
+    s=$(sed -n 's/^size=//p' "$curfile" | head -n 1)
+    p=$(sed -n 's/^path=//p' "$curfile" | head -n 1)
+    [ -n "$t" ] && cur_theme=$t
+    [ -n "$s" ] && cur_size=$s
+    cur_path=$p
+fi
+# keep only characters a theme name or a number can have (the values go into a config file)
+cur_theme=$(printf '%s' "$cur_theme" | tr -cd 'A-Za-z0-9_.+-')
+[ -n "$cur_theme" ] || cur_theme=default
+case "$cur_size" in ''|*[!0-9]*) cur_size=24 ;; esac
+[ "$cur_size" -ge 8 ] && [ "$cur_size" -le 128 ] || cur_size=24
+# a theme from the user's own folder was copied to the state folder: only that folder is allowed
+cur_path=$(printf '%s' "$cur_path" | tr -cd 'A-Za-z0-9_./+-')
+case "$cur_path" in *..*) cur_path="" ;; esac
+case "$cur_path" in
+    "$STATE"/users/?*/icons) [ -d "$cur_path" ] || cur_path="" ;;
+    *) cur_path="" ;;
+esac
+
 CONF="$RT/macshell-greeter-sway.conf"
 # Never let sway show its error bar (swaynag) over the login screen, and do not write an
 # empty xkb_variant line: sway rejects it and that raised the red error bar at login.
@@ -61,6 +96,8 @@ default_floating_border none
 gaps inner 0
 gaps outer 0
 smart_gaps off
+# the Cutefish cursor theme and size of the user on the login screen
+seat * xcursor_theme $cur_theme $cur_size
 input "type:keyboard" {
     xkb_layout $layout$KB
 }
@@ -73,4 +110,11 @@ EOF
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=sway
 export MACGREETER_STATE="$STATE"
+# sway applies the seat cursor to its own pointer; these variables give the login
+# screen (quickshell) the same cursor theme and size
+export XCURSOR_THEME="$cur_theme"
+export XCURSOR_SIZE="$cur_size"
+if [ -n "$cur_path" ]; then
+    export XCURSOR_PATH="$cur_path:/usr/local/share/icons:/usr/share/icons:/usr/share/pixmaps"
+fi
 exec sway -c "$CONF" >>"$STATE/state/sway.log" 2>&1

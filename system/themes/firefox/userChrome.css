@@ -1025,6 +1025,26 @@ findbar {
   max-height: 34px !important;
 }
 
+/* A closing tab has to be able to shrink to nothing. When a tab closes,
+   Firefox removes its [fadein] attribute and lets the stock 0.1 px
+   min-width / max-width transition (100 ms) collapse it; only when that
+   transition ends does Firefox take the tab out of the strip. The
+   equal-width rules above are !important, so they would hold the closing
+   tab at its full width: the tab stays in the layout (invisible), keeps
+   its place next to the '+' button, and Firefox removes it only after its
+   3 s fallback timeout. The '+' button therefore stays where it was for
+   about three seconds after tabs are closed. Give the closing (and not
+   yet faded-in) tab the stock collapse back. */
+#tabbrowser-tabs[orient="horizontal"] .tabbrowser-tab:not([fadein]) {
+  flex: 0 1 auto !important;
+  width: auto !important;
+  min-width: 0.1px !important;
+  max-width: 0.1px !important;
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+  border: none !important;
+}
+
 .tab-background {
   height: 28px !important;
   min-height: 28px !important;

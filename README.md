@@ -36,9 +36,37 @@ Highlights:
 - **MacShell greeter date**: the date line uses the locale's own long or short
   date format (`Date.toLocaleDateString`), so weekday and year are correct in
   every language (no literal `EEEE`, no missing year).
+- **MacShell greeter cursor**: the login screen uses the Cutefish cursor theme
+  and size chosen in Settings (`CursorTheme`, `CursorSize` in
+  `~/.config/cutefish/services.conf`). `macshell-greeter-sync` copies a cursor
+  theme that is installed only for the user to
+  `/var/lib/macshell-greeter/users/<user>/icons/<theme>/` and writes
+  `users/<user>/cursor`; `macshell-greeter` writes
+  `seat * xcursor_theme <theme> <size>` into its sway config and exports
+  `XCURSOR_THEME`, `XCURSOR_SIZE` and `XCURSOR_PATH` for the login screen.
 - **Firefox Glass**: the reload button is hidden while the URL bar is focused
   or open and returns afterwards; the address pill stays centred with only the
-  go arrow at its end.
+  go arrow at its end. A closing tab shrinks away at once instead of holding
+  its place for about three seconds, so the `+` button moves next to the last
+  tab as soon as a tab is closed.
+- **Run the installer again: Update or Rebuild**: the installer records what
+  it applied in `<work dir>/.cuterfish-state`. Run it again and it compares the
+  sources in `overlay/`, `greeter/`, `system/` and `install.sh` with that
+  record; when something changed it lists the changes and asks: **1) Update**
+  applies only those changes (it rebuilds only the changed Cutefish projects,
+  re-copies the login screen, re-applies Firefox Glass, and so on; installed
+  apps and untouched projects stay as they are) or **2) Rebuild** builds
+  Cutefish again from scratch (`build/` is cleaned first). When nothing
+  changed it stops and changes nothing. An install made with the 1.0.0
+  installer, which has no state file yet, is compared with the 1.0.0 files: an
+  Update on it installs the new login screen (with the cursor), Firefox Glass
+  and the installer steps, and rebuilds nothing. If the work directory has no
+  Cutefish clones or build trees from the earlier install yet (for example a
+  new folder given with `-d`), the installer warns that an Update would clone
+  and build the whole desktop again there, and offers only **1) Rebuild**
+  (build from scratch in this folder) or **2) Cancel** (default). `--update`,
+  `-y` and a run without a terminal stop with an error instead; it names
+  `-d <earlier work directory>` and `--rebuild` as the two ways out.
 - **Faster installer**: repositories are cloned and Skia/PDFium fetched in
   parallel; the projects build in dependency levels (toolkit/icons/wallpapers →
   framework → core, apps, settings and compositor) with at most one compiler
@@ -137,7 +165,12 @@ Screenshots, feature videos and the full feature guide:
 - **Login screen (MacShell greeter)**: greetd starts a small sway session with
   the quickshell login screen (`macshell-greeter`): large glass clock, blurred
   wallpaper, avatar and password field. Tap-to-click on the login screen
-  follows the Touchpad page of the system settings. Users without a picture
+  follows the Touchpad page of the system settings. The pointer on the login
+  screen uses the Cutefish cursor theme and size of the last user who logged
+  in (Settings › Cursor Style; `CursorTheme` / `CursorSize` in
+  `services.conf`); a theme that is installed only in the user's own folder is
+  copied to the login screen's state folder, because the greeter account
+  cannot read your home folder. Users without a picture
   show the single letter of their name in a coloured circle (the login
   profile stores `avatar: ""` and `avatarNone: true`). The date line uses the
   locale's own long or short date (weekday and year in every language).
@@ -200,7 +233,21 @@ cannot break the system.
 ./install.sh --skip-desktop --skip-deps # only theme and greeter
 ./install.sh --repo-base https://github.com/your-account   # build from your own forks
 ./install.sh --dry-run                  # show the plan, change nothing
+./install.sh --update                   # apply only what changed since the last install
+./install.sh --rebuild                  # clean rebuild of Cutefish from scratch
 ```
+
+Run the installer again after an update of Cuterfish: if something changed
+since the last install it lists the changes and asks **1) Update** (apply only
+those changes) or **2) Rebuild** (clean build trees, everything again). If
+nothing changed it stops without touching the system and needs no `sudo`.
+With `-y` or without a terminal it chooses Update; `--update` and `--rebuild`
+skip the question. `--dry-run` prints which action it would take. If you point
+`-d` at a folder that has no Cutefish clones or build trees from the earlier
+install yet, the installer warns you: an Update would clone and build the whole
+desktop again in that folder. It then offers only Rebuild or Cancel (default),
+and `--update` stops with an error; use `-d` with the earlier work directory to
+update that install.
 
 A fresh source build compiles Skia and PDFium. The installer clones, fetches
 and builds in parallel levels and uses ccache / mold or lld when installed, so
@@ -224,10 +271,12 @@ reboot and choose **Cutefish (Wayland)** at the login screen.
 | `--no-dm` | Do not install or enable SDDM. An existing display manager is never changed. |
 | `--skip-deps` | Do not install packages; expect every build dependency to be present already. |
 | `--repo-base URL` | Git base URL for the Cutefish repositories (default `https://github.com/cutefishos`). Every repository is cloned from `URL/<repo>.git`. Set it to your fork. |
+| `--update` | Apply only the changes since the last install, without asking. Does nothing when nothing changed. When an earlier install is found but the work directory has no clones or build trees yet, stops with an error (`--dry-run --update` prints `Update is not offered` instead). |
+| `--rebuild` | Build Cutefish again from scratch (clean `build/` trees, all steps), without asking. Also the way to build in a new work directory without an Update. |
 | `-j N`, `--jobs N` | Number of parallel compile jobs (default: CPU count, limited by RAM: 3 jobs per 4 GiB). |
-| `-d PATH`, `--dir PATH` | Build directory for the clones, the build trees and `install.log`. Default `~/cuterfish-build`. |
-| `-y`, `--yes` | Do not ask; pass the non-interactive flag to the package manager. |
-| `--dry-run` | Print the detected system, package manager and the plan, then exit without changing anything. Needs no `sudo`. |
+| `-d PATH`, `--dir PATH` | Build directory for the clones, the build trees, `install.log` and the installer state `.cuterfish-state`. Default `~/cuterfish-build`. Use the same directory as the last install so the installer finds it. |
+| `-y`, `--yes` | Do not ask; choose Update when the installer asks Update or Rebuild, and pass the non-interactive flag to the package manager. When an earlier install is found but the work directory has no clones or build trees yet, stops with an error. |
+| `--dry-run` | Print the detected system, package manager, the changes since the last install and the action (install, Update, Rebuild, Update not offered or nothing to do), then exit without changing anything. Needs no `sudo`. |
 | `-h`, `--help` | Show the help text. |
 
 Exit codes: `0` ok, `1` error, `2` bad option, `130` stopped by the user.
@@ -262,7 +311,7 @@ overlay already contains those changes.
 | --- | --- |
 | `install.sh` | The all-distro installer (this is the release script). |
 | `overlay/` | The Cuterfish sources copied over the Cutefish clones, including the translation catalogs. |
-| `greeter/` | MacShell login screen: `macshell-greeter` (greetd entry point that writes the sway config and starts the greeter), `run-greeter.sh`, `shell.qml`, `LockScreen.qml`, `Glyph.qml`, `I18n.js` (login screen labels; dates use the Qt locale), `list.sh` / `net.sh` (users, sessions and network status for the greeter), `RectangularShadow.qml` (Qt 6.8 fallback), and `macshell-greeter-sync` (copies name, picture, wallpaper, clock and language into `/var/lib/macshell-greeter/users/<user>/profile.json`). |
+| `greeter/` | MacShell login screen: `macshell-greeter` (greetd entry point that writes the sway config, including the Cutefish cursor theme and size, and starts the greeter), `run-greeter.sh`, `shell.qml`, `LockScreen.qml`, `Glyph.qml`, `I18n.js` (login screen labels; dates use the Qt locale), `list.sh` / `net.sh` (users, sessions and network status for the greeter), `RectangularShadow.qml` (Qt 6.8 fallback), and `macshell-greeter-sync` (copies name, picture, wallpaper, clock, language, keyboard layout and the cursor theme/size into `/var/lib/macshell-greeter/users/<user>/`). |
 | `system/` | Theme and desktop scripts, patches, SDDM themes, GTK/Kvantum/Firefox Glass theme files, and `system/tools/cutefish-uninstall-app` (the app-removal helper installed to `/usr/local/bin`). |
 | `docs/` | GitHub Pages site (`index.html`, `style.css`, `img/` with screenshots, `media/` with feature videos, product demos and their posters). |
 
@@ -278,9 +327,13 @@ overlay already contains those changes.
   up a new catalog).
 - `/usr/local/bin/macshell-greeter`, `/usr/local/bin/macshell-greeter-sync`,
   `/usr/local/share/macshell-greeter/*` (login screen), `/var/lib/macshell-greeter/`
-  (login screen state: `users/<user>/profile.json` and `touchpad`),
+  (login screen state: `users/<user>/profile.json`, `touchpad`, `cursor` and
+  `icons/<theme>/` for a cursor theme from the user's own folder),
   `/etc/greetd/config.toml` (previous file kept as `config.toml.pre-cuterfish`)
   and `/etc/xdg/autostart/macshell-greeter-sync.desktop`.
+- `<work dir>/.cuterfish-state`: what the installer applied (version, date,
+  options and one fingerprint per component), so a later run knows what
+  changed. Written after a successful install or update.
 - `/usr/share/sddm/themes/cutefish-liquid-glass`, `/etc/sddm.conf.d/99-cutefish-liquid-glass.conf`
   (Liquid Glass SDDM theme, where SDDM is used), GTK CSS, Kvantum
   `CutefishGlass`, Firefox Glass profile files (`chrome/userChrome.css`,
@@ -321,3 +374,48 @@ overlay already contains those changes.
 - **Product demos**: the two 1080×1080 demos on the website
   (`docs/media/menubar-settings-hold` and `docs/media/control-center-edit`)
   were recorded on the CachyOS laptop (2256×1504 display).
+- **Running the installer again** (CachyOS laptop, installed with the 1.0.0
+  installer in `~/cutefish`, plus simulated installs in the sandbox): the new
+  installer compared the old install with the 1.0.0 file fingerprints and
+  listed only `MacShell login screen`, `Firefox Glass theme` and `Installer
+  steps`. `--update` installed the login screen, re-applied Firefox Glass,
+  reinstalled the app removal helper and the update guard, left the compositor
+  binary and the build trees untouched, and wrote `.cuterfish-state`. A second
+  run reported `Nothing changed since that install` and exited with code 0
+  without asking for `sudo`. The question (1 = Update, 2 = Rebuild, invalid
+  input asks again, empty input = Update), `--dry-run`, `--rebuild`, `-y`, a
+  change in one overlay directory, a mode change and an up-to-date state (dry
+  runs) were checked in the sandbox. A fresh install, a Rebuild and an Update
+  that rebuilds a Cutefish project were not run again on a virtual machine in
+  this round.
+- **Update in a new work directory** (CachyOS laptop: the real install
+  markers and an empty folder for `-d`, plus sandbox runs with simulated 1.0.0
+  markers): the installer said `Earlier Cuterfish install found on this
+  system`, printed the warning that the work directory has no Cutefish clones
+  or build trees from the earlier install yet, and listed `Cutefish desktop
+  apps` among the changes. `--dry-run` and `--dry-run --update` printed
+  `Action: Update is not offered` (exit code 0); `--update` and `-y` (also
+  without `--dry-run`) stopped with the error that names `-d` and `--rebuild`
+  (exit code 1); the interactive question offered only 1) Rebuild or 2) Cancel, and
+  `2`, `c` and empty input cancelled with exit code 0, while invalid input
+  asked again. No folder or log file was created when cancelled. The real
+  work directory `~/cutefish` (with clones and build trees) showed no warning
+  and still offered Update, `--skip-desktop` was not blocked, and a work
+  directory with at least one clone kept the normal Update/Rebuild question.
+  Selecting 1) Rebuild in the sandbox printed `Selected: Rebuild`; a Rebuild
+  from the prompt was not run on the laptop.
+- **Firefox Glass tab close** (CachyOS laptop, Firefox 162.0.2, scratch
+  profile): with the old stylesheet the `+` button stayed 380 px (one tab
+  slot) to the right for more than 2.5 s after `Ctrl+W` closed a tab and moved
+  next to the remaining tab only after about 3 s. With the new rule in
+  `userChrome.css` it was next to the remaining tab in the first screenshot
+  250 ms after the close, and further closes moved it along at once.
+- **Login screen cursor** (CachyOS laptop, updated from 1.0.0):
+  `macshell-greeter-sync` wrote `theme=MacOS-Like-Dark`, `size=24`,
+  `path=/var/lib/macshell-greeter/users/berk/icons`, copied the user-only
+  theme there (124 cursors, 8.2 MB; a second run skips the copy), and the
+  `greeter` account can read the files. `sway -C` accepts the generated
+  `seat * xcursor_theme MacOS-Like-Dark 24` (sway 1.12), and the greeter
+  passes `XCURSOR_THEME=MacOS-Like-Dark`, `XCURSOR_SIZE=24` and
+  `XCURSOR_PATH=/var/lib/macshell-greeter/users/berk/icons:/usr/local/share/icons:/usr/share/icons:/usr/share/pixmaps`
+  to sway. The pointer on the running login screen was not viewed.
