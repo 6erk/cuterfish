@@ -468,7 +468,7 @@ MenuBarWindow::MenuBarWindow(Shell *shell, std::unique_ptr<MenuBar> menuBar)
         updatePlateBlur();
     }));
     m_subscriptions.push_back(m_menuBar->glassBackgroundChanged.connect([this] {
-        m_blurPlate = {};
+        m_blurPlate = invalidPlate();
         updateGeometry();
         updateLook();
         layoutRow();
@@ -480,7 +480,7 @@ MenuBarWindow::MenuBarWindow(Shell *shell, std::unique_ptr<MenuBar> menuBar)
     m_subscriptions.push_back(m_window->mappedChanged.connect([this] { updateLook(); }));
 
     m_subscriptions.push_back(m_menuBar->lookChanged.connect([this] {
-        m_blurPlate = {};
+        m_blurPlate = invalidPlate();
         updateGeometry();
         updateMagnification();
         updateLook();
@@ -561,7 +561,7 @@ void MenuBarWindow::setWallpaper(Wallpaper *wallpaper)
         m_wallpaper->setGradientSuppressed(false);
     m_wallpaper = wallpaper;
     if (m_wallpaper)
-        m_wallpaper->setGradientSuppressed(m_menuBar->isBackgroundShown());
+        m_wallpaper->setGradientSuppressed(m_menuBar->isBackgroundShown() || !m_menuBar->isGlassBackgroundShown());
     m_backdrop->follow(wallpaper);
 }
 
@@ -623,8 +623,10 @@ void MenuBarWindow::updateLook()
         m_fill = mean.withAlpha(kBackgroundAlpha);
         light = BarBackdrop::prefersWhite(BarBackdrop::relativeLuminance(mean.r, mean.g, mean.b));
     }
+    // With the glass background off the bar is the stock Cutefish bar: no
+    // fill of its own and no top gradient over the wallpaper.
     if (m_wallpaper)
-        m_wallpaper->setGradientSuppressed(m_menuBar->isBackgroundShown() || (glass && m_dockWindow));
+        m_wallpaper->setGradientSuppressed(m_menuBar->isBackgroundShown() || !glass || m_dockWindow);
     m_window->window()->setBackgroundColor(m_fill);
     m_lightContents = light;
     if (m_appMenus)
@@ -647,7 +649,7 @@ void MenuBarWindow::updateLook()
 
 void MenuBarWindow::updateGlass()
 {
-    m_blurPlate = {};
+    m_blurPlate = invalidPlate();
     updatePlateBlur();
 }
 
@@ -1343,7 +1345,7 @@ void MenuBarWindow::endBarDrag(BarItem *item)
     m_dragGlassDrop = {};
     m_dragGlassRadius = -1;
     m_dragGlassBar = -1;
-    m_blurPlate = {};
+    m_blurPlate = invalidPlate();
     updateGeometry();
     // A raised item may have kept its place; put the children back in the
     // saved order either way.

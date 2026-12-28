@@ -231,8 +231,10 @@ private:
     bool m_glassDark = false;
     bool m_glassOpaque = false;
     double m_glassRadius = 0;
-    // In window coordinates; empty for none.
+    // In window coordinates; empty for none. An invalid plate (negative size)
+    // makes the next updatePlateBlur() hand the state to the surface again.
     ui::RectF m_blurPlate;
+    static ui::RectF invalidPlate() { return {-1, -1, -1, -1}; }
     std::vector<base::Subscription> m_subscriptions;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };

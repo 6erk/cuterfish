@@ -18,8 +18,8 @@ Highlights:
 
 - **Menu bar glass background switch** (Settings › Menu Bar): turn **Glass
   background** off and the glass is removed — the bar becomes the stock
-  Cutefish bar: full width, transparent over the wallpaper, no tint, no blur
-  lenses, no glass drop when moving an item and no floating gap. **Show menu
+  Cutefish bar: full width, 100% transparent over the wallpaper, no tint, no
+  blur lenses, no glass drop when moving an item and no floating gap. **Show menu
   bar background** adds the stock blurred fill behind the bar and checked or
   open items keep the stock plate. The rest of the desktop — Firefox Glass,
   dock, tiling, Launchpad — stays as it is. `MenuBar/GlassBackground=false`
@@ -119,8 +119,9 @@ Screenshots, feature videos and the full feature guide:
 - **Control Center**: sized layout in the grouped mode: every symbol-only tile
   is 56×56, the same height as the WLAN and Bluetooth cards, and a 2×2 block
   of symbol tiles is exactly the size of the 2×2 media tile. The free layout
-  lets you drag tiles to new places and resize them; saved sizes and orders
-  are kept.
+  lets you click a tile's round grip to switch a card to a symbol-only tile,
+  drag the grip to resize a tile and drag tiles to new places; saved sizes
+  and orders are kept.
 - **Launchpad app management**: right-click an app for New Window, New Private
   Window, Open Containing Folder, Pin to Dock, Run as Administrator, Move App
   to… and **Delete App**; the **info card** shows package, type, source,
@@ -293,29 +294,30 @@ overlay already contains those changes.
 
 ## Verified
 
-- **Installer**: `install.sh` ran to the end on two non-headless KVM virtual
-  machines (2 vCPU, 1280×800): openSUSE Tumbleweed (log: `==> Cuterfish 1.1.0
-  finished on openSUSE Tumbleweed.`) and Fedora Linux 43 Cloud Edition (log:
-  `==> Cuterfish 1.1.0 finished on Fedora Linux 43 (Cloud Edition).`). Both
-  machines rebooted into the new Cutefish Wayland session with the new
-  compositor and settings. A first build from source took about 1.5–2 hours in
-  the 2-vCPU virtual machines; a later run that reuses the build trees
-  installs in a few minutes.
-- **Menu bar glass switch** (openSUSE Tumbleweed and Fedora 43 VMs): Settings ›
-  Menu Bar — Style Docked/Floating, the Glass effect slider (tinted and
-  clearer) and the Glass background switch all change the running bar at once.
-  Glass background off removes the glass and leaves the stock Cutefish bar;
-  on again brings the floating glass bar back. `MenuBar/GlassBackground`,
-  `MenuBar/GlassTint` and `MenuBar/Style` in `~/.config/cutefish/shell.conf`
-  follow.
-- **Menu bar hold and move** (both VMs): hold an icon still, drag it along the
-  bar and drop it — the order changes and `MenuBar/Order` in `shell.conf` is
-  rewritten at once; holding and dragging it back changes it again.
-- **Control Center tile editor** (both VMs): right-click the Control Center
-  icon → **Edit Controls**; dragging a tile's resize arrow makes it a wide
-  tile, dragging the Screenshot tile next to Do Not Disturb reorders the grid,
-  and **Done** keeps the layout after closing and reopening the panel.
-- **Product demos**: the three 1080×1080 demos on the website
-  (`docs/media/menubar-settings`, `menubar-hold`, `control-center-edit`) were
-  recorded on the openSUSE Tumbleweed VM and repeated step by step on the
-  Fedora 43 VM.
+- **Installer**: `install.sh` ran to the end with the 1.0.0 sources on two
+  non-headless KVM virtual machines (2 vCPU, 1280×800): openSUSE Tumbleweed
+  (log: `==> Cuterfish 1.0.0 finished on openSUSE Tumbleweed.`) and Fedora
+  Linux 43 Cloud Edition (log: `==> Cuterfish 1.0.0 finished on Fedora Linux
+  43 (Cloud Edition).`); the compositor was compiled and installed from the
+  new sources on both. A first build from source took about 1.5–2 hours in the
+  2-vCPU virtual machines; a later run that reuses the build trees installs in
+  a few minutes.
+- **Menu bar glass switch** (CachyOS laptop, real hardware, 2256×1504 display):
+  Settings › Menu Bar — Style Floating/Docked, the profile picture (Distro Logo
+  / Cutefish Logo) and the Glass background switch change the running bar at
+  once. Glass background off makes the bar 100% transparent over the wallpaper
+  — the stock Cutefish bar with no glass; on again brings the glass bar back.
+  `MenuBar/GlassBackground`, `MenuBar/GlassTint` and `MenuBar/Style` in
+  `~/.config/cutefish/shell.conf` follow.
+- **Menu bar hold and move** (laptop and openSUSE Tumbleweed and Fedora 43
+  VMs): hold an icon still, drag it along the bar and drop it — the order
+  changes and `MenuBar/Order` in `shell.conf` is rewritten at once; holding and
+  dragging it back changes it again.
+- **Control Center tile editor** (CachyOS laptop; dragging and resizing tiles
+  also on the openSUSE Tumbleweed and Fedora 43 VMs): right-click the Control
+  Center icon → **Edit Controls**; a click on a tile's round grip turns a card
+  into a symbol-only tile, dragging a tile moves it in the grid, and **Done**
+  keeps the layout after closing and reopening the panel.
+- **Product demos**: the two 1080×1080 demos on the website
+  (`docs/media/menubar-settings-hold` and `docs/media/control-center-edit`)
+  were recorded on the CachyOS laptop (2256×1504 display).

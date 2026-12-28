@@ -33,7 +33,7 @@
 
 <section class="hero">
   <div class="wrap">
-    <span class="eyebrow">Cutefish 1.0 Wayland · Cuterfish 1.1.0</span>
+    <span class="eyebrow">Cutefish 1.0 Wayland · Cuterfish 1.0.0</span>
     <h1>Cutefish, <span class="grad">refined.</span></h1>
     <p class="lead">
       <strong>Cuterfish</strong> is Cutefish 1.0 with a reworked compositor, toolkit,
@@ -62,7 +62,7 @@
       <span class="chip">openSUSE</span>
       <span class="chip">x86_64 · systemd · Wayland</span>
       <span class="chip">Every Cutefish language</span>
-      <span class="chip">8 videos</span>
+      <span class="chip">7 videos</span>
       <span class="chip">No Electron</span>
     </div>
   </div>
@@ -71,43 +71,24 @@
 <section id="videos">
   <div class="wrap">
     <h2>See the features in action</h2>
-    <p class="sub">Eight short silent recordings of the real desktop: three 1080×1080 product demos recorded on a non-headless openSUSE Tumbleweed KVM virtual machine and repeated step by step on a Fedora 43 KVM virtual machine, and five feature clips of the desktop. The captions in each video explain every step.</p>
+    <p class="sub">Seven short silent recordings of the real desktop: two 1080×1080 product demos recorded on the Cuterfish laptop (CachyOS, 2256×1504 display) and five feature clips of the desktop. Every feature also runs on non-headless openSUSE Tumbleweed and Fedora 43 KVM virtual machines. The captions in each video explain every step.</p>
 
     <article class="feat">
       <figure class="shot">
-        <video controls playsinline preload="metadata" poster="media/menubar-settings.jpg">
-          <source src="media/menubar-settings.mp4" type="video/mp4">
+        <video controls playsinline preload="metadata" poster="media/menubar-settings-hold.jpg">
+          <source src="media/menubar-settings-hold.mp4" type="video/mp4">
         </video>
-        <figcaption>Menu bar settings and the glass switch — product demo, 1080×1080.</figcaption>
+        <figcaption>Menu bar settings, the glass switch and item drag — product demo, 1080×1080.</figcaption>
       </figure>
       <div>
-        <span class="dur">Product demo · 22 s</span>
-        <h3>Menu bar settings &amp; the glass switch</h3>
-        <p>Everything in <b>Settings › Menu Bar</b> changes the running menu bar at once — and the last switch takes the glass away completely.</p>
+        <span class="dur">Product demo · 35 s</span>
+        <h3>Menu bar: settings, the glass switch &amp; item drag</h3>
+        <p>Everything in <b>Settings › Menu Bar</b> changes the running menu bar at once. The Glass background switch takes the glass away completely, and a held icon follows the pointer to a new place in the bar.</p>
         <ul>
-          <li><b>Live look</b>: profile picture (<b>Profile Photo</b>, <b>Distro Logo</b>, <b>Cutefish Logo</b>), the bar items, <b>Size</b> and <b>Magnification</b>, <b>Glass effect</b> (clear ↔ tinted), <b>Style</b> (<b>Floating</b> pill or full-width <b>Docked</b>) and <b>Show menu bar background</b>.</li>
-          <li><b>Glass background off</b>: the glass is removed — no tint, no blur, no lenses and no floating gap. The bar is the stock Cutefish bar: full width, transparent over the wallpaper, with the stock plates on open items and the stock blurred fill behind <b>Show menu bar background</b>. Turn it on again to get the glass bar back.</li>
-          <li>The choice is saved as <code>MenuBar/GlassBackground</code> in <code>shell.conf</code>. Recorded on the openSUSE Tumbleweed KVM virtual machine (non-headless, 1280×800, light theme): the Style buttons toggle Docked and Floating, the Glass effect slider goes more tinted and clearer, and the Glass background switch turns the glass off to the stock bar and back on.</li>
-        </ul>
-      </div>
-    </article>
-
-    <article class="feat">
-      <figure class="shot">
-        <video controls playsinline preload="metadata" poster="media/menubar-hold.jpg">
-          <source src="media/menubar-hold.mp4" type="video/mp4">
-        </video>
-        <figcaption>Menu bar: hold an item and move it — product demo, 1080×1080.</figcaption>
-      </figure>
-      <div>
-        <span class="dur">Product demo · 11 s</span>
-        <h3>Menu bar: hold and move items</h3>
-        <p>Hold an icon still for a moment, then drag it along the bar to put it where you want.</p>
-        <ul>
-          <li><b>Hold</b>: the item lifts into its own glass drop, and the other icons slide aside to open a gap where it will land.</li>
-          <li><b>Move</b>: drag left or right; the gap follows the pointer and the rest of the bar parts smoothly.</li>
-          <li><b>Drop</b>: let go and the new order is saved at once (<code>MenuBar/Order</code> in <code>shell.conf</code>). It works for every bar icon: sound, Bluetooth, Wi-Fi, battery, Control Center, Caffeine, Tiling, Screenshot and the clock.</li>
-          <li>Recorded on the same openSUSE Tumbleweed KVM virtual machine: the Wi-Fi icon is held still, lifted, dragged left of the Control Center icon and dropped, so <code>MenuBar/Order</code> in <code>shell.conf</code> is rewritten; then it is held, dragged back and dropped again.</li>
+          <li><b>Live look</b>: profile picture (<b>Distro Logo</b> or the <b>Cutefish Logo</b> fish), the bar items, <b>Size</b> and <b>Magnification</b>, <b>Glass effect</b> (clear ↔ tinted), <b>Style</b> (<b>Floating</b> pill or full-width <b>Docked</b>) and <b>Show menu bar background</b>.</li>
+          <li><b>Glass background off</b>: the glass is removed — the bar is 100% transparent over the wallpaper, with no tint, no blur and no floating gap. It is the stock Cutefish bar: full width, with the stock plates on open items and the stock blurred fill behind <b>Show menu bar background</b>. Turn it on again to get the glass bar back. The choice is saved as <code>MenuBar/GlassBackground</code> in <code>shell.conf</code>.</li>
+          <li><b>Hold and move</b>: hold a bar icon still, drag it along the bar and drop it in a new place; the order is saved at once (<code>MenuBar/Order</code> in <code>shell.conf</code>). It works for every bar icon: sound, Bluetooth, Wi-Fi, battery, Control Center, Caffeine, Tiling, Screenshot and the clock.</li>
+          <li>Recorded on the CachyOS laptop (2256×1504 display): the Style buttons toggle Docked and Floating, the Glass background switch turns the glass off to the stock bar and back on, the profile picture switches to the Cutefish Logo and back to the Distro Logo, and the Bluetooth icon is held, dragged right of the Control Center icon and dropped — then held, dragged back and dropped again.</li>
         </ul>
       </div>
     </article>
@@ -117,17 +98,17 @@
         <video controls playsinline preload="metadata" poster="media/control-center-edit.jpg">
           <source src="media/control-center-edit.mp4" type="video/mp4">
         </video>
-        <figcaption>Control Center: move and resize tiles — product demo, 1080×1080.</figcaption>
+        <figcaption>Control Center: symbol-only tiles and tile drag — product demo, 1080×1080.</figcaption>
       </figure>
       <div>
         <span class="dur">Product demo · 24 s</span>
-        <h3>Control Center: arrange &amp; resize tiles</h3>
-        <p>The Control Center has a free tile layout: every tile can sit where you want and be as big as you need.</p>
+        <h3>Control Center: symbol tiles &amp; tile drag</h3>
+        <p>The Control Center has a free tile layout: every control can be a full card or a compact symbol-only tile, and can sit where you want.</p>
         <ul>
-          <li><b>Open</b>: the Control Center sits next to the clock in the menu bar.</li>
-          <li><b>Edit</b>: enter the tile editor, drag a tile to a new place and drag its resize handle to change its size. Neighbours move aside and the tiles snap to a clean grid.</li>
-          <li><b>Layout saved</b>: leave the editor and the layout is kept for the next time. The grouped default keeps symbol tiles 56×56, as tall as the Wi-Fi and Bluetooth cards, and a 2×2 block of symbol tiles matches the media card exactly.</li>
-          <li>Recorded on the same openSUSE Tumbleweed KVM virtual machine: right-click the Control Center icon and pick <b>Edit Controls</b>, drag the Dark Mode resize handle to make it a wide tile, drag the Screenshot tile up next to Do Not Disturb, press <b>Done</b> and reopen the panel — the new layout is still there.</li>
+          <li><b>Open</b>: the Control Center sits next to the clock in the menu bar. Right-click its icon and pick <b>Edit Controls</b>.</li>
+          <li><b>Symbol-only tiles</b>: in the editor every tile shows a round grip at its top-right corner. Click the grip on a card — here Wi-Fi and Bluetooth — and the card becomes a symbol-only tile; the grid makes room for it at once. Hold the grip and drag to resize a tile instead.</li>
+          <li><b>Move</b>: hold a tile anywhere else and drag it; the grid makes room and the tiles snap to a clean grid. <b>Done</b> saves the layout, and the panel keeps it when it is closed and opened again.</li>
+          <li>Recorded on the CachyOS laptop (2256×1504 display): right-click the Control Center icon and pick <b>Edit Controls</b>, click the Wi-Fi grip and the Bluetooth grip, hold the Wi-Fi symbol tile, drag it down next to the Media card and drop it, press <b>Done</b>, close and reopen the panel — the symbol tiles and the new order are still there.</li>
         </ul>
       </div>
     </article>
@@ -270,7 +251,7 @@
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></div>
         <h3>Control Center, notifications &amp; Launchpad</h3>
         <ul>
-          <li><b>Grouped Control Center with a free layout</b>: symbol-only tiles are 56×56, as tall as the Wi-Fi and Bluetooth cards, and a 2×2 block of symbol tiles matches the media tile exactly. In the tile editor you drag tiles to new places and resize them; the layout is saved.</li>
+          <li><b>Grouped Control Center with a free layout</b>: symbol-only tiles are 56×56, as tall as the Wi-Fi and Bluetooth cards, and a 2×2 block of symbol tiles matches the media tile exactly. In the tile editor a click on a tile's round grip turns a card into a symbol-only tile (hold and drag the grip to resize), and dragging a tile moves it to a new place; the layout is saved.</li>
           <li><b>Notification center</b>: calendar + notification list in the menu bar clock; <b>Do Not Disturb</b> toggle; <b>one-click clear-all</b> with the trash button; banner popups in the top-right corner.</li>
           <li><b>Launchpad</b>: pages, search-as-you-type, page dots, app context menu with <b>Delete App</b>, <b>Bulk delete</b> for several apps with a confirmation dialog, and the glass app <b>info card</b> (package, source, version, install date, size, location) that follows light and dark mode.</li>
           <li><b>App removal helper</b> <code>/usr/local/bin/cutefish-uninstall-app</code> (desktop file + package manager, refuses critical system packages, guarded by a narrow <code>sudoers</code> rule) is installed by <code>install.sh</code>.</li>
@@ -323,7 +304,7 @@
 <section id="screenshots">
   <div class="wrap">
     <h2>Screenshots</h2>
-    <p class="sub">From the Cuterfish desktop (English UI, 1920×1280). The posters of the three product demos are frames from the demos above.</p>
+    <p class="sub">From the Cuterfish desktop (English UI, 1920×1280). The posters of the two product demos are frames from the demos above.</p>
     <div class="gallery">
       <figure class="shot">
         <img src="img/desktop.jpg" alt="Cuterfish desktop with dark glass theme, English menu bar and dock" loading="lazy" width="1920" height="1280">
@@ -462,7 +443,7 @@
 
 <footer>
   <div class="wrap">
-    <span>Cuterfish 1.1.0 — Cutefish 1.0 Wayland, refined. Component licences stay with their projects.</span>
+    <span>Cuterfish 1.0.0 — Cutefish 1.0 Wayland, refined. Component licences stay with their projects.</span>
     <span><a href="https://github.com/6erk/cuterfish/blob/main/README.md">README</a> · <a href="https://github.com/6erk/cuterfish/blob/main/install.sh">install.sh</a> · <a href="https://github.com/6erk/cuterfish/releases">Releases</a> · <a href="https://github.com/6erk/cuterfish">GitHub</a></span>
   </div>
 </footer>

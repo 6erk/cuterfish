@@ -13,7 +13,7 @@
 
 set -Eeuo pipefail
 
-readonly CUTERFISH_VERSION="1.1.0"
+readonly CUTERFISH_VERSION="1.0.0"
 readonly GHOSTTY_VERSION="1.0.1"
 readonly ZIG_VERSION="0.17.1"
 readonly ZIG_KEY="RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U"
