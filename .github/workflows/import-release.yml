@@ -16,8 +16,8 @@ jobs:
       - name: Download cuterfish-1.1.0.tar.gz
         run: |
           set -euo pipefail
-          SHA=e6e1de43563be18cedd771a9cc16c72c971d4f7dea36b51693812598e3c273f0
-          PAGE=https://tmpfiles.org/w9As8j6TF3Qh/cuterfish-1.1.0.tar.gz
+          SHA=037d0817ceb9aadcfc6b188679624af9085a33c860423ab6564b480080c4cf95
+          PAGE=https://tmpfiles.org/wDAP8NKLWx3p/cuterfish-1.1.0.tar.gz
           URL=$(curl -fsSL -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36" "$PAGE" | grep -o 'https://tmpfiles.org/dl/[^"]*' | head -n1)
           test -n "$URL"
           curl -fsSL --retry 3 -o /tmp/cuterfish-1.1.0.tar.gz "$URL"
@@ -35,7 +35,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "Sources already up to date."
           else
-            git commit -m "Menu bar glass background switch, MacShell greeter as lock screen, greeter date fix, Firefox Glass reload fix, faster installer and update guard"
+            git commit -m "Fix MacShell lock handover build scope with fallback, add greeter list/net scripts, fix short date token, settings glass row state, throttle parallel builds"
             git push origin main
           fi
       - name: Update the release archive
@@ -44,4 +44,3 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload v1.1.0 /tmp/cuterfish-1.1.0.tar.gz --repo 6erk/cuterfish --clobber
-          gh release view v1.1.0 --repo 6erk/cuterfish --json tagName,assets --jq '{tag: .tagName, assets: [.assets[].name]}'
