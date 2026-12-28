@@ -761,6 +761,12 @@ if (( BUILD_DESKTOP )); then
         local -a pids=()
         local failed=0 repo pid extra_args
         for repo in "${repos[@]}"; do
+            # At most JOBS projects compile at the same time, each with one job:
+            # a 4 GiB machine with JOBS=3 never starts twelve compilers at once.
+            while (( ${#pids[@]} >= JOBS )); do
+                wait "${pids[0]}" || failed=1
+                pids=("${pids[@]:1}")
+            done
             extra_args=()
             if [[ $repo == cutefish-compositor ]]; then
                 if (( ENABLE_XWAYLAND )); then
@@ -834,10 +840,10 @@ install_greeter() {
         if (( INSTALL_DEPS )); then
             info "Installing the login screen packages (greetd, sway, quickshell)."
             case $PKG in
-                pacman) as_root pacman -S --needed --noconfirm greetd sway quickshell 2>/dev/null || true ;;
-                apt-get) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends greetd sway quickshell 2>/dev/null || true ;;
-                dnf) as_root dnf install -y greetd sway quickshell 2>/dev/null || true ;;
-                zypper) as_root zypper --non-interactive install --no-recommends greetd sway quickshell 2>/dev/null || true ;;
+                pacman) as_root pacman -S --needed --noconfirm greetd sway quickshell jq 2>/dev/null || true ;;
+                apt-get) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends greetd sway quickshell jq 2>/dev/null || true ;;
+                dnf) as_root dnf install -y greetd sway quickshell jq 2>/dev/null || true ;;
+                zypper) as_root zypper --non-interactive install --no-recommends greetd sway quickshell jq 2>/dev/null || true ;;
             esac
         fi
     fi

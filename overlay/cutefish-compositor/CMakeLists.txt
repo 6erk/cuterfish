@@ -996,7 +996,10 @@ option(CUTEFISH_ENABLE_XWAYLAND "Build the native Xwayland frontend" ON)
 # for --keep-cutefish-greeter and --no-greeter.
 option(CUTEFISH_MACSHELL_GREETER "MacShell greeter replaces the Cutefish lock screen" ON)
 if(CUTEFISH_MACSHELL_GREETER)
-    target_compile_definitions(cutefish-compositor PRIVATE CUTEFISH_MACSHELL_GREETER)
+    # The lock request is handled in session_controller.cpp (cutefish-compositor-core)
+    # and the handover callback is set in compositor_shell.cpp (cutefish-compositor),
+    # so every target of this project has to see the definition.
+    add_compile_definitions(CUTEFISH_MACSHELL_GREETER)
 endif()
 if(CUTEFISH_ENABLE_XWAYLAND)
     find_package(Threads REQUIRED)

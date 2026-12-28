@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include "base/dbus.h"
 #include "base/timer.h"
 #include "session/session_state.h"
@@ -33,7 +35,9 @@ public:
     // display-off): the session is not kept behind Cutefish's own lock screen.
     // Returns false when logind cannot be asked; the built-in lock screen then
     // takes over.
-    bool endSessionToGreeter();
+    // onFailed runs when logind rejects the request, so the caller can fall back
+    // to the built-in lock screen.
+    bool endSessionToGreeter(const std::function<void()> &onFailed = {});
 
     void onSessionStateChanged(SessionState state) override;
 

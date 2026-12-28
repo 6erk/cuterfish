@@ -417,6 +417,9 @@ public:
         background->onToggled = [this](bool checked) { m_settings.setBackgroundShown(checked); };
         m_backgroundSwitch = background;
         m_styleControl = barStyle;
+        // Now that all three controls exist, reflect a stored "Glass background
+        // off" (or reduced transparency) in their enabled state at once.
+        updateGlass();
 
         ComboRow* avatar = appearance->addChild<ComboRow>(tr("Profile picture"));
         avatar->setName("menubar:avatar");

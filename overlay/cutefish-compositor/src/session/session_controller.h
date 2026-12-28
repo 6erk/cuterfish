@@ -64,8 +64,11 @@ public:
     // A way out of the built-in lock screen: when set, a lock request asks the
     // handover first and only shows the Cutefish lock screen when it returns
     // false. CompositorShell sets it to end the session so greetd starts the
-    // MacShell greeter (CUTEFISH_MACSHELL_GREETER builds).
-    void setGreeterHandover(std::function<bool()> handover) { m_greeterHandover = std::move(handover); }
+    // MacShell greeter (CUTEFISH_MACSHELL_GREETER builds). If the handover
+    // fails later (logind refuses the request), it calls the fallback and the
+    // built-in lock screen takes over.
+    using GreeterHandover = std::function<bool(const std::function<void()> &onFailed)>;
+    void setGreeterHandover(GreeterHandover handover) { m_greeterHandover = std::move(handover); }
 
     void notifyOutputPresented(std::string_view outputName);
 
@@ -95,6 +98,7 @@ public:
     bool allowsActivation() const override;
 
 private:
+    bool requestBuiltinLock();
     void setState(SessionState state);
     bool everyOutputPresented() const;
     void finishTransition();
@@ -102,7 +106,7 @@ private:
     input::EventSink *m_authInput = nullptr;
     SecureContainer *m_secure = nullptr;
     Delegate *m_delegate = nullptr;
-    std::function<bool()> m_greeterHandover;
+    GreeterHandover m_greeterHandover;
     std::vector<SessionObserver *> m_observers;
     std::set<std::string, std::less<>> m_presentedOutputs;
     SessionState m_state = SessionState::Active;

@@ -32,7 +32,7 @@ var dicts = {
         "Loading lyrics…": "Liedtext wird geladen…",
         "Notification": "Mitteilung",
         "Timer": "Timer",
-        "ddd MMM d": "EEE, d. MMM",
+        "ddd MMM d": "ddd, d. MMM",
         "dddd, MMMM d": "dddd, d. MMMM",
         "dddd, MMMM d yyyy": "dddd, d. MMMM yyyy"
     }

@@ -69,7 +69,7 @@ bool SleepLock::start(bool locks)
     return true;
 }
 
-bool SleepLock::endSessionToGreeter()
+bool SleepLock::endSessionToGreeter(const std::function<void()> &onFailed)
 {
     if (m_ending)
         return true;
@@ -80,13 +80,16 @@ bool SleepLock::endSessionToGreeter()
     m_ending = true;
     m_logindSession.callAsync(
             "Terminate",
-            [this](const base::dbus::Reply &reply) {
+            [this, onFailed](const base::dbus::Reply &reply) {
                 if (!reply.isError())
                     return;
-                // The lock screen stays; the next input tries again.
                 m_ending = false;
                 CF_WARNING(logs()) << "Cannot end the session for the login screen:"
                                    << reply.error().message;
+                // Wake from display-off tries again on the next input; a lock
+                // request falls back to the built-in lock screen.
+                if (onFailed)
+                    onFailed();
             });
     return true;
 }
