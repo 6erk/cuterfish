@@ -1,0 +1,66 @@
+name: Import the rerun and warning changes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/import-update.yml
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: github.repository == '6erk/cuterfish' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch and verify files
+        run: |
+          set -euo pipefail
+          fetch() {
+            path=$1 url=$2 sum=$3
+            mkdir -p "$(dirname "$path")"
+            curl -fsSL --retry 3 --retry-delay 3 --max-time 90 "$url" -o "$path"
+            got=$(sha256sum "$path" | cut -d' ' -f1)
+            if [ "$got" != "$sum" ]; then
+              echo "checksum mismatch for $path: got $got"
+              exit 1
+            fi
+          }
+          fetch install.sh https://dpaste.com/99UX6MY7E.txt 1a5a9b2644feab4071aa7e92efed4f01cd92e97d3ab762170b2d62539a15c178
+          fetch greeter/macshell-greeter https://dpaste.com/23653UR7N.txt d87a748e790d2478760ed3cfcbd14dde2c33456dc8ee928fd422ae013233d05c
+          fetch greeter/macshell-greeter-sync https://dpaste.com/F6K6CA37N.txt 099746481f240a7013f65f6352e0a4c23283b8e321605f658560cc878c41c130
+          fetch system/themes/firefox/userChrome.css https://dpaste.com/5K2GJVWDR.txt 5543dadc9459f0ea3ad2660ee09e44b18fdc43706f9bfee688f4fd1dc9a9169e
+          fetch README.md https://dpaste.com/E6N9TSLBW.txt 99ec6e9f272c10fa7e9c916d12c71787d0e32bf654a2dadc8d7f87df36612852
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/import-update.yml
+          git add install.sh README.md greeter/macshell-greeter greeter/macshell-greeter-sync system/themes/firefox/userChrome.css
+          git commit -F - <<'MSG'
+          installer: rerun Update/Rebuild, warn in a new work directory; greeter cursor; Firefox tab close
+
+          - install.sh: record what was applied in <work dir>/.cuterfish-state. A rerun
+            lists the changes and offers 1) Update (only the changes) or 2) Rebuild
+            (clean build). An earlier install without a state file is compared with
+            the 1.0.0 fingerprints. --update and --rebuild skip the question.
+          - install.sh: warn when the work directory has no Cutefish clones or build
+            trees from the earlier install yet: an Update would clone and build the
+            whole desktop again there. Then only Rebuild or Cancel (default) are
+            offered; --update, -y and runs without a terminal stop with an error
+            that names -d <earlier work directory> and --rebuild. --dry-run prints
+            "Update is not offered".
+          - MacShell greeter: use the Cutefish cursor theme and size on the login
+            screen (XCURSOR_THEME, XCURSOR_SIZE, XCURSOR_PATH and sway xcursor_theme).
+          - Firefox Glass: a closed tab collapses at once, so + moves along.
+          - README: document all of the above.
+
+          🤖 Generated with Freebuff
+          Co-Authored-By: Freebuff <noreply@freebuff.com>
+          MSG
+          git push origin HEAD:main
