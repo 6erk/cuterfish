@@ -1,0 +1,70 @@
+name: Import window buttons and Firefox header fixes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/import-update.yml
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: github.repository == '6erk/cuterfish' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch and verify files
+        run: |
+          set -euo pipefail
+          fetch() {
+            path=$1 url=$2 sum=$3
+            mkdir -p "$(dirname "$path")"
+            curl -fsSL --retry 3 --retry-delay 3 --max-time 90 "$url" -o "$path"
+            got=$(sha256sum "$path" | cut -d' ' -f1)
+            if [ "$got" != "$sum" ]; then
+              echo "checksum mismatch for $path: got $got"
+              exit 1
+            fi
+          }
+          fetch overlay/cutefish-core/cutefish-services/appearance/gtksettings.cpp https://dpaste.com/F7ZDN5SZS.txt 494a5d7a628d247e21a1e96290d882f54a60e2b48afcb8bddf355f98e5d1ea43
+          fetch system/60-apply-theme.sh https://dpaste.com/EYHFBBKR9.txt 1a0303eae8f7f227a77dc57bc85b23e3d56f1ff14707aa232e1653707e0a41ec
+          fetch system/65-apply-all-app-buttons.sh https://dpaste.com/4WW3LU947.txt f7e4ac14cff426223c81fde9c115b501f4f94b737f7841106df33d86815b6f2a
+          fetch system/themes/firefox/userChrome.css https://dpaste.com/FWQQLBE25.txt 6b99f9a0408ac6231a02fb03894c7424444464be4e3fa263314967a455053056
+          fetch system/themes/gtk/icons/window-close-symbolic.svg https://dpaste.com/23N3QXR6M.txt 43d52668fa803fc8f49c0aa7124e51476223cfe3f890a06c014693fdd423b2e6
+          fetch system/themes/gtk/icons/window-maximize-symbolic.svg https://dpaste.com/92AU4MHCX.txt f9e80d868e0f4c8912d2ad7cf4164c7f790890a575f32dfc0820d77f6c0e44af
+          fetch system/themes/gtk/icons/window-minimize-symbolic.svg https://dpaste.com/5SVDHVK8E.txt 2b1b146173ec0396fc2dd487df6433db7a971de5a31ea7948180af9ce17c2b0e
+          fetch system/themes/gtk/icons/window-restore-symbolic.svg https://dpaste.com/8W9L59RP6.txt f858565b29687960046a140bd42a286574d5b9cc8e3738efd749eabe121ebea3
+          fetch system/themes/kvantum/make-cutefish-glass.py https://dpaste.com/GWWUCSUWP.txt 7149cd0dfaef5637655808c7d5086cbbeafc7883794dac91edc952d1df21871a
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/import-update.yml
+          bak=overlay/cutefish-core/cutefish-services/appearance/gtksettings.cpp.bak-localsend-20261226
+          if git ls-files --error-unmatch "$bak" >/dev/null 2>&1; then git rm -q "$bak"; fi
+          git add overlay/cutefish-core/cutefish-services/appearance/gtksettings.cpp system/60-apply-theme.sh system/65-apply-all-app-buttons.sh system/themes/firefox/userChrome.css system/themes/gtk/icons/window-close-symbolic.svg system/themes/gtk/icons/window-maximize-symbolic.svg system/themes/gtk/icons/window-minimize-symbolic.svg system/themes/gtk/icons/window-restore-symbolic.svg system/themes/kvantum/make-cutefish-glass.py
+          git commit -F - <<'MSG'
+          theme: Cutefish window buttons on the left for GTK and Kvantum; Firefox header fixes
+
+          - GTK/Kvantum: window buttons close, minimize, maximize on the left
+            (gtk-decoration-layout=close,minimize,maximize:) in 60-apply-theme.sh,
+            65-apply-all-app-buttons.sh and cutefish-services gtksettings.cpp.
+          - GTK symbolic window icons redrawn from Cutefish's own glyphs (close,
+            minimize, maximize, restore) for GTK 3, GTK 4 and legacy recolour, so
+            they match the Cutefish buttons in light and dark mode.
+          - Kvantum CutefishGlass: title-bar indicators use the Cutefish glass disc
+            and glyphs (close, minimize, maximize, restore; shade keeps minimize).
+          - Firefox userChrome.css: back/forward pill is 22 px tall and aligned with
+            the window buttons; the empty toolbar gaps around the URL pill stay
+            draggable.
+          - Remove the stray gtksettings.cpp.bak-localsend-20261226 backup.
+
+          🤖 Generated with Freebuff
+          Co-Authored-By: Freebuff <noreply@freebuff.com>
+          MSG
+          git push origin HEAD:main
