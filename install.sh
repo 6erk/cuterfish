@@ -864,7 +864,7 @@ install_greeter() {
             pacman) as_root pacman -S --needed --noconfirm greetd sway quickshell jq 2>/dev/null || true ;;
             apt-get) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends greetd sway quickshell jq qt6-wayland qml6-module-qtmultimedia qml6-module-qtquick-effects 2>/dev/null || true ;;
             dnf) as_root dnf install -y greetd sway quickshell jq qt6-qtwayland qt6-qtmultimedia 2>/dev/null || true ;;
-            zypper) as_root zypper --non-interactive install --no-recommends greetd sway quickshell jq qt6-wayland libQt6Multimedia6 2>/dev/null || true ;;
+            zypper) as_root zypper --non-interactive install --no-recommends greetd sway quickshell jq qt6-wayland libQt6Multimedia6 qt6-multimedia-imports 2>/dev/null || true ;;
         esac
     fi
     if ! command -v qs >/dev/null 2>&1 || ! command -v sway >/dev/null 2>&1; then
