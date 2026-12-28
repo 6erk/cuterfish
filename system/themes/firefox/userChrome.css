@@ -41,9 +41,9 @@
     inset 0 -0.5px 0 0 rgba(0, 0, 0, 0.22);
   --cf-nav-divider-line:
     linear-gradient(to bottom,
-      transparent 0, transparent 6px,
-      rgba(0, 0, 0, 0.12) 6px, rgba(0, 0, 0, 0.12) 20px,
-      transparent 20px, transparent 100%);
+      transparent 0, transparent 5px,
+      rgba(0, 0, 0, 0.12) 5px, rgba(0, 0, 0, 0.12) 17px,
+      transparent 17px, transparent 100%);
 
   /* Cutefish's stock glass plate (cutefish-toolkit/src/ui/window_controls.cpp):
      white rim light on the top and bottom edges, a lower glow, and a clear
@@ -131,9 +131,9 @@
     inset 0 -0.5px 0 0 rgba(0, 0, 0, 0.40);
   --cf-nav-divider-line:
     linear-gradient(to bottom,
-      transparent 0, transparent 6px,
-      rgba(255, 255, 255, 0.14) 6px, rgba(255, 255, 255, 0.14) 20px,
-      transparent 20px, transparent 100%);
+      transparent 0, transparent 5px,
+      rgba(255, 255, 255, 0.14) 5px, rgba(255, 255, 255, 0.14) 17px,
+      transparent 17px, transparent 100%);
   --cf-plate:
     linear-gradient(to bottom,
       rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.14) 3.5%,
@@ -345,9 +345,11 @@
 
 /* Back and forward: Cutefish Settings' NavigationButtons (cutefish-toolkit
    src/ui/navigation_buttons.cpp, header_button_group.cpp, header_button.cpp
-   and the toolkit's chevron-left.svg / chevron-right.svg glyphs). One 26 px
-   glass pill split in two 26 px segments with a hairline divider; 16 px
-   chevrons. The ink is baked into the SVG data URLs: full #0C0C0C, -half at
+   and the toolkit's chevron-left.svg / chevron-right.svg glyphs). One 22 px
+   glass pill split in two 22 px segments with a hairline divider; 14 px
+   chevrons. The pill is as tall and as high as the window buttons (22 px
+   circles at the top-left of the same row, top 13 px), so both sit on one
+   line. The ink is baked into the SVG data URLs: full #0C0C0C, -half at
    50% in an inactive window (hover restores full ink), -dim at 35% when
    disabled and -faint at 17.5% (0.5 x 0.35) when disabled in an inactive
    window. Hover adds 4% black, pressed 8%. */
@@ -355,8 +357,8 @@
 #forward-button {
   appearance: none !important;
   -moz-appearance: none !important;
-  min-width: 26px !important;
-  min-height: 26px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
   padding: 0 !important;
   margin: 0 !important;
   border: none !important;
@@ -371,10 +373,10 @@
 
 #back-button > .toolbarbutton-icon,
 #forward-button > .toolbarbutton-icon {
-  width: 26px !important;
-  height: 26px !important;
-  min-width: 26px !important;
-  min-height: 26px !important;
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
   padding: 0 !important;
   margin: 0 !important;
   box-sizing: border-box !important;
@@ -385,7 +387,7 @@
     var(--cf-nav-divider),
     var(--cf-plate) !important;
   background-position: center, left top, center, center, center !important;
-  background-size: 16px 16px, 1px 100%, auto, auto, auto !important;
+  background-size: 14px 14px, 1px 100%, auto, auto, auto !important;
   background-repeat: no-repeat !important;
   box-shadow: var(--cf-nav-rim), 0 1px 1px rgba(0, 0, 0, 0.04) !important;
   list-style-image: none !important;
@@ -395,14 +397,14 @@
   --cf-nav-glyph: var(--cf-glyph-chevron-left);
   --cf-nav-divider: none;
   --cf-nav-rim: var(--cf-nav-rim-left);
-  border-radius: 13px 0 0 13px !important;
+  border-radius: 11px 0 0 11px !important;
 }
 
 #forward-button > .toolbarbutton-icon {
   --cf-nav-glyph: var(--cf-glyph-chevron-right);
   --cf-nav-divider: var(--cf-nav-divider-line);
   --cf-nav-rim: var(--cf-nav-rim-right);
-  border-radius: 0 13px 13px 0 !important;
+  border-radius: 0 11px 11px 0 !important;
 }
 
 #back-button:-moz-window-inactive:not(:hover) > .toolbarbutton-icon {
@@ -761,7 +763,10 @@ findbar {
   -moz-window-dragging: drag !important;
 }
 
-#nav-bar > *,
+/* Only the controls on the toolbar are no-drag. The row, its customization
+   target and the empty gaps beside the URL pill stay draggable, so the window
+   can be grabbed between the pill and the buttons on either side. */
+#nav-bar > *:not(#nav-bar-customization-target),
 #nav-bar-customization-target > * {
   -moz-window-dragging: no-drag !important;
 }
@@ -778,6 +783,7 @@ findbar {
   flex: 1 1 auto !important;
   min-width: 0 !important;
   height: 48px !important;
+  -moz-window-dragging: drag !important;
 }
 
 /* Order inside the toolbar: sidebar, back, forward, URL pill (+ reload on

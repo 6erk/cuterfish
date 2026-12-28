@@ -98,7 +98,7 @@ if command -v gsettings >/dev/null 2>&1; then
     if [[ -d /usr/share/icons/Cutefish ]]; then
         gsettings set org.gnome.desktop.interface icon-theme Cutefish >/dev/null 2>&1 || true
     fi
-    gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close' >/dev/null 2>&1 || true
+    gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:' >/dev/null 2>&1 || true
 fi
 
 # ---------------------------------------------------------------------------

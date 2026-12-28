@@ -77,6 +77,80 @@ def recolour(match: re.Match[str]) -> str:
     return f"#{nr:02x}{ng:02x}{nb:02x}"
 
 
+# Cutefish's window-control design (cutefish-toolkit/data/icons/
+# window-control-*.svg, 14 px glyphs on 22 px glass discs drawn by
+# cutefish-toolkit/src/ui/window_controls.cpp). Kvantum draws the titlebar
+# buttons of MDI subwindows, dock titles and Qt client-side titlebars from the
+# TitleBar indicator elements (mdi-close-normal, mdi-minimize-normal, ...).
+# KvMojaveLight fills them with coloured macOS traffic-light dots; replace them
+# with the Cutefish light plate and glyph so Kvantum-drawn buttons are the
+# Cutefish ones. The disc is the element's whole bounding box, like the dots
+# it replaces, so Kvantum scales the button as one piece.
+CUTEFISH_TITLEBAR_GLYPHS = {
+    "close": ("M3.967 3.967L10.033 10.033M10.033 3.967L3.967 10.033", "1.12", True),
+    "minimize": ("M3.267 6.4H10.733", "1.12", False),
+    "maximize": ("M7.5 3.6H10.4V6.5M6.5 10.4H3.6V7.5", "1.12", True),
+    "restore": ("M8.45 3.05V5.55H10.95M5.55 10.95V8.45H3.05", "1.2", True),
+    # Cutefish has no shade button; a shade button rolls the window up like
+    # minimize, so it gets the minimize glyph on a Cutefish plate.
+    "shade": ("M3.267 6.4H10.733", "1.12", False),
+}
+
+CUTEFISH_PLATE_GRADIENT = """<defs>
+<linearGradient id="cf-window-plate-light" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+<stop offset="0.035" stop-color="#ffffff" stop-opacity="1"/>
+<stop offset="0.07" stop-color="#ffffff" stop-opacity="0.5"/>
+<stop offset="0.12" stop-color="#ffffff" stop-opacity="0.25"/>
+<stop offset="0.25" stop-color="#ffffff" stop-opacity="0"/>
+<stop offset="0.85" stop-color="#ffffff" stop-opacity="0"/>
+<stop offset="0.93" stop-color="#ffffff" stop-opacity="0.3"/>
+<stop offset="0.955" stop-color="#ffffff" stop-opacity="0.6"/>
+<stop offset="0.97" stop-color="#ffffff" stop-opacity="1"/>
+<stop offset="1" stop-color="#ffffff" stop-opacity="1"/>
+</linearGradient>
+</defs>"""
+
+TITLEBAR_DOT = re.compile(r'<circle\b[^>]*\bid="mdi-(close|minimize|maximize|restore|shade)-normal"[^>]*/>')
+TITLEBAR_DISABLED = re.compile(
+    r'<use\b([^>]*?)\bid="mdi-(close|minimize|maximize|restore|shade)-disabled"'
+)
+
+
+def cutefish_indicator(name: str, cx: float, cy: float) -> str:
+    path, width, joins = CUTEFISH_TITLEBAR_GLYPHS[name]
+    join = ' stroke-linejoin="round"' if joins else ""
+    return (
+        f'<g id="mdi-{name}-normal">\n'
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="#ffffff" fill-opacity="0.30"/>\n'
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="url(#cf-window-plate-light)"/>\n'
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="10.75" fill="none" stroke="#000000" '
+        f'stroke-opacity="0.30" stroke-width="0.5"/>\n'
+        f'<path d="{path}" transform="translate({cx - 7:g},{cy - 7:g})" fill="none" '
+        f'stroke="#0c0c0c" stroke-width="{width}" stroke-linecap="round"{join}/>\n'
+        f'</g>'
+    )
+
+
+def use_cutefish_titlebar_buttons(svg: str) -> str:
+    first = [True]
+
+    def dot(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        cx = float(re.search(r'\bcx="([-0-9.]+)"', tag).group(1))
+        cy = float(re.search(r'\bcy="([-0-9.]+)"', tag).group(1))
+        block = cutefish_indicator(match.group(1), cx, cy)
+        if first[0]:
+            first[0] = False
+            block = CUTEFISH_PLATE_GRADIENT + "\n" + block
+        return block
+
+    svg = TITLEBAR_DOT.sub(dot, svg)
+    # The disabled copies reuse the normal elements; draw them dimmed (35%).
+    svg = TITLEBAR_DISABLED.sub(r'<use\1opacity="0.35" id="mdi-\2-disabled"', svg)
+    return svg
+
+
 def write_config(base_config: Path, target: Path) -> None:
     text = base_config.read_text(encoding="utf-8")
     lines = text.splitlines()
@@ -130,7 +204,10 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     text = svg.read_text(encoding="utf-8")
     out_svg = out / "CutefishGlass.svg"
-    out_svg.write_text(HEX.sub(recolour, text), encoding="utf-8")
+    # Recolour first, then put the Cutefish indicator drawing in with its
+    # exact plate and ink colours.
+    text = use_cutefish_titlebar_buttons(HEX.sub(recolour, text))
+    out_svg.write_text(text, encoding="utf-8")
     write_config(config, out / "CutefishGlass.kvconfig")
     (out / "README.txt").write_text(
         "CutefishGlass for Kvantum, generated from the kvantum package's KvMojaveLight base.\n"

@@ -297,14 +297,14 @@ for ver in 3.0 4.0; do
     as_root install -Dm644 "$sys_tmp" "$sys_css"
 done
 
-# Put minimize/maximize/close on the right, as in the Cutefish apps, for GTK
-# CSD headers too. Cutefish's appearance service rewrites this key at login; 
+# Put close, minimize, maximize on the left, as in the Cutefish apps, for GTK
+# CSD headers too. Cutefish's appearance service rewrites this key at login;
 # its own writer in cutefish-services must use the same layout.
 gtk_icon_theme=()
 [[ -d /usr/share/icons/Cutefish ]] && gtk_icon_theme=(gtk-icon-theme-name Cutefish)
 
 for ver in 3.0 4.0; do
-    ini_set "$TARGET_HOME/.config/gtk-$ver/settings.ini" Settings gtk-decoration-layout ':minimize,maximize,close'
+    ini_set "$TARGET_HOME/.config/gtk-$ver/settings.ini" Settings gtk-decoration-layout 'close,minimize,maximize:'
     if (( ${#gtk_icon_theme[@]} > 0 )); then
         ini_set "$TARGET_HOME/.config/gtk-$ver/settings.ini" Settings "${gtk_icon_theme[@]}"
     fi
@@ -313,7 +313,7 @@ for ver in 3.0 4.0; do
     backup_any "$sys_settings"
     sys_tmp="$stage/sys-gtk-$ver-settings.ini"
     if [[ -f $sys_settings ]]; then cp "$sys_settings" "$sys_tmp"; else : > "$sys_tmp"; fi
-    ini_set "$sys_tmp" Settings gtk-decoration-layout ':minimize,maximize,close'
+    ini_set "$sys_tmp" Settings gtk-decoration-layout 'close,minimize,maximize:'
     if (( ${#gtk_icon_theme[@]} > 0 )); then
         ini_set "$sys_tmp" Settings "${gtk_icon_theme[@]}"
     fi
@@ -324,7 +324,7 @@ for ver in 3.0 4.0; do
         backup_any "$skel_settings"
         skel_tmp="$stage/skel-gtk-$ver-settings.ini"
         if [[ -f $skel_settings ]]; then cp "$skel_settings" "$skel_tmp"; else : > "$skel_tmp"; fi
-        ini_set "$skel_tmp" Settings gtk-decoration-layout ':minimize,maximize,close'
+        ini_set "$skel_tmp" Settings gtk-decoration-layout 'close,minimize,maximize:'
         if (( ${#gtk_icon_theme[@]} > 0 )); then
             ini_set "$skel_tmp" Settings "${gtk_icon_theme[@]}"
         fi
@@ -336,7 +336,7 @@ done
 # layout from org.gnome.desktop.wm.preferences when the dconf/keyfile backend
 # is active (Cutefish runs with GSETTINGS_BACKEND=keyfile).
 if command -v gsettings >/dev/null 2>&1; then
-    GSETTINGS_BACKEND=keyfile gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close' >/dev/null 2>&1 || true
+    GSETTINGS_BACKEND=keyfile gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:' >/dev/null 2>&1 || true
 fi
 
 # ---------------------------------------------------------------------------

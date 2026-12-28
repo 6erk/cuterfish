@@ -49,15 +49,15 @@ void writeGtkSettings(const GtkSettings &gtk)
         settings.setValue("Settings/gtk-cursor-theme-size", gtk.cursorSize);
         settings.setValue("Settings/gtk-enable-animations", gtk.animations);
         settings.setValue("Settings/gtk-theme-name", gtkTheme);
-        settings.setValue("Settings/gtk-decoration-layout", ":minimize,maximize,close");
+        settings.setValue("Settings/gtk-decoration-layout", "close,minimize,maximize:");
         settings.sync();
     }
     // The settings writer quotes values that hold a comma; GTK's GKeyFile
     // keeps those quotes and then ignores the layout. Write it unquoted.
     if (const auto contents = file::read(gtk3SettingsIniPath())) {
         std::string text = *contents;
-        const std::string quoted = "gtk-decoration-layout=\":minimize,maximize,close\"";
-        const std::string plain = "gtk-decoration-layout=:minimize,maximize,close";
+        const std::string quoted = "gtk-decoration-layout=\"close,minimize,maximize:\"";
+        const std::string plain = "gtk-decoration-layout=close,minimize,maximize:";
         const size_t at = text.find(quoted);
         if (at != std::string::npos) {
             text.replace(at, quoted.size(), plain);
@@ -84,7 +84,7 @@ void writeGtkSettings(const GtkSettings &gtk)
             {"enable-animations", gtk.animations},
     });
     gsettings::writeGroup("org/gnome/desktop/wm/preferences", {
-            {"button-layout", std::string(":minimize,maximize,close")},
+            {"button-layout", std::string("close,minimize,maximize:")},
     });
 }
 
