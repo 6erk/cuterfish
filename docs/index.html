@@ -62,7 +62,7 @@
       <span class="chip">openSUSE</span>
       <span class="chip">x86_64 · systemd · Wayland</span>
       <span class="chip">Deutsch · English</span>
-      <span class="chip">6 feature videos · English UI</span>
+      <span class="chip">7 feature videos · English UI</span>
       <span class="chip">No Electron</span>
     </div>
   </div>
@@ -71,7 +71,26 @@
 <section id="videos">
   <div class="wrap">
     <h2>See the features in action</h2>
-    <p class="sub">Six short recordings (1920×1280, English UI, made on a laptop running this build). Each clip shows one part of Cuterfish at work. All recordings are silent; the captions in the video explain every step.</p>
+    <p class="sub">Seven short recordings: six 1920×1280 clips made on a laptop running this build, and one 1080×1080 product demo of the MacShell login screen captured on a Debian 13 virtual machine. Each clip shows one part of Cuterfish at work. All recordings are silent; the captions in the video explain every step.</p>
+
+    <article class="feat" id="greeter-date">
+      <figure class="shot">
+        <video controls playsinline preload="metadata" poster="media/greeter-date.jpg">
+          <source src="media/greeter-date.mp4" type="video/mp4">
+        </video>
+        <figcaption>MacShell login screen, date with weekday and year — 12 s (product demo, 1080×1080).</figcaption>
+      </figure>
+      <div>
+        <span class="dur">New · 28 Dec · 12 s</span>
+        <h3>MacShell login screen: date with weekday and year</h3>
+        <p>The greeter date no longer prints <code>EEEE</code> and includes the year: <b>Montag, 28. Dezember 2026</b> in German and <b>Monday, December 28 2026</b> in English.</p>
+        <ul>
+          <li><b>Fix</b>: the date used ICU weekday tokens (<code>EEE</code>/<code>EEEE</code>), which Qt printed as literal text; it now uses Qt's <code>ddd</code>/<code>dddd</code> and the long format ends in <code>yyyy</code> (<code>greeter/I18n.js</code>, <code>LockScreen.qml</code>).</li>
+          <li><b>Recorded on a real, non-headless Debian 13 virtual machine</b> (KVM, 1280×800, software rendering): greetd starts sway and quickshell with the installed MacShell greeter; the frames are the virtual display output.</li>
+          <li>For Debian 13 (Qt 6.8) the installer also installs <code>qt6-wayland</code>, <code>qml6-module-qtmultimedia</code> and <code>qml6-module-qtquick-effects</code>, and the greeter ships a <code>RectangularShadow.qml</code> fallback (Qt 6.9 added that type).</li>
+        </ul>
+      </div>
+    </article>
 
     <article class="feat">
       <figure class="shot">
@@ -184,7 +203,8 @@
           <li><b>Equal-width tabs</b>: every tab keeps the same length, like normal Firefox, whether there are three, five or more. The active tab sits in a glass pill.</li>
           <li><b>Clean URL bar</b>: clicking the glass URL pill expands it into a normal, rounded address bar with a focus ring — no grey rectangle cutting off its bottom. The suggestion panel opens below it as a separate glass card.</li>
           <li><b>System accent colour</b>: the focus ring and the selected suggestion use the Cutefish accent colour (blue in the clip) instead of Firefox purple.</li>
-          <li>Capsule tabs, the URL pill with reload inside, <b>+</b> and tab overview at the end of the tab strip, Cutefish glass window buttons on a glass toolbar; follows light and dark mode.</li>
+          <li><b>Reload steps aside</b>: while the URL bar is focused or its suggestions are open, the reload button is hidden so only the go arrow stays at the end of the centred pill; it returns when the bar closes.</li>
+          <li>Capsule tabs, the URL pill, <b>+</b> and tab overview at the end of the tab strip, Cutefish glass window buttons on a glass toolbar; follows light and dark mode.</li>
         </ul>
       </div>
     </article>
@@ -211,6 +231,7 @@
         <h3>Live menu bar</h3>
         <ul>
           <li><b>Settings › Menu Bar</b> page: profile picture (<b>Profile Photo</b>, <b>Distro Logo</b>, <b>Cutefish Logo</b>), menu bar items, Size, Magnification, Glass effect, style <b>Floating</b> or <b>Docked</b> and the background switch — all applied live.</li>
+          <li><b>Glass background switch</b> (28 December): turn it off and the bar is the classic solid bar across the top of the screen — theme window colour, no blur, no tint, no floating gap, no glass drops. Everything else (Firefox Glass, dock, tiling, Launchpad) stays; turn it back on any time. Stored as <code>MenuBar/GlassBackground</code> in <code>shell.conf</code>.</li>
           <li><b>New items</b>: a <b>Tiling</b> button that toggles tiling mode and a <b>Screenshot</b> button. Right-click any item to remove it from the bar.</li>
         </ul>
       </article>
@@ -249,7 +270,8 @@
         <h3>Login screen and lock screen</h3>
         <ul>
           <li>The <b>MacShell login screen</b> (greetd → sway → quickshell): large glass clock, blurred wallpaper, avatar and password field.</li>
-          <li><b>Automatic display-off ends in the MacShell login screen</b>: when the display turns off by itself and you wake it with a key or the mouse, the session hands over to greetd instead of showing the Cutefish greeter; the MacShell login screen appears. (This closes open apps; wake from suspend is not covered. The built-in lock screen stays as a fallback, and Super+L still locks without closing apps.)</li>
+          <li><b>MacShell greeter replaces the Cutefish lock screen</b> (28 December): the power button, the lock shortcuts, <code>ScreenSaver.Lock</code> and the automatic screen-off lock all end the session so greetd shows the MacShell greeter — no Cutefish lock screen in between. The installer builds the compositor with <code>CUTEFISH_MACSHELL_GREETER=ON</code> by default; <code>--keep-cutefish-greeter</code> builds it OFF and keeps the Cutefish greeter and display manager (this closes open apps on lock).</li>
+          <li><b>Date with weekday and year</b>: the greeter date now reads e.g. “Sonntag, 28. Dezember 2026” / “Sunday, December 28 2026”. The literal <code>EEEE</code> (an ICU token that Qt printed as text) and the missing year are fixed in <code>I18n.js</code> and <code>LockScreen.qml</code>.</li>
           <li><b>Tap to click</b> on the login screen follows the Touchpad page of the system settings.</li>
           <li>Settings › General › <b>Login Manager</b>: name, picture, wallpaper, 24-hour clock, language and clock style, with a live preview and a <b>No Picture</b> option.</li>
         </ul>
@@ -260,7 +282,7 @@
         <ul>
           <li><b>Compositor</b>: Launchpad delete menu (<i>App löschen</i>, <i>Mehrere löschen</i>, <i>„{n} Apps löschen?“</i>), the app info card (<i>Paket</i>, <i>Quelle</i>, <i>Installiert</i>, <i>Speicherort</i>), menu bar settings, tiling and control center tiles (<i>Koffein</i>, <i>Kacheln</i>, <i>Ruhezustand</i>).</li>
           <li><b>Settings</b>: all new pages and Shortcuts descriptions, including <i>Anmeldebildschirm</i>, <i>Kein Bild</i> and <i>Bildschirmfoto</i>.</li>
-          <li><b>MacShell login screen</b>: clock date (<i>Sonntag, 27. Dezember</i>), <i>Passwort eingeben</i>, <i>Ruhezustand</i>, <i>Neu starten</i>, <i>Ausschalten</i>, notifications.</li>
+          <li><b>MacShell login screen</b>: clock date (<i>Sonntag, 28. Dezember 2026</i>), <i>Passwort eingeben</i>, <i>Ruhezustand</i>, <i>Neu starten</i>, <i>Ausschalten</i>, notifications; Settings › Menu Bar: <i>Glas-Hintergrund</i>.</li>
         </ul>
       </article>
       <article class="card">
@@ -269,7 +291,9 @@
         <ul>
           <li><code>install.sh</code> works on Arch Linux/CachyOS (pacman), Debian/Ubuntu (apt-get), Fedora (dnf) and openSUSE (zypper).</li>
           <li>The theme scripts, Kvantum/Firefox Glass setup, the app-removal helper (with its <code>sudoers</code> rule) and the MacShell login screen (greetd, sway, quickshell) install on every distribution, not only on Arch.</li>
-          <li><b>Tested on Debian 13 (trixie)</b> in a KVM virtual machine: a complete build and install from a clean system.</li>
+          <li><b>Faster build</b>: repositories are cloned and Skia/PDFium fetched in parallel; the projects build in dependency levels (toolkit, icons, wallpapers → framework → core, apps, settings, compositor) sharing all jobs, the RAM job cap is 3 per 4 GiB, and ccache plus mold/lld are used when installed. Skia/PDFium are built once and reused from the work directory.</li>
+          <li><b>Update guard</b> (<code>cuterfish-guard</code>): snapshots every installed file (hard links in <code>/usr</code>, copies in <code>/etc</code> and Firefox profiles) and restores changed or missing ones after package transactions — pacman hook, apt <code>DPkg::Post-Invoke</code>, at boot and hourly via systemd timer — and puts greetd back as the display manager. System, theme or Firefox updates cannot undo the Cuterfish changes.</li>
+          <li><b>Debian 13 (trixie) in a KVM virtual machine</b>: the MacShell login screen was installed from this repository and verified there with greetd → sway → quickshell (see the product demo above). A complete source build on this slow 3-vCPU VM took longer than 10 minutes (Skia alone compiles about 1,000 files); the 10-minute goal is not met on such hardware without prebuilt binaries.</li>
         </ul>
       </article>
     </div>
@@ -397,12 +421,13 @@
           <tr><td><code>--minimal</code></td><td>Core desktop only (toolkit, framework, icons, core, file manager, terminal, portal, settings, compositor, wallpapers). No extra apps.</td></tr>
           <tr><td><code>--skip-desktop</code></td><td>Do not clone, build or install Cutefish. Install or update only the theme and the login screen on a machine that already runs Cutefish 1.0.</td></tr>
           <tr><td><code>--skip-enhancements</code></td><td>Do not run the theme, GTK and SDDM setup scripts.</td></tr>
-          <tr><td><code>--no-greeter</code></td><td>Do not install the MacShell login screen (greetd, sway, quickshell).</td></tr>
+          <tr><td><code>--no-greeter</code></td><td>Do not install the MacShell login screen (greetd, sway, quickshell); the compositor keeps the Cutefish lock screen.</td></tr>
+          <tr><td><code>--keep-cutefish-greeter</code></td><td>Keep Cutefish's own greeter and lock screen: the MacShell greeter is not installed, the compositor is built with <code>CUTEFISH_MACSHELL_GREETER=OFF</code> and SDDM / the current display manager stays.</td></tr>
           <tr><td><code>--no-xwayland</code></td><td>Build the compositor without XWayland and skip <code>xorg-xwayland</code> / <code>xwayland</code>.</td></tr>
           <tr><td><code>--no-dm</code></td><td>Do not install or enable SDDM. An existing display manager is never changed.</td></tr>
           <tr><td><code>--skip-deps</code></td><td>Do not install packages; use what is already installed.</td></tr>
           <tr><td><code>--repo-base URL</code></td><td>Git base URL for the Cutefish repositories. Default <code>https://github.com/cutefishos</code>; every repository is cloned from <code>URL/&lt;repo&gt;.git</code>. Set it to your fork.</td></tr>
-          <tr><td><code>-j N</code>, <code>--jobs N</code></td><td>Parallel compile jobs. Default: CPU count, limited by RAM ÷ 2 GiB.</td></tr>
+          <tr><td><code>-j N</code>, <code>--jobs N</code></td><td>Parallel compile jobs. Default: CPU count, limited by RAM (3 jobs per 4 GiB); projects in one dependency level share the jobs.</td></tr>
           <tr><td><code>-d PATH</code>, <code>--dir PATH</code></td><td>Build directory for clones, build trees and <code>install.log</code>. Default <code>~/cuterfish-build</code>.</td></tr>
           <tr><td><code>-y</code>, <code>--yes</code></td><td>Do not ask; non-interactive flag for the package manager.</td></tr>
           <tr><td><code>--dry-run</code></td><td>Print the detected system, package manager and the plan, then exit. Needs no <code>sudo</code>.</td></tr>
@@ -420,11 +445,11 @@
       <div class="card ok">
         <h3>Verified</h3>
         <ul>
-          <li><b>CachyOS laptop</b>: the Cuterfish compositor, toolkit, settings, greeter and core sources build and run as part of the desktop; the German compositor, settings and greeter catalogs compile with <code>msgfmt</code> and are installed.</li>
+          <li><b>CachyOS laptop</b>: the Cuterfish compositor, toolkit, settings, greeter and core sources build and run as part of the desktop; the German compositor, settings and greeter catalogs compile with <code>msgfmt</code> and are installed. The 28 December compositor and settings binaries (glass background switch, MacShell lock handover) are installed and load at the next login.</li>
           <li><b>Six feature videos</b> were recorded on the running laptop in English (desktop 2): live menu bar, notification center, Launchpad app management, tiling, Settings appearance/dock and Firefox Glass.</li>
           <li><b>App removal helper</b>: <code>cutefish-uninstall-app</code> removed two demo apps through the Launchpad bulk delete (log in <code>~/.cache/cutefish-uninstall.log</code>); <code>bash -n</code> passes for <code>install.sh</code> and <code>python3 -m py_compile</code> passes for the helper; <code>--dry-run</code> verified the helper and <code>sudoers</code> installation steps.</li>
           <li><b>Firefox Glass</b> was checked in Firefox with the Cutefish theme in dark and light mode: equal-width tabs, clean URL bar, system accent colour.</li>
-          <li><b>Debian 13 (trixie), KVM virtual machine</b>: <code>./install.sh</code> ran from a clean system — packages, clones, build, install, MacShell login screen and the theme scripts on apt. (The virtual machine's cloud kernel has no GPU driver, so the desktop itself was not started there.)</li>
+          <li><b>Debian 13 (trixie), KVM virtual machine</b>: the MacShell greeter was installed and rendered there (greetd, sway 1.10, quickshell 0.3.0, Qt 6.8, software rendering); German and English dates were captured: <code>img/vm-greeter-de.png</code>, <code>img/vm-greeter-en.png</code>. The full source build was started on the same VM but did not finish within the test window (3 slow vCPUs).</li>
         </ul>
       </div>
       <div class="card warn">
@@ -432,6 +457,8 @@
         <ul>
           <li>The <b>glass Launchpad info card</b> and the newest compositor translation strings are built and installed; the running session loads them at the next login. The video shows the previous info card with the same fields.</li>
           <li>Fedora and openSUSE package names are best effort; the Debian/Ubuntu list was checked on Debian 13. If a package name differs, install the matching development package and rerun with <code>--skip-deps</code>.</li>
+          <li>The <b>Glass background</b> switch (compositor + Settings) is built and installed; it takes effect at the next login, so the live on/off switch is not shown in a recording. The control-center drag/rescale and menu-bar hold/shift clips are the earlier laptop recordings; no new product demo was made for them in this update.</li>
+          <li>The <b>update guard</b> is installed on the laptop; its first snapshot runs at the end of the next installer run (the laptop was offline during the last step).</li>
           <li>The display-off handover and wake from suspend are not covered by the recordings; <code>Super+L</code> still locks without closing apps.</li>
         </ul>
       </div>

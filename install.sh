@@ -836,16 +836,23 @@ fi
 # ---------------------------------------------------------------------------
 
 install_greeter() {
-    if ! command -v qs >/dev/null 2>&1 || ! command -v sway >/dev/null 2>&1; then
-        if (( INSTALL_DEPS )); then
-            info "Installing the login screen packages (greetd, sway, quickshell)."
-            case $PKG in
-                pacman) as_root pacman -S --needed --noconfirm greetd sway quickshell jq 2>/dev/null || true ;;
-                apt-get) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends greetd sway quickshell jq 2>/dev/null || true ;;
-                dnf) as_root dnf install -y greetd sway quickshell jq 2>/dev/null || true ;;
-                zypper) as_root zypper --non-interactive install --no-recommends greetd sway quickshell jq 2>/dev/null || true ;;
-            esac
-        fi
+    # quickshell runs on Wayland and loads QtMultimedia + QtQuick.Effects QML modules.
+    # Debian and Ubuntu split them into their own packages; without them the login
+    # screen exits at once ("Could not find the Qt platform plugin wayland",
+    # "module QtMultimedia is not installed").
+    local need_pkgs=0
+    { command -v qs >/dev/null 2>&1 && command -v sway >/dev/null 2>&1; } || need_pkgs=1
+    if ! find /usr/lib /usr/lib64 -maxdepth 7 -name 'libqwayland-generic.so' -print -quit 2>/dev/null | grep -q .; then
+        need_pkgs=1
+    fi
+    if (( need_pkgs )) && (( INSTALL_DEPS )); then
+        info "Installing the login screen packages (greetd, sway, quickshell)."
+        case $PKG in
+            pacman) as_root pacman -S --needed --noconfirm greetd sway quickshell jq 2>/dev/null || true ;;
+            apt-get) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends greetd sway quickshell jq qt6-wayland qml6-module-qtmultimedia qml6-module-qtquick-effects 2>/dev/null || true ;;
+            dnf) as_root dnf install -y greetd sway quickshell jq qt6-qtwayland qt6-qtmultimedia 2>/dev/null || true ;;
+            zypper) as_root zypper --non-interactive install --no-recommends greetd sway quickshell jq qt6-wayland libQt6Multimedia6 2>/dev/null || true ;;
+        esac
     fi
     if ! command -v qs >/dev/null 2>&1 || ! command -v sway >/dev/null 2>&1; then
         warn "quickshell (qs) or sway is not installed: the MacShell login screen was skipped."

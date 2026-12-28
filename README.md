@@ -36,11 +36,13 @@ Latest changes (28 December 2026):
 - **Firefox Glass**: the reload button is hidden while the URL bar is focused
   or open and returns afterwards; the address pill stays centred with only the
   arrow at its end (new `userChrome.css`).
-- **Faster installer**: repositories are cloned, Skia/PDFium are fetched and
-  the projects are built in parallel dependency levels (toolkit/icons/wallpapers
-  → framework → core, apps, settings and compositor), with the job cap raised
-  to 3 per 4 GiB RAM and ccache/mold or lld used when installed. On a typical
-  8-thread machine the source build is much shorter than the old 30 minutes.
+- **Faster installer**: repositories are cloned and Skia/PDFium fetched in
+  parallel; the projects build in dependency levels (toolkit/icons/wallpapers →
+  framework → core, apps, settings and compositor) with at most one compiler
+  job per project and 3 jobs per 4 GiB RAM, and ccache/mold or lld are used
+  when installed. The full build still compiles Skia and PDFium: on the 4-core
+  test VM it took longer than 10 minutes. The 10-minute target needs a faster
+  machine or prebuilt binaries.
 - **Update guard**: `cuterfish-guard` snapshots every installed file and
   restores changed or missing ones after package transactions (pacman hook,
   apt `DPkg::Post-Invoke`, boot + hourly systemd timer) and puts greetd back as
@@ -196,10 +198,12 @@ cannot break the system.
 ./install.sh --dry-run                  # show the plan, change nothing
 ```
 
-A fresh source build compiles Skia and PDFium. The installer now clones,
-fetches and builds in parallel levels and uses ccache / mold or lld when they
-are installed, so a build takes minutes rather than the old 30 minutes or more
-on a multi-core machine; the work directory is reused on later runs. Everything
+A fresh source build compiles Skia and PDFium. The installer clones, fetches
+and builds in parallel levels and uses ccache / mold or lld when installed, so
+later runs reuse the work directory and prebuilt objects. A complete build on
+the 3-vCPU test VM still took longer than 10 minutes (Skia alone compiles about
+1,000 files); on a fast 8-core machine it is shorter, but 10 minutes is not
+guaranteed for a source build. Everything
 is logged to `<work dir>/install.log` (default `~/cuterfish-build`); per-project
 logs are `build-<repo>.log` next to it. At the end the update guard snapshots
 all installed files (see **Update guard** above). After the install, log out or
@@ -258,7 +262,7 @@ overlay already contains those changes.
 | --- | --- |
 | `install.sh` | The all-distro installer (this is the release script). |
 | `overlay/` | The Cuterfish sources copied over the Cutefish clones, including the `po/de.po` catalogs. |
-| `greeter/` | MacShell login screen: `macshell-greeter` (greetd entry point that writes the sway config and starts the greeter), `run-greeter.sh`, `shell.qml`, `LockScreen.qml`, `Glyph.qml`, `I18n.js` (German and Russian strings), and `macshell-greeter-sync` (copies name, picture, wallpaper, clock and language into `/var/lib/macshell-greeter/users/<user>/profile.json`). |
+|   `greeter/` | MacShell login screen: `macshell-greeter` (greetd entry point that writes the sway config and starts the greeter), `run-greeter.sh`, `shell.qml`, `LockScreen.qml`, `Glyph.qml`, `I18n.js` (German and Russian strings), `list.sh` / `net.sh` (users, sessions and network status for the greeter), `RectangularShadow.qml` (Qt 6.8 fallback), and `macshell-greeter-sync` (copies name, picture, wallpaper, clock and language into `/var/lib/macshell-greeter/users/<user>/profile.json`). |
 | `system/` | Theme and desktop scripts, patches, SDDM themes, GTK/Kvantum/Firefox Glass theme files, and `system/tools/cutefish-uninstall-app` (the app-removal helper installed to `/usr/local/bin`). |
 | `docs/` | GitHub Pages site (`index.html`, `style.css`, `img/` with English screenshots, `media/` with six feature videos and their posters). |
 
@@ -292,9 +296,11 @@ overlay already contains those changes.
 
 Verified on the CachyOS laptop (x86_64, Cutefish 1.0 Wayland, CachyOS):
 
-- The Cuterfish compositor (including the display-off handover), toolkit,
-  settings, greeter and core sources build and run as part of the desktop; the
-  binaries and the compiled German `.mo` catalogs are installed.
+- The Cuterfish compositor (including the display-off handover and the
+  MacShell greeter lock handover), toolkit, settings, greeter and core sources
+  build and run as part of the desktop; the binaries and the compiled German
+  `.mo` catalogs are installed. The newest compositor and settings binaries
+  are installed and load at the next login.
 - The German compositor and settings catalogs compile with `msgfmt` (224 and
   736 translated entries); the greeter's German dictionary has 14 entries.
 - Firefox Glass was checked in Firefox with the Cutefish theme in dark and
@@ -314,11 +320,21 @@ Verified on the CachyOS laptop (x86_64, Cutefish 1.0 Wayland, CachyOS):
 
 Verified on Debian 13 (trixie), x86_64, in a KVM virtual machine:
 
-- `./install.sh -y -j 3` ran from a clean system: dependency install with
-  apt-get (the pinned package list simulates clean), clones, overlay, build,
-  install, MacShell login screen (greetd, sway, quickshell from Debian) and
-  the theme scripts on apt (no pacman). The virtual machine's cloud kernel has
-  no GPU/DRM driver, so the desktop itself was not started there.
+- The **MacShell login screen** was installed and verified on a non-headless
+  VM (KVM, virtio-gpu, 1280×800, software rendering): greetd starts sway 1.10
+  and quickshell 0.3.0, the greeter loads and shows the date with weekday and
+  year in German (“Montag, 28. Dezember 2026”) and English (“Monday, December
+  28 2026”) — `docs/img/vm-greeter-de.png`, `docs/img/vm-greeter-en.png` and
+  the product demo `docs/media/greeter-date.mp4`. On Debian 13 (Qt 6.8) this
+  needed extra packages (`qt6-wayland`, `qml6-module-qtmultimedia`,
+  `qml6-module-qtquick-effects`, now installed by `install.sh`), a local
+  `RectangularShadow.qml` fallback for Qt 6.8, and the missing `list.sh` /
+  `net.sh` scripts in `greeter/`.
+- `./install.sh -y -j 3` was started from a clean system: dependency install
+  with apt-get finished, all repositories were cloned and Skia/PDFium fetched;
+  the source build was still running when the test window ended (first the
+  Skia compile in `cutefish-toolkit`). So a complete install in this slow VM
+  takes longer than 10 minutes and was not seen to finish here.
 
 Not verified here:
 
@@ -330,6 +346,14 @@ Not verified here:
   strings are compiled and installed; the running session loads them at the
   next login. The Launchpad video shows the previous info card with the same
   fields.
+- The **Glass background** switch (compositor + Settings) was rebuilt and
+  installed on the laptop; the running session loads the new compositor and
+  settings binaries at the next login, so the live switch was not recorded.
+- No new product demo was made for the control-center drag/rescale and
+  menu-bar hold/shift clips; the existing laptop recordings still show them.
+- The **update guard** is installed on the laptop; its first snapshot runs at
+  the end of the next `install.sh` run (the laptop was offline during the last
+  step). The installer itself runs `cuterfish-guard snapshot` at the end.
 - Wake from suspend is not covered by the display-off handover.
 - The upstream Cutefish repositories move (`main` branch). If an overlay file
   no longer matches upstream after a change, the build stops with a CMake or
