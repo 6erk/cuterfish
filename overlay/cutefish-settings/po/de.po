@@ -1493,6 +1493,10 @@ msgid "Menu Bar"
 msgstr "Menüleiste"
 
 #: src/pages/menubar/menubarpage.cpp
+msgid "Glass background"
+msgstr "Glas-Hintergrund"
+
+#: src/pages/menubar/menubarpage.cpp
 msgid "Show menu bar background"
 msgstr "Hintergrund der Menüleiste anzeigen"
 

@@ -32,6 +32,7 @@ SETUP_DM=1
 BUILD_DESKTOP=1
 APPLY_ENHANCEMENTS=1
 INSTALL_GREETER=1
+KEEP_CUTEFISH_GREETER=0
 INSTALL_DEPS=1
 ASSUME_YES=0
 DRY_RUN=0
@@ -58,6 +59,11 @@ Mode:
   --skip-desktop        Do not build Cutefish; install only theme / greeter.
   --skip-enhancements   Do not run the theme / GTK / SDDM setup scripts.
   --no-greeter          Do not install the MacShell login screen (greetd).
+  --keep-cutefish-greeter
+                        Keep Cutefish's own lock screen instead of letting the
+                        MacShell greeter replace it (power button, idle lock,
+                        lock shortcuts). Without this flag the MacShell greeter
+                        is the one and only login and lock screen.
   --no-xwayland         Build the compositor without XWayland.
   --no-dm               Do not install or enable a display manager (SDDM).
   --skip-deps           Do not install packages; use what is already installed.
@@ -66,7 +72,7 @@ Mode:
                         (use your fork, e.g. https://github.com/<you>)
 
 Build:
-  -j, --jobs N          Use N parallel compile jobs (default: CPU count / RAM).
+  -j, --jobs N          Use N parallel compile jobs (default: CPU count, limited by RAM).
   -d, --dir PATH        Build directory (default: ~/cuterfish-build).
   -y, --yes             Do not ask; pass the non-interactive flag to packages.
   --dry-run             Print the plan and exit; change nothing.
@@ -80,10 +86,11 @@ Examples:
 
 Exit codes: 0 ok, 1 error, 2 bad option, 130 stopped by the user.
 
-Cuterfish builds Cutefish from source. A full build compiles Skia and PDFium
-and can take 30 minutes or more. Everything it changes outside the build
-directory is listed in the README and backed up under
-~/.local/share/cutefish-enhancements/backups/.
+Cuterfish builds Cutefish from source. A fresh source build compiles Skia and
+PDFium, which takes about 10 minutes or more on a fast machine; the installer
+uses every usable CPU core in parallel and reuses the build directory on later
+runs. Everything it changes outside the build directory is listed in the README
+and backed up under ~/.local/share/cutefish-enhancements/backups/.
 EOF
 }
 
@@ -129,6 +136,7 @@ while (( $# > 0 )); do
         --skip-desktop)       BUILD_DESKTOP=0 ;;
         --skip-enhancements)  APPLY_ENHANCEMENTS=0 ;;
         --no-greeter)         INSTALL_GREETER=0 ;;
+        --keep-cutefish-greeter) KEEP_CUTEFISH_GREETER=1 ;;
         --no-xwayland)        ENABLE_XWAYLAND=0 ;;
         --no-dm)              SETUP_DM=0 ;;
         --skip-deps)          INSTALL_DEPS=0 ;;
@@ -226,8 +234,8 @@ if (( APPLY_ENHANCEMENTS )); then
     [[ -d $SYSTEM_DIR ]] || die "Missing system directory: $SYSTEM_DIR"
     [[ -x $SYSTEM_DIR/60-apply-theme.sh ]] || die "Missing $SYSTEM_DIR/60-apply-theme.sh"
 fi
-if (( INSTALL_GREETER )); then
-    for file in macshell-greeter macshell-greeter-sync run-greeter.sh shell.qml LockScreen.qml; do
+if (( INSTALL_GREETER && ! KEEP_CUTEFISH_GREETER )); then
+    for file in macshell-greeter macshell-greeter-sync run-greeter.sh shell.qml LockScreen.qml I18n.js; do
         [[ -f $GREETER_DIR/$file ]] || die "Missing greeter file: $GREETER_DIR/$file"
     done
 fi
@@ -445,7 +453,9 @@ fi
 if [[ -z $JOBS ]]; then
     cpus=$(nproc)
     mem_gib=$(awk '/^MemTotal:/ { print int($2 / 1048576) }' /proc/meminfo)
-    mem_jobs=$(( mem_gib / 2 ))
+    # Each compile job needs about 0.7-1 GiB at peak (Skia, PDFium): allow
+    # three jobs per 4 GiB so 8 GiB machines use 6 jobs, not 4.
+    mem_jobs=$(( (mem_gib * 3) / 4 ))
     (( mem_jobs < 1 )) && mem_jobs=1
     JOBS=$cpus
     (( mem_jobs < JOBS )) && JOBS=$mem_jobs
@@ -661,55 +671,140 @@ install_lzfse() {
 
 build_project() {
     local repo=$1
-    shift
+    local parallel=$2
+    shift 2
     local src="$WORKDIR/$repo"
     local bld="$WORKDIR/build/$repo"
 
     [[ -f "$src/CMakeLists.txt" ]] || die "Missing source file: $src/CMakeLists.txt"
-    info "Building $repo"
-    cmake -S "$src" -B "$bld" -G Ninja \
-        -DCMAKE_INSTALL_PREFIX=/usr \
-        -DCMAKE_BUILD_TYPE=Release \
-        -DBUILD_TESTING=OFF \
-        "$@"
-    cmake --build "$bld" --parallel "$JOBS"
+    info "Building $repo with $parallel job(s)"
+    local flags=(-DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF)
+    # A fast linker (mold, lld) cuts the long final link of the Qt and Skia
+    # binaries; both are optional and only used when installed.
+    if command -v mold >/dev/null 2>&1; then
+        flags+=(-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold)
+    elif command -v ld.lld >/dev/null 2>&1; then
+        flags+=(-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld)
+    fi
+    # ccache makes a second install (or a rebuild after an update of the
+    # sources) skip every object file that did not change.
+    if command -v ccache >/dev/null 2>&1; then
+        flags+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+    fi
+    cmake -S "$src" -B "$bld" -G Ninja "${flags[@]}" "$@"
+    cmake --build "$bld" --parallel "$parallel"
     as_root cmake --install "$bld"
 }
 
 if (( BUILD_DESKTOP )); then
+    # Clone and update the repositories at the same time; each one is a
+    # network-bound shallow fetch, so doing them one after another only waits.
+    info "Fetching the Cutefish repositories in parallel"
+    clone_pids=()
+    clone_failed=0
     for repo in "${CLONE_REPOS[@]}"; do
-        clone_or_update_repo "$repo"
+        clone_or_update_repo "$repo" > "$WORKDIR/clone-$repo.log" 2>&1 &
+        clone_pids+=("$!")
     done
+    for pid in "${clone_pids[@]}"; do
+        wait "$pid" || clone_failed=1
+    done
+    if (( clone_failed )); then
+        for repo in "${CLONE_REPOS[@]}"; do
+            [[ -s $WORKDIR/clone-$repo.log ]] && tail -n 3 "$WORKDIR/clone-$repo.log"
+        done
+        die "Cloning or updating a Cutefish repository failed. See $WORKDIR/clone-*.log"
+    fi
     for repo in cutefish-toolkit cutefish-settings cutefish-compositor cutefish-core; do
         apply_overlay "$repo"
     done
 
-    info "Fetching pinned Skia and PDFium sources"
-    retry bash "$WORKDIR/cutefish-toolkit/scripts/fetch-skia.sh"
-    retry bash "$WORKDIR/cutefish-framework/scripts/fetch-pdfium.sh"
+    # Skia and PDFium are independent downloads: fetch both at once.
+    info "Fetching pinned Skia and PDFium sources in parallel"
+    retry bash "$WORKDIR/cutefish-toolkit/scripts/fetch-skia.sh" > "$WORKDIR/fetch-skia.log" 2>&1 &
+    fetch_skia_pid=$!
+    retry bash "$WORKDIR/cutefish-framework/scripts/fetch-pdfium.sh" > "$WORKDIR/fetch-pdfium.log" 2>&1 &
+    fetch_pdfium_pid=$!
+    fetch_failed=0
+    wait "$fetch_skia_pid" || { fetch_failed=1; tail -n 10 "$WORKDIR/fetch-skia.log"; }
+    wait "$fetch_pdfium_pid" || { fetch_failed=1; tail -n 10 "$WORKDIR/fetch-pdfium.log"; }
+    (( fetch_failed )) && die "Fetching Skia or PDFium failed. See $WORKDIR/fetch-*.log"
 
-    install_ghostty_vt
-    install_lzfse
+    # libghostty-vt and LZFSE do not depend on each other or on Cutefish.
+    install_ghostty_vt > "$WORKDIR/ghostty-vt-build.log" 2>&1 &
+    ghostty_pid=$!
+    install_lzfse > "$WORKDIR/lzfse-build.log" 2>&1 &
+    lzfse_pid=$!
+    helper_failed=0
+    wait "$ghostty_pid" || { helper_failed=1; tail -n 10 "$WORKDIR/ghostty-vt-build.log"; }
+    wait "$lzfse_pid" || { helper_failed=1; tail -n 10 "$WORKDIR/lzfse-build.log"; }
+    (( helper_failed )) && die "Building libghostty-vt or LZFSE failed. See the logs in $WORKDIR."
 
+    # Build the repositories in dependency levels. Everything inside a level
+    # only needs the levels before it, so the projects compile at the same
+    # time and share the JOBS compile jobs instead of waiting in a long chain.
+    # Level 0: toolkit (Skia), icon theme, wallpapers. Level 1: framework
+    # (PDFium). Level 2: core, apps, settings and the compositor. The optional
+    # apps stay in archive order.
+    level2=()
     for repo in "${BUILD_ORDER[@]}"; do
-        extra_args=()
-        if [[ $repo == cutefish-compositor ]]; then
-            if (( ENABLE_XWAYLAND )); then
-                extra_args+=(-DCUTEFISH_ENABLE_XWAYLAND=ON)
-            else
-                extra_args+=(-DCUTEFISH_ENABLE_XWAYLAND=OFF)
-            fi
-        fi
-        if [[ $repo == qt-plugins ]]; then
-            qtpaths=$(command -v qtpaths6 || true)
-            if [[ -z $qtpaths && -x /usr/lib/qt6/bin/qtpaths6 ]]; then
-                qtpaths=/usr/lib/qt6/bin/qtpaths6
-            fi
-            [[ -n $qtpaths ]] || die "qtpaths6 was not found. Install Qt 6 (qt6-base / qt6-qtbase-devel)."
-            extra_args+=(-DQT_PATHS_EXECUTABLE="$qtpaths")
-        fi
-        build_project "$repo" "${extra_args[@]}"
+        case $repo in
+            cutefish-toolkit|icons|wallpapers|cutefish-framework) ;;
+            *) level2+=("$repo") ;;
+        esac
     done
+    build_level() {
+        local -a repos=("$@")
+        local count=${#repos[@]}
+        local per=$(( JOBS / count ))
+        (( per < 1 )) && per=1
+        local -a pids=()
+        local failed=0 repo pid extra_args
+        for repo in "${repos[@]}"; do
+            extra_args=()
+            if [[ $repo == cutefish-compositor ]]; then
+                if (( ENABLE_XWAYLAND )); then
+                    extra_args+=(-DCUTEFISH_ENABLE_XWAYLAND=ON)
+                else
+                    extra_args+=(-DCUTEFISH_ENABLE_XWAYLAND=OFF)
+                fi
+                # The MacShell greeter replaces Cutefish's own lock screen unless
+                # the user asked to keep the Cutefish greeter (or no greeter).
+                if (( INSTALL_GREETER && ! KEEP_CUTEFISH_GREETER )); then
+                    extra_args+=(-DCUTEFISH_MACSHELL_GREETER=ON)
+                else
+                    extra_args+=(-DCUTEFISH_MACSHELL_GREETER=OFF)
+                fi
+            fi
+            if [[ $repo == qt-plugins ]]; then
+                qtpaths=$(command -v qtpaths6 || true)
+                if [[ -z $qtpaths && -x /usr/lib/qt6/bin/qtpaths6 ]]; then
+                    qtpaths=/usr/lib/qt6/bin/qtpaths6
+                fi
+                [[ -n $qtpaths ]] || die "qtpaths6 was not found. Install Qt 6 (qt6-base / qt6-qtbase-devel)."
+                extra_args+=(-DQT_PATHS_EXECUTABLE="$qtpaths")
+            fi
+            (
+                build_project "$repo" "$per" "${extra_args[@]}"
+            ) > "$WORKDIR/build-$repo.log" 2>&1 &
+            pids+=("$!")
+        done
+        for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+        done
+        if (( failed )); then
+            for repo in "${repos[@]}"; do
+                [[ -s $WORKDIR/build-$repo.log ]] && { info "Last lines of $repo:"; tail -n 12 "$WORKDIR/build-$repo.log"; }
+            done
+            die "A build in this step failed. The full output of each project is in $WORKDIR/build-<repo>.log."
+        fi
+    }
+    info "Building in parallel: toolkit, icons, wallpapers (level 0)"
+    build_level cutefish-toolkit icons wallpapers
+    info "Building in parallel: framework (level 1)"
+    build_level cutefish-framework
+    info "Building in parallel: core, settings, apps and compositor (level 2)"
+    build_level "${level2[@]}"
 
     for file in \
         /usr/bin/cutefish-compositor \
@@ -754,11 +849,21 @@ install_greeter() {
     info "Installing the MacShell login screen"
     as_root install -Dm755 "$GREETER_DIR/macshell-greeter" /usr/local/bin/macshell-greeter
     as_root install -Dm755 "$GREETER_DIR/macshell-greeter-sync" /usr/local/bin/macshell-greeter-sync
-    as_root install -Dm755 "$GREETER_DIR/run-greeter.sh" /usr/local/share/macshell-greeter/run-greeter.sh
-    for file in shell.qml LockScreen.qml Glyph.qml I18n.js; do
-        [[ -f $GREETER_DIR/$file ]] || continue
-        as_root install -Dm644 "$GREETER_DIR/$file" "/usr/local/share/macshell-greeter/$file"
-    done
+    # Every file of the greeter: the QML pages, the shaders, the fonts and the
+    # run script (the lock screen is made of several files; a missing shader or
+    # font leaves the greeter blank, so copy the whole directory).
+    local stage
+    stage=$(mktemp -d)
+    cp -a "$GREETER_DIR/." "$stage/"
+    rm -f "$stage/macshell-greeter" "$stage/macshell-greeter-sync"
+    as_root rm -rf /usr/local/share/macshell-greeter
+    as_root install -d -m 755 /usr/local/share/macshell-greeter
+    as_root cp -a "$stage/." /usr/local/share/macshell-greeter/
+    as_root chown -R root:root /usr/local/share/macshell-greeter
+    as_root find /usr/local/share/macshell-greeter -type d -exec chmod 755 {} +
+    as_root find /usr/local/share/macshell-greeter -type f -exec chmod 644 {} +
+    as_root chmod 755 /usr/local/share/macshell-greeter/run-greeter.sh
+    rm -rf "$stage"
     if ! id greeter >/dev/null 2>&1; then
         local greeter_shell=/usr/sbin/nologin
         [[ -x $greeter_shell ]] || greeter_shell=/usr/bin/nologin
@@ -801,7 +906,11 @@ NoDisplay=true
 X-GNOME-Autostart-enabled=true
 EOF
     as_root install -Dm644 "$WORKDIR/macshell-greeter-sync.desktop" /etc/xdg/autostart/macshell-greeter-sync.desktop
-    as_root systemctl enable greetd.service >/dev/null 2>&1 || warn "Could not enable greetd.service; enable it yourself: sudo systemctl enable greetd"
+    # greetd is the display manager: it takes the display-manager.service link
+    # over from SDDM, GDM, LightDM and friends, so the MacShell greeter is the
+    # only login screen (at boot, on log out, and after every lock handover).
+    as_root systemctl enable --force greetd.service >/dev/null 2>&1 || \
+        warn "Could not enable greetd.service; enable it yourself: sudo systemctl enable --force greetd"
     info "MacShell login screen installed (greetd -> /usr/local/bin/macshell-greeter)."
 }
 # The Launchpad's "Delete App" action removes an app through this helper.
@@ -826,8 +935,21 @@ if (( BUILD_DESKTOP )); then
     install_app_removal_helper || warn "The Launchpad app removal helper could not be installed."
 fi
 
-if (( INSTALL_GREETER )); then
-    install_greeter || warn "The MacShell login screen could not be installed."
+if (( INSTALL_GREETER && ! KEEP_CUTEFISH_GREETER )); then
+    if install_greeter; then
+        as_root rm -f /etc/cutefish/keep-cutefish-greeter
+    else
+        warn "The MacShell login screen could not be installed."
+    fi
+elif (( KEEP_CUTEFISH_GREETER )); then
+    info "Keeping the Cutefish greeter (--keep-cutefish-greeter): the MacShell login screen was not installed."
+    as_root install -d /etc/cutefish
+    as_root touch /etc/cutefish/keep-cutefish-greeter
+    # If greetd was the display manager from an earlier Cuterfish install,
+    # hand it back to SDDM (the Cutefish greeter's usual login manager).
+    if command -v sddm >/dev/null 2>&1; then
+        as_root systemctl enable --force sddm.service >/dev/null 2>&1 || true
+    fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -840,7 +962,9 @@ if (( APPLY_ENHANCEMENTS )); then
     export CUTEFISH_SETUP_DM=$SETUP_DM
     export CUTEFISH_ALLOW_ROOT=${CUTEFISH_ALLOW_ROOT:-0}
     bash "$SYSTEM_DIR/60-apply-theme.sh" || warn "Theme setup reported an error; see the log above."
-    if [[ $IS_ARCH == 1 ]] || command -v sddm >/dev/null 2>&1; then
+    if (( INSTALL_GREETER && ! KEEP_CUTEFISH_GREETER )); then
+        info "MacShell greeter replaces Cutefish's lock screen; the SDDM theme step was skipped."
+    elif [[ $IS_ARCH == 1 ]] || command -v sddm >/dev/null 2>&1; then
         CUTEFISH_SETUP_DM=$SETUP_DM bash "$SYSTEM_DIR/71-install-sddm-liquid-glass.sh" || \
             warn "SDDM theme setup reported an error; see the log above."
     else
@@ -852,7 +976,12 @@ fi
 # Display manager
 # ---------------------------------------------------------------------------
 
-if (( SETUP_DM && BUILD_DESKTOP )); then
+if (( INSTALL_GREETER && ! KEEP_CUTEFISH_GREETER )) && command -v greetd >/dev/null 2>&1; then
+    # The MacShell greeter is the only login and lock screen; the compositor was
+    # built with CUTEFISH_MACSHELL_GREETER for it.
+    as_root systemctl enable --force greetd.service >/dev/null 2>&1 || true
+    DM_MESSAGE="Reboot. The MacShell login screen (greetd) starts at boot; the power button and idle lock open it too."
+elif (( SETUP_DM && BUILD_DESKTOP )); then
     enabled_dm=
     for unit in sddm gdm lightdm greetd ly cosmic-greeter lemurs regreet; do
         if systemctl is-enabled --quiet "$unit.service" 2>/dev/null; then
@@ -891,6 +1020,98 @@ elif (( ! SETUP_DM )); then
 else
     DM_MESSAGE="No desktop was built (--skip-desktop)."
 fi
+
+# ---------------------------------------------------------------------------
+# Update guard: keep the changes across system updates
+# ---------------------------------------------------------------------------
+
+install_update_guard() {
+    local guard="$SYSTEM_DIR/tools/cuterfish-guard"
+    if [[ ! -f $guard ]]; then
+        warn "Missing $guard: system updates can undo the Cuterfish changes."
+        return 0
+    fi
+    info "Installing the update guard (keeps the changes across system updates)"
+    as_root install -Dm755 "$guard" /usr/local/bin/cuterfish-guard
+    if [[ $IS_ARCH == 1 ]]; then
+        as_root install -d /etc/pacman.d/hooks
+        as_root tee /etc/pacman.d/hooks/90-cuterfish-guard.hook >/dev/null <<'HOOK'
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Keeping the Cuterfish changes in place...
+When = PostTransaction
+Exec = /usr/local/bin/cuterfish-guard restore
+HOOK
+    fi
+    if [[ $PKG == apt-get ]]; then
+        as_root tee /etc/apt/apt.conf.d/99-cuterfish-guard >/dev/null <<'APT'
+DPkg::Post-Invoke { "/usr/local/bin/cuterfish-guard restore >/dev/null 2>&1 || true"; };
+APT
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        as_root tee /etc/systemd/system/cuterfish-guard.service >/dev/null <<'UNIT'
+[Unit]
+Description=Keep the Cuterfish changes in place
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/cuterfish-guard restore
+UNIT
+        as_root tee /etc/systemd/system/cuterfish-guard.timer >/dev/null <<'TIMER'
+[Unit]
+Description=Check the Cuterfish changes after updates
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+TIMER
+        as_root systemctl daemon-reload >/dev/null 2>&1 || true
+        as_root systemctl enable --now cuterfish-guard.timer >/dev/null 2>&1 || \
+            warn "Could not enable cuterfish-guard.timer; run: sudo systemctl enable --now cuterfish-guard.timer"
+    fi
+    local list
+    list=$(mktemp)
+    {
+        for manifest in "$WORKDIR"/build/*/install_manifest.txt; do
+            [[ -f $manifest ]] && cat "$manifest"
+        done
+        printf '%s\n' \
+            /usr/local/bin/cuterfish-guard \
+            /usr/local/share/macshell-greeter /usr/local/bin/macshell-greeter \
+            /usr/local/bin/macshell-greeter-sync /etc/greetd/config.toml \
+            /etc/xdg/autostart/macshell-greeter-sync.desktop \
+            /usr/local/bin/cutefish-uninstall-app /etc/sudoers.d/cutefish-uninstall-app \
+            /usr/share/cutefish-enhancements /usr/share/Kvantum/CutefishGlass \
+            /usr/share/sddm/themes/cutefish-liquid-glass /etc/sddm.conf.d \
+            /usr/share/wayland-sessions/cutefish-wayland.desktop \
+            /usr/share/icons/Cutefish
+        # Firefox Glass in every user's profiles: a Firefox update or a reset
+        # profile gets the files back.
+        for home in /home/* /root; do
+            for profile in "$home"/.mozilla/firefox/* "$home"/.config/mozilla/firefox/*; do
+                [[ -d $profile/chrome ]] || continue
+                for f in userChrome.css userContent.css user.js; do
+                    [[ -f $profile/chrome/$f ]] && printf '%s\n' "$profile/chrome/$f"
+                done
+            done
+        done
+    } | sort -u > "$list"
+    as_root xargs -d '\n' -r /usr/local/bin/cuterfish-guard snapshot < "$list"
+    rm -f "$list"
+}
+
+install_update_guard || warn "The update guard could not be installed completely."
 
 info "Cuterfish $CUTERFISH_VERSION finished on $DISTRO_NAME."
 cat <<EOF

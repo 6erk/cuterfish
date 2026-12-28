@@ -14,6 +14,38 @@ apps), a **notification center with one-click clear-all**, and a reworked
 **Firefox Glass** layout with equal-width tabs, a clean URL bar and the system
 accent colour.
 
+Latest changes (28 December 2026):
+
+- **Menu bar glass background switch** (Settings › Menu Bar): turn **Glass
+  background** off and the bar becomes the classic solid bar across the top of
+  the screen (theme window colour, no blur, no tint, no floating gap). The
+  rest of the desktop — Firefox Glass, dock, tiling, Launchpad — stays as it
+  is, so the menu bar can be switched back without giving anything else up.
+  `MenuBar/GlassBackground=false` in `~/.config/cutefish/shell.conf` does the
+  same.
+- **MacShell greeter replaces the Cutefish lock screen**: the power button,
+  idle lock, lock shortcuts and `ScreenSaver.Lock` now end the session so
+  greetd shows the MacShell greeter instead of Cutefish's own lock screen. The
+  compositor option `CUTEFISH_MACSHELL_GREETER` (ON by default, passed by
+  `install.sh`) controls it; `./install.sh --keep-cutefish-greeter` builds it
+  OFF and keeps Cutefish's lock screen and display manager.
+- **MacShell greeter date**: the date line now reads e.g. “Sonntag,
+  28. Dezember 2026” — the literal `EEEE` and the missing year are fixed
+  (`I18n.js` used the ICU weekday token instead of Qt's `dddd`; the format now
+  ends in `yyyy`).
+- **Firefox Glass**: the reload button is hidden while the URL bar is focused
+  or open and returns afterwards; the address pill stays centred with only the
+  arrow at its end (new `userChrome.css`).
+- **Faster installer**: repositories are cloned, Skia/PDFium are fetched and
+  the projects are built in parallel dependency levels (toolkit/icons/wallpapers
+  → framework → core, apps, settings and compositor), with the job cap raised
+  to 3 per 4 GiB RAM and ccache/mold or lld used when installed. On a typical
+  8-thread machine the source build is much shorter than the old 30 minutes.
+- **Update guard**: `cuterfish-guard` snapshots every installed file and
+  restores changed or missing ones after package transactions (pacman hook,
+  apt `DPkg::Post-Invoke`, boot + hourly systemd timer) and puts greetd back as
+  the display manager, so system or Firefox updates cannot undo the changes.
+
 ```bash
 git clone https://github.com/6erk/cuterfish.git
 cd cuterfish
@@ -164,10 +196,14 @@ cannot break the system.
 ./install.sh --dry-run                  # show the plan, change nothing
 ```
 
-A full build compiles Skia and PDFium and takes 30 minutes or more. Everything
-is logged to `<work dir>/install.log` (default `~/cuterfish-build`). After the
-install, log out or reboot and choose **Cutefish (Wayland)** at the login
-screen.
+A fresh source build compiles Skia and PDFium. The installer now clones,
+fetches and builds in parallel levels and uses ccache / mold or lld when they
+are installed, so a build takes minutes rather than the old 30 minutes or more
+on a multi-core machine; the work directory is reused on later runs. Everything
+is logged to `<work dir>/install.log` (default `~/cuterfish-build`); per-project
+logs are `build-<repo>.log` next to it. At the end the update guard snapshots
+all installed files (see **Update guard** above). After the install, log out or
+reboot: the MacShell greeter is the login screen.
 
 ### Flags
 
@@ -177,7 +213,8 @@ screen.
 | `--minimal` | Core desktop only (toolkit, framework, icons, core, file manager, terminal, portal, settings, compositor, wallpapers). Does not build the extra apps. |
 | `--skip-desktop` | Do not clone, build or install Cutefish. Use it to install or update only the theme and the greeter on a machine that already runs Cutefish. |
 | `--skip-enhancements` | Do not run the theme / GTK / SDDM setup scripts in `system/`. |
-| `--no-greeter` | Do not install the MacShell login screen (greetd, sway, quickshell). |
+| `--no-greeter` | Do not install the MacShell login screen (greetd, sway, quickshell). The compositor is built with the Cutefish lock screen. |
+| `--keep-cutefish-greeter` | Keep Cutefish's own greeter/lock screen: do not install the MacShell greeter, build the compositor with `CUTEFISH_MACSHELL_GREETER=OFF` and leave the display manager (SDDM) alone. |
 | `--no-xwayland` | Build the compositor without XWayland and skip `xorg-xwayland` / `xwayland`. |
 | `--no-dm` | Do not install or enable SDDM. An existing display manager is never changed. |
 | `--skip-deps` | Do not install packages; expect every build dependency to be present already. |

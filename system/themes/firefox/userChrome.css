@@ -862,6 +862,25 @@ findbar {
   z-index: 5 !important;
 }
 
+/* While the URL pill is focused (clicked), the go arrow appears at its right
+   end. Hide the reload / stop button then, so the two icons never stack, and
+   give the page action buttons (star, reader, ...) their normal place back.
+   #stop-reload-button comes before #urlbar-container in the toolbar, so the
+   toolbar asks for the focused pill with :has().
+   The button stays in the layout (visibility, not display): its automatic
+   right margin is half of what keeps the pill centred between the left and
+   right toolbar clusters, so removing it would push the pill and its
+   dropdown to the right when the pill is focused. */
+#nav-bar-customization-target:has(#urlbar[focused="true"]) > #stop-reload-button,
+#nav-bar-customization-target:has(#urlbar[open]) > #stop-reload-button {
+  visibility: hidden !important;
+}
+
+#urlbar[focused="true"] #page-action-buttons,
+#urlbar[open] #page-action-buttons {
+  padding-inline-end: 0 !important;
+}
+
 #reload-button,
 #stop-button {
   appearance: none !important;

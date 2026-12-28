@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+# cuterfish-guard: keeps the Cuterfish changes in place when system updates
+# replace files (pacman, apt/dpkg, dnf, zypper) or when another display
+# manager takes the login screen over.
+#
+#   cuterfish-guard snapshot [PATH...]   protect files (or whole directories)
+#   cuterfish-guard restore              put changed or missing files back
+#   cuterfish-guard status               list protected files that differ
+#
+# The installer calls `snapshot` at the end with every file it installed
+# (the CMake install manifests, the greeter, the theme, ...). `restore` runs
+# after every package transaction (pacman hook, apt DPkg::Post-Invoke), at
+# boot and daily (systemd timer), so a system update cannot undo the changes.
+import os
+import shutil
+import stat
+import subprocess
+import sys
+
+ROOT = os.environ.get("CUTERFISH_GUARD_ROOT", "/")
+STORE = os.path.join(ROOT, "usr/local/share/cuterfish-guard")
+PRISTINE = os.path.join(STORE, "pristine")
+MANIFEST = os.path.join(STORE, "manifest")
+LOG = os.path.join(ROOT, "var/log/cuterfish-guard.log")
+GREETD_CONFIG = "etc/greetd/config.toml"
+KEEP_GREETER_MARK = "etc/cutefish/keep-cutefish-greeter"
+
+
+def rp(path):
+    """Absolute path on the target root."""
+    return os.path.join(ROOT, path.lstrip("/"))
+
+
+def log(message):
+    print(f"cuterfish-guard: {message}", flush=True)
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        with open(LOG, "a") as f:
+            f.write(message + "\n")
+    except OSError:
+        pass
+
+
+def load_manifest():
+    entries = {}
+    if not os.path.exists(MANIFEST):
+        return entries
+    with open(MANIFEST) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            parts = line.split("\t")
+            path = parts[0]
+            entries[path] = {
+                "kind": parts[1] if len(parts) > 1 else "file",
+                "mode": int(parts[2], 8) if len(parts) > 2 else 0o644,
+                "uid": int(parts[3]) if len(parts) > 3 else 0,
+                "gid": int(parts[4]) if len(parts) > 4 else 0,
+                "link": parts[5] if len(parts) > 5 else "",
+            }
+    return entries
+
+
+def save_manifest(entries):
+    os.makedirs(STORE, exist_ok=True)
+    tmp = MANIFEST + ".tmp"
+    with open(tmp, "w") as f:
+        for path in sorted(entries):
+            e = entries[path]
+            f.write(f"{path}\t{e['kind']}\t{e['mode']:04o}\t{e['uid']}\t{e['gid']}\t{e['link']}\n")
+    os.replace(tmp, MANIFEST)
+
+
+def pristine_path(path):
+    return os.path.join(PRISTINE, path.lstrip("/"))
+
+
+def expand(path):
+    """Files (and symlinks) under path; a file is returned as is."""
+    full = rp(path)
+    if os.path.islink(full) or os.path.isfile(full):
+        yield path
+        return
+    for base, dirs, files in os.walk(full):
+        for name in files:
+            f = os.path.join(base, name)
+            yield "/" + os.path.relpath(f, ROOT)
+
+
+def snapshot(paths):
+    entries = load_manifest()
+    added = 0
+    for path in paths:
+        path = "/" + path.lstrip("/")
+        if not os.path.lexists(rp(path)):
+            continue
+        for item in expand(path):
+            full = rp(item)
+            if not os.path.lexists(full):
+                continue
+            st = os.lstat(full)
+            dst = pristine_path(item)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if stat.S_ISLNK(st.st_mode):
+                link = os.readlink(full)
+                if os.path.lexists(dst):
+                    os.unlink(dst)
+                os.symlink(link, dst)
+                entries[item] = {"kind": "link", "mode": 0o777, "uid": 0, "gid": 0, "link": link}
+            elif stat.S_ISREG(st.st_mode):
+                # /etc and /home may be edited in place: keep a real copy.
+                # Files in /usr are replaced, never edited: a hard link is
+                # enough and takes no extra disk space.
+                keep_copy = item.startswith(("/etc/", "/home/", "/var/", "/root/"))
+                if keep_copy:
+                    shutil.copy2(full, dst)
+                else:
+                    if os.path.exists(dst):
+                        os.unlink(dst)
+                    try:
+                        os.link(full, dst)
+                    except OSError:
+                        shutil.copy2(full, dst)
+                entries[item] = {
+                    "kind": "file",
+                    "mode": stat.S_IMODE(st.st_mode),
+                    "uid": st.st_uid,
+                    "gid": st.st_gid,
+                    "link": "",
+                }
+            added += 1
+    save_manifest(entries)
+    print(f"cuterfish-guard: {added} files protected ({len(entries)} in the manifest)")
+
+
+def same(path, entry):
+    full = rp(path)
+    src = pristine_path(path)
+    if not os.path.lexists(full):
+        return False
+    if entry["kind"] == "link":
+        return os.path.islink(full) and os.readlink(full) == entry["link"]
+    if os.path.islink(full) or not os.path.isfile(full):
+        return False
+    try:
+        if os.path.getsize(full) != os.path.getsize(src):
+            return False
+        st = os.stat(full)
+        if stat.S_IMODE(st.st_mode) != entry["mode"]:
+            return False
+        with open(full, "rb") as a, open(src, "rb") as b:
+            while True:
+                x = a.read(1 << 20)
+                y = b.read(1 << 20)
+                if x != y:
+                    return False
+                if not x:
+                    return True
+    except OSError:
+        return False
+
+
+def restore_one(path, entry):
+    full = rp(path)
+    src = pristine_path(path)
+    if not os.path.lexists(src):
+        return False
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    if entry["kind"] == "link":
+        tmp = full + ".cuterfish-new"
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+        os.symlink(entry["link"], tmp)
+        os.replace(tmp, full)
+        return True
+    tmp = full + ".cuterfish-new"
+    shutil.copyfile(src, tmp)
+    os.chmod(tmp, entry["mode"])
+    try:
+        os.chown(tmp, entry["uid"], entry["gid"])
+    except OSError:
+        pass
+    os.replace(tmp, full)
+    return True
+
+
+def restore_greeter():
+    """greetd is the display manager while the MacShell greeter is installed."""
+    if os.path.exists(rp(KEEP_GREETER_MARK)):
+        return
+    cfg = rp(GREETD_CONFIG)
+    if not os.path.isfile(cfg):
+        return
+    try:
+        text = open(cfg, errors="replace").read()
+    except OSError:
+        return
+    if "macshell-greeter" in text:
+        link = rp("etc/systemd/system/display-manager.service")
+        try:
+            target = os.path.basename(os.readlink(link)).replace(".service", "")
+        except OSError:
+            target = ""
+        if target != "greetd":
+            try:
+                subprocess.run(["systemctl", "enable", "--force", "greetd.service"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+            log("display manager set back to greetd (MacShell greeter)")
+
+
+def restore():
+    entries = load_manifest()
+    fixed = 0
+    for path, entry in entries.items():
+        if not same(path, entry):
+            if restore_one(path, entry):
+                fixed += 1
+                log(f"restored /{path.lstrip('/')}")
+    restore_greeter()
+    if fixed:
+        log(f"{fixed} file(s) restored")
+    return 0
+
+
+def status():
+    entries = load_manifest()
+    changed = [p for p, e in entries.items() if not same(p, e)]
+    print(f"protected files: {len(entries)}, changed or missing: {len(changed)}")
+    for p in changed[:50]:
+        print(f"  /{p.lstrip('/')}")
+    return 0 if not changed else 1
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    cmd = argv[1]
+    if cmd == "snapshot":
+        snapshot(argv[2:])
+        return 0
+    if cmd == "restore":
+        return restore()
+    if cmd == "status":
+        return status()
+    print(f"unknown command: {cmd}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -95,6 +95,12 @@ bool SessionController::requestLock()
             m_secure->setCovered(true, false);
         return true;
     }
+#ifdef CUTEFISH_MACSHELL_GREETER
+    // The MacShell greeter is the lock screen: a lock request ends the session
+    // and greetd shows the greeter (see SessionController::setGreeterHandover).
+    if (!isBlocked() && m_greeterHandover && m_greeterHandover())
+        return true;
+#endif
     if (isBlocked())
         return false;
     setState(SessionState::Locking);

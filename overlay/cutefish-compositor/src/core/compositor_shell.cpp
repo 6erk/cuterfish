@@ -1373,6 +1373,16 @@ bool CompositorShell::initDisplay()
             return;
         m_sleepLock.endSessionToGreeter();
     };
+#ifdef CUTEFISH_MACSHELL_GREETER
+    // The MacShell greeter is the lock screen: every lock request (power
+    // button, lock shortcut, ScreenSaver Lock, idle lock) ends the session so
+    // greetd starts the MacShell greeter instead of Cutefish's own lock screen.
+    m_sessionController.setGreeterHandover([this] {
+        if (m_options.login || m_sessionController.state() == session::SessionState::Login)
+            return false;
+        return m_sleepLock.endSessionToGreeter();
+    });
+#endif
     m_displayRuntime->capturePending = [this](const std::string &output) {
         return m_globals->imageCapture()->hasPending(output);
     };

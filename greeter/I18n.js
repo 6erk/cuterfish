@@ -16,7 +16,8 @@ var dicts = {
         "Timer": "Таймер",
         "Stop": "Стоп",
         "ddd MMM d": "ddd, d MMM",
-        "dddd, MMMM d": "dddd, d MMMM"
+        "dddd, MMMM d": "dddd, d MMMM",
+        "dddd, MMMM d yyyy": "dddd, d MMMM yyyy"
     },
     de: {
         " more notification": " weitere Benachrichtigung",
@@ -32,7 +33,8 @@ var dicts = {
         "Notification": "Mitteilung",
         "Timer": "Timer",
         "ddd MMM d": "EEE, d. MMM",
-        "dddd, MMMM d": "EEEE, d. MMMM"
+        "dddd, MMMM d": "dddd, d. MMMM",
+        "dddd, MMMM d yyyy": "dddd, d. MMMM yyyy"
     }
 };
 // the language chosen in System Settings (shell.qml sets Qt.uiLanguage), or the system locale

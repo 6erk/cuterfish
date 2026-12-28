@@ -90,6 +90,7 @@ public:
     ClockItem *clock() const { return m_clock; }
     ui::Menu *controlMenu() const { return m_controlMenu.get(); }
     bool lightContents() const override;
+    bool glassBackground() const override { return m_menuBar && m_menuBar->isGlassBackgroundShown(); }
     double magnificationAt(double windowX) const override;
     ui::Color fill() const { return m_fill; }
     bool panelOpen() const;

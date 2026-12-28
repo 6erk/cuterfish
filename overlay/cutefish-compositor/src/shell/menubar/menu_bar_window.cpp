@@ -467,6 +467,12 @@ MenuBarWindow::MenuBarWindow(Shell *shell, std::unique_ptr<MenuBar> menuBar)
         updateLook();
         updatePlateBlur();
     }));
+    m_subscriptions.push_back(m_menuBar->glassBackgroundChanged.connect([this] {
+        m_blurPlate = {};
+        updateGeometry();
+        updateLook();
+        layoutRow();
+    }));
     m_subscriptions.push_back(m_backdrop->changed.connect([this] { updateLook(); }));
     if (bus)
         setDeviceUsage(DeviceUsage::create(&m_shell->tasks()));
@@ -524,7 +530,7 @@ void MenuBarWindow::updateGeometry()
     if (!output)
         return;
     const int height = m_menuBar->height();
-    const bool floating = m_menuBar->style() == MenuBar::Style::Floating;
+        const bool floating = m_menuBar->isGlassBackgroundShown() && m_menuBar->style() == MenuBar::Style::Floating;
     const int margin = floating ? 8 : 0;
     const int top = floating ? 4 : 0;
     // While an item is held the window reaches below the bar, without taking
@@ -592,7 +598,14 @@ void MenuBarWindow::updateLook()
     const bool opaque = render::opaqueBackdrop().has_value();
     bool light = m_backdrop->isValid() ? m_backdrop->useLightForeground() : dark;
     m_fill = {0, 0, 0, 0};
-    if (m_dockWindow) {
+    const bool glass = m_menuBar->isGlassBackgroundShown();
+    if (!glass) {
+        // Glass background off: the classic solid bar spans the top of the
+        // screen in the theme's window colour. Nothing shows through and the
+        // wallpaper keeps its gradient.
+        m_fill = ui::Theme::current().background;
+        light = dark;
+    } else if (m_dockWindow) {
         // The whole bar is drawn with the dock's glass material. Its contents
         // keep contrast with the wallpaper behind that glass.
         if (m_backdrop->isValid()) {
@@ -614,7 +627,7 @@ void MenuBarWindow::updateLook()
         light = BarBackdrop::prefersWhite(BarBackdrop::relativeLuminance(mean.r, mean.g, mean.b));
     }
     if (m_wallpaper)
-        m_wallpaper->setGradientSuppressed(m_dockWindow || m_menuBar->isBackgroundShown());
+        m_wallpaper->setGradientSuppressed(glass && (m_dockWindow || m_menuBar->isBackgroundShown()));
     m_window->window()->setBackgroundColor(m_fill);
     m_lightContents = light;
     if (m_appMenus)
@@ -663,6 +676,16 @@ void MenuBarWindow::updatePlateBlur()
 {
     if (!m_window || !m_root)
         return;
+    if (!m_menuBar->isGlassBackgroundShown()) {
+        // The classic solid bar has no glass: no blur behind the bar and no
+        // drop under a held item.
+        m_dragGlassDrop = {};
+        if (!(m_blurPlate == ui::RectF {})) {
+            m_blurPlate = {};
+            m_window->setBackgroundBlur(base::Rect(), 0);
+        }
+        return;
+    }
     if (m_draggedBarItem) {
         // The bar keeps its glass while an item is held: the glass shape bends
         // around the held item and the drop it floats in, so the blur stays

@@ -68,6 +68,7 @@ public:
         m_sound = shell.boolValue("MenuBar/ShowSound", true);
         m_bluetooth = shell.boolValue("MenuBar/ShowBluetooth", false);
         m_background = shell.boolValue("MenuBar/ShowBackground", false);
+        m_glassBackground = shell.boolValue("MenuBar/GlassBackground", true);
         m_height = int(std::clamp<int64_t>(shell.intValue("MenuBar/Height", kDefaultHeight), kMinHeight, kMaxHeight));
         m_magnifiedIconSize = int(
                 std::clamp<int64_t>(shell.intValue("MenuBar/MagnifiedIconSize", 0), 0, kLargestMagnified));
@@ -128,6 +129,16 @@ public:
             return;
         m_menuBar.send("setBackgroundShown", shown);
         m_background = shown;
+    }
+
+    // MenuBar/GlassBackground: off is the classic solid bar, without glass.
+    bool isGlassBackgroundShown() const { return m_glassBackground; }
+    void setGlassBackgroundShown(bool shown)
+    {
+        if (m_glassBackground == shown)
+            return;
+        m_menuBar.send("setGlassBackgroundShown", shown);
+        m_glassBackground = shown;
     }
 
     int height() const { return m_height; }
@@ -197,6 +208,7 @@ private:
     bool m_sound = true;
     bool m_bluetooth = false;
     bool m_background = false;
+    bool m_glassBackground = true;
     int m_height = kDefaultHeight;
     int m_magnifiedIconSize = 0;
     double m_glassTint = 0.5;
@@ -388,11 +400,23 @@ public:
         barStyle->onCurrentChanged = [this](int index) { m_settings.setStyle(index); };
 
         Card* appearance = content()->addChild<Card>(Card::Style::List);
+        SwitchRow* glassBackground = appearance->addChild<SwitchRow>(tr("Glass background"));
+        glassBackground->setName("menubar:glassBackground");
+        glassBackground->control()->setName("menubar:glassBackgroundSwitch");
+        glassBackground->setChecked(m_settings.isGlassBackgroundShown());
+        glassBackground->onToggled = [this, glass](bool checked) {
+            m_settings.setGlassBackgroundShown(checked);
+            updateGlass();
+            glass->setValue(m_settings.glassTint());
+        };
+
         SwitchRow* background = appearance->addChild<SwitchRow>(tr("Show menu bar background"));
         background->setName("menubar:background");
         background->control()->setName("menubar:backgroundSwitch");
         background->setChecked(m_settings.isBackgroundShown());
         background->onToggled = [this](bool checked) { m_settings.setBackgroundShown(checked); };
+        m_backgroundSwitch = background;
+        m_styleControl = barStyle;
 
         ComboRow* avatar = appearance->addChild<ComboRow>(tr("Profile picture"));
         avatar->setName("menubar:avatar");
@@ -415,7 +439,18 @@ public:
     }
 
 private:
-    void updateGlass() { m_glass->setEnabled(!m_appearance.reduceTransparency()); }
+    void updateGlass()
+    {
+        // With the glass background off the bar is the classic solid bar: the
+        // glass tint, the blurred fill and the floating/docked style have no
+        // effect, so they are greyed out.
+        const bool glass = m_settings.isGlassBackgroundShown() && !m_appearance.reduceTransparency();
+        m_glass->setEnabled(glass);
+        if (m_backgroundSwitch)
+            m_backgroundSwitch->setEnabled(m_settings.isGlassBackgroundShown());
+        if (m_styleControl)
+            m_styleControl->setEnabled(m_settings.isGlassBackgroundShown());
+    }
 
     ControlRow* addControl(Card* list, const char* control, std::string text, std::string glyph, Color tint)
     {
@@ -442,6 +477,8 @@ private:
     Appearance m_appearance;
     cutefish::base::Subscription m_subscription;
     SliderRow* m_glass = nullptr;
+    SwitchRow* m_backgroundSwitch = nullptr;
+    SegmentedControl* m_styleControl = nullptr;
     std::vector<std::unique_ptr<AvailabilityWatch>> m_watches;
 };
 

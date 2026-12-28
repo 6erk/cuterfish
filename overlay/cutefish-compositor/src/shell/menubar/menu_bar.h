@@ -111,6 +111,16 @@ public:
 
     base::Signal<> backgroundChanged;
 
+    // MenuBar/GlassBackground in shell.conf, on by default: off replaces the
+    // floating glass bar with the classic solid bar (full width, the theme's
+    // window colour, no blur, no tint and no floating gap). The rest of the
+    // desktop stays as it is, so this is the way back for people who dislike
+    // the glass menu bar.
+    bool isGlassBackgroundShown() const { return m_glassBackgroundShown; }
+    void setGlassBackgroundShown(bool shown);
+
+    base::Signal<> glassBackgroundChanged;
+
     // Look settings, shared with Settings > Menu Bar: bar height, the largest
     // size items grow to under the pointer (0 is off), the glass tint, the
     // floating or docked style and the Control Center's own Caffeine and
@@ -176,6 +186,8 @@ private:
     std::array<bool, kControlCount> m_controlSet {};
     bool m_backgroundShown = false;
     bool m_backgroundSet = false;
+    bool m_glassBackgroundShown = true;
+    bool m_glassBackgroundSet = false;
     int m_height = kDefaultHeight;
     int m_magnifiedIconSize = 0;
     double m_glassTint = 0.5;

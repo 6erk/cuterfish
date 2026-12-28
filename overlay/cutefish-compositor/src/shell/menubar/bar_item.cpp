@@ -93,7 +93,7 @@ bool BarItem::isPlateShown() const
 {
     // A held (dragging) item carries no plate: the bar window draws its glass
     // instead, bending around the item (MenuBarWindow::updatePlateBlur).
-    return !m_dragging && (m_checked || m_contextMenuPressed);
+    return m_bar->glassBackground() && !m_dragging && (m_checked || m_contextMenuPressed);
 }
 
 ui::RectF BarItem::plateRect() const
@@ -117,6 +117,8 @@ void BarItem::paint(ui::Painter &painter)
 {
     m_bar->platePainted();
     if (m_dragging) {
+        if (!m_bar->glassBackground())
+            return;
         // Held: the compositor's glass lens follows the item; the item only adds
         // the rim light of its own glass drop, so it floats like liquid glass
         // instead of sitting in a dark plate.

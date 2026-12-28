@@ -28,6 +28,7 @@ static const char *const kControlKeys[] = {"MenuBar/ShowWiFi", "MenuBar/ShowBatt
                                            "MenuBar/ShowScreenshot", "MenuBar/ShowTiling"};
 static constexpr bool kControlDefaults[] = {true, true, true, false, true, true, true};
 static const char *const kBackgroundKey = "MenuBar/ShowBackground";
+static const char *const kGlassBackgroundKey = "MenuBar/GlassBackground";
 static const char *const kHeightKey = "MenuBar/Height";
 static const char *const kMagnifiedIconSizeKey = "MenuBar/MagnifiedIconSize";
 static const char *const kGlassTintKey = "MenuBar/GlassTint";
@@ -43,6 +44,7 @@ struct LoadedSettings
 {
     std::array<bool, std::size(kControlDefaults)> shown {};
     bool background = false;
+    bool glassBackground = true;
     int height = MenuBar::kDefaultHeight;
     int magnifiedIconSize = 0;
     double glassTint = 0.5;
@@ -116,6 +118,7 @@ MenuBar::MenuBar(dbus::Connection *sessionBus, dbus::Connection *systemBus, Task
                 for (int i = 0; i < kControlCount; ++i)
                     loaded.shown[i] = settings.boolValue(kControlKeys[i], kControlDefaults[i]);
                 loaded.background = settings.boolValue(kBackgroundKey, false);
+                loaded.glassBackground = settings.boolValue(kGlassBackgroundKey, true);
                 loaded.height = int(std::clamp<int64_t>(settings.intValue(kHeightKey, MenuBar::kDefaultHeight),
                                                         MenuBar::kMinHeight, MenuBar::kMaxHeight));
                 loaded.magnifiedIconSize = int(std::clamp<int64_t>(
@@ -142,6 +145,10 @@ MenuBar::MenuBar(dbus::Connection *sessionBus, dbus::Connection *systemBus, Task
                 if (!m_backgroundSet && loaded.background != m_backgroundShown) {
                     m_backgroundShown = loaded.background;
                     backgroundChanged();
+                }
+                if (!m_glassBackgroundSet && loaded.glassBackground != m_glassBackgroundShown) {
+                    m_glassBackgroundShown = loaded.glassBackground;
+                    glassBackgroundChanged();
                 }
                 bool look = false;
                 if (!m_heightSet && loaded.height != m_height) {
@@ -209,6 +216,8 @@ bool MenuBar::registerServices()
                 },
                 dbus::ArgumentNames{{"control", "shown"}, {}});
         object->addMethod("setBackgroundShown", [this](bool shown) { setBackgroundShown(shown); },
+                          dbus::ArgumentNames{{"shown"}, {}});
+        object->addMethod("setGlassBackgroundShown", [this](bool shown) { setGlassBackgroundShown(shown); },
                           dbus::ArgumentNames{{"shown"}, {}});
         object->addMethod("setHeight", [this](int32_t height) { setHeight(int(height)); },
                           dbus::ArgumentNames{{"height"}, {}});
@@ -293,6 +302,17 @@ void MenuBar::setBackgroundShown(bool shown)
     m_backgroundShown = shown;
     writeSettings(m_settingsPath, [shown](base::Settings &settings) { settings.setValue(kBackgroundKey, shown); });
     backgroundChanged();
+}
+
+void MenuBar::setGlassBackgroundShown(bool shown)
+{
+    m_glassBackgroundSet = true;
+    if (shown == m_glassBackgroundShown)
+        return;
+    m_glassBackgroundShown = shown;
+    writeSettings(m_settingsPath,
+                  [shown](base::Settings &settings) { settings.setValue(kGlassBackgroundKey, shown); });
+    glassBackgroundChanged();
 }
 
 void MenuBar::setHeight(int height)

@@ -990,6 +990,14 @@ add_executable(cutefish-displayctl src/tools/displayctl.cpp)
 target_link_libraries(cutefish-displayctl PRIVATE cutefish-display-ipc Cutefish::ToolkitBase)
 
 option(CUTEFISH_ENABLE_XWAYLAND "Build the native Xwayland frontend" ON)
+# The MacShell greeter (greetd) replaces Cutefish's own lock screen: the power
+# button, the lock shortcuts, the ScreenSaver Lock call and the idle lock end
+# the session so greetd shows the MacShell greeter. The installer passes OFF
+# for --keep-cutefish-greeter and --no-greeter.
+option(CUTEFISH_MACSHELL_GREETER "MacShell greeter replaces the Cutefish lock screen" ON)
+if(CUTEFISH_MACSHELL_GREETER)
+    target_compile_definitions(cutefish-compositor PRIVATE CUTEFISH_MACSHELL_GREETER)
+endif()
 if(CUTEFISH_ENABLE_XWAYLAND)
     find_package(Threads REQUIRED)
     pkg_check_modules(Xcb REQUIRED IMPORTED_TARGET xcb xcb-composite xcb-xfixes xcb-shape xcb-sync xcb-render)

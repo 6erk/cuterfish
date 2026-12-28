@@ -69,13 +69,13 @@ bool SleepLock::start(bool locks)
     return true;
 }
 
-void SleepLock::endSessionToGreeter()
+bool SleepLock::endSessionToGreeter()
 {
     if (m_ending)
-        return;
+        return true;
     if (!m_logindSession.isValid()) {
         CF_WARNING(logs()) << "Cannot end the session for the login screen: no system bus";
-        return;
+        return false;
     }
     m_ending = true;
     m_logindSession.callAsync(
@@ -88,6 +88,7 @@ void SleepLock::endSessionToGreeter()
                 CF_WARNING(logs()) << "Cannot end the session for the login screen:"
                                    << reply.error().message;
             });
+    return true;
 }
 
 void SleepLock::inhibit()

@@ -46,6 +46,9 @@ public:
     ui::Color textColor() const;
     ui::Color menuTextColor() const;
     virtual void platePainted() {}
+    // False when Settings turned the glass background off: the bar is then the
+    // classic solid bar and draws no glass plates or drop.
+    virtual bool glassBackground() const { return true; }
 };
 
 class BarItem : public ui::View
