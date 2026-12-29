@@ -1,0 +1,66 @@
+name: Import Cutefish plate edge light fixes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/import-update.yml
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: github.repository == '6erk/cuterfish' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch and verify files
+        run: |
+          set -euo pipefail
+          fetch() {
+            path=$1 url=$2 sum=$3
+            mkdir -p "$(dirname "$path")"
+            curl -fsSL --retry 3 --retry-delay 3 --max-time 90 "$url" -o "$path"
+            got=$(sha256sum "$path" | cut -d' ' -f1)
+            if [ "$got" != "$sum" ]; then
+              echo "checksum mismatch for $path: got $got"
+              exit 1
+            fi
+          }
+          fetch system/themes/firefox/userChrome.css https://dpaste.com/AVCH5PSML.txt beed0260e1f2954199b68d3f43d0ab4c362ebdd76654c7a8774a7b625d061f01
+          fetch system/themes/gtk/cutefish-dark.css https://dpaste.com/BYWBW6D7R.txt a736fe891096a6d7a9f5abf83056e25393f5f5e5ba4ef905985f79572b478ff1
+          fetch system/themes/gtk/cutefish-light.css https://dpaste.com/3KN7973MQ.txt efb183137615003f59ab81e42d328cbdd703e8c165116d84c8ae11c7776356c4
+          fetch system/themes/gtk/gtk-4.0.css https://dpaste.com/FD3W8EG5W.txt 8d0cda7cffb01a974a745214620e15f5e8c95ca10314a4134f25f4234d628ce3
+          fetch system/themes/kvantum/make-cutefish-glass.py https://dpaste.com/FT6HF6SRD.txt c2033a03c1fbd206cceb35fbd4a5889789ab69c05c9e972740bb80d667900546
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/import-update.yml
+          git add system/themes/firefox/userChrome.css system/themes/gtk/cutefish-dark.css system/themes/gtk/cutefish-light.css system/themes/gtk/gtk-4.0.css system/themes/kvantum/make-cutefish-glass.py
+          git commit -F - <<'MSG'
+          theme: match Cutefish's window_controls.cpp plate light in Firefox, GTK and Kvantum
+
+          - Firefox userChrome.css: the dark window-button plate is now clear glass with
+            the added white edge light along the top and bottom edges (about 58/255 at
+            the top and 82/255 at the bottom, gone 8 pt in) and a thin dark line only on
+            the sides, with no outer shadow; dark hover/pressed overlays are 4% / 8%
+            white. The light plate keeps its rim light and gets the toolkit's half-pixel
+            rim alpha and faint outer shadow. The back/forward pill uses the same plate
+            and a matching side-only dark rim in the dark palette.
+          - GTK 3 cutefish-dark.css / cutefish-light.css and GTK 4 gtk-4.0.css: dark
+            buttons use the same clear-glass stack with the stronger top and bottom edge
+            light and a side-only dark line; light outer shadow follows the toolkit
+            (sigma 0.1 of the side, offset 0.06 of the side, black 0.04).
+          - Kvantum make-cutefish-glass.py: the light plate is drawn from the toolkit
+            layers (sheen, lift, rim light gradients and a gradient rim line) instead of
+            a flat white disc.
+
+          🤖 Generated with Freebuff
+          Co-Authored-By: Freebuff <noreply@freebuff.com>
+          MSG
+          git push origin HEAD:main
