@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# Cuterfish feature library: shared helpers for install.sh and the feature
+# scripts under features/. Source this file; do not run it.
+
+# Where the library lives. A feature script can be run on its own:
+#   bash features/macos-cursors/install.sh
+# lib/common.sh then finds the library root from its own path.
+if [[ -z ${CUTERFISH_LIB:-} ]]; then
+    CUTERFISH_LIB=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+fi
+if [[ -z ${CUTERFISH_ROOT:-} ]]; then
+    CUTERFISH_ROOT=$(cd "$CUTERFISH_LIB/.." && pwd -P)
+fi
+export CUTERFISH_LIB CUTERFISH_ROOT
+
+# Defaults for the settings the library manager passes to every feature.
+: "${CUTERFISH_WORKDIR:=$HOME/cuterfish-build}"
+: "${CUTERFISH_JOBS:=}"
+: "${CUTERFISH_REPO_BASE:=https://github.com/cutefishos}"
+: "${CUTERFISH_YES:=0}"
+: "${CUTERFISH_SKIP_DEPS:=0}"
+: "${CUTERFISH_DRY_RUN:=0}"
+: "${CUTERFISH_MODE:=full}"
+: "${CUTERFISH_XWAYLAND:=1}"
+: "${CUTERFISH_INSTALL_GREETER:=0}"
+: "${CUTERFISH_KEEP_CUTEFISH_GREETER:=0}"
+: "${CUTERFISH_SETUP_DM:=1}"
+: "${CUTERFISH_RUN_TS:=$(date +%Y%m%d-%H%M%S)}"
+: "${CUTERFISH_STATE_DIR:=${XDG_CONFIG_HOME:-$HOME/.config}/cuterfish}"
+: "${CUTERFISH_BACKUP_DIR:=$HOME/.local/share/cutefish-enhancements/backups/$CUTERFISH_RUN_TS}"
+: "${CUTERFISH_ALLOW_ROOT:=0}"
+: "${CUTERFISH_INSTALLED_FEATURES:=}"
+: "${CUTERFISH_FEATURE:=}"
+export CUTERFISH_WORKDIR CUTERFISH_JOBS CUTERFISH_REPO_BASE CUTERFISH_YES CUTERFISH_SKIP_DEPS
+export CUTERFISH_DRY_RUN CUTERFISH_MODE CUTERFISH_XWAYLAND CUTERFISH_INSTALL_GREETER
+export CUTERFISH_KEEP_CUTEFISH_GREETER CUTERFISH_SETUP_DM CUTERFISH_RUN_TS CUTERFISH_STATE_DIR
+export CUTERFISH_BACKUP_DIR CUTERFISH_ALLOW_ROOT CUTERFISH_INSTALLED_FEATURES CUTERFISH_FEATURE
+
+# Make the bundled payload scripts executable on a fresh checkout.
+ensure_payload_exec() {
+    local dir=$1
+    [[ -d $dir ]] || return 0
+    find "$dir" -type f \( -name '*.sh' -o -name 'cutefish-*' -o -name 'cuterfish-*' -o \
+        -name 'macshell-greeter*' -o -name 'apply-*' \) -exec chmod +x {} + 2>/dev/null || true
+}
+
+info()  { printf '==> %s\n' "$*"; }
+step()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+warn()  { printf 'warning: %s\n' "$*" >&2; }
+die()   { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+retry() {
+    local attempt=1
+    until "$@"; do
+        if (( attempt >= 3 )); then
+            return 1
+        fi
+        warn "Command failed (attempt $attempt/3). Retrying in 5 seconds: $*"
+        sleep 5
+        attempt=$(( attempt + 1 ))
+    done
+}
+
+# ---------------------------------------------------------------------------
+# Package manager and root
+# ---------------------------------------------------------------------------
+
+pkg_manager() {
+    local candidate
+    for candidate in pacman apt-get dnf zypper; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+pkg_installed() {
+    case $(pkg_manager || true) in
+        pacman)  pacman -Qq "$1" >/dev/null 2>&1 ;;
+        apt-get) dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed' ;;
+        dnf)     rpm -q "$1" >/dev/null 2>&1 ;;
+        zypper)  rpm -q "$1" >/dev/null 2>&1 ;;
+        *)       return 1 ;;
+    esac
+}
+
+pkg_install() {
+    (( $# > 0 )) || return 0
+    case $(pkg_manager || true) in
+        pacman)  as_root pacman -S --needed --noconfirm "$@" ;;
+        apt-get) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$@" ;;
+        dnf)     as_root dnf install -y "$@" ;;
+        zypper)  as_root zypper --non-interactive install --no-recommends "$@" ;;
+        *)       warn "No supported package manager found; install by hand: $*"; return 1 ;;
+    esac
+}
+
+# Root commands. Normal runs must be a regular user; stdin of a feature script
+# stays usable because sudo only keeps its credentials alive in the background.
+init_root() {
+    if (( EUID == 0 )); then
+        as_root() { "$@"; }
+        return 0
+    fi
+    command -v sudo >/dev/null 2>&1 || die "sudo is not installed."
+    if ! sudo -n true 2>/dev/null; then
+        sudo -v || die "sudo authentication failed."
+    fi
+    ( while kill -0 "$$" 2>/dev/null; do sleep 50; sudo -n true 2>/dev/null || exit 0; done ) &
+    CUTERFISH_SUDO_KEEPALIVE_PID=$!
+    trap 'kill "${CUTERFISH_SUDO_KEEPALIVE_PID:-}" 2>/dev/null || true' EXIT
+    as_root() { sudo "$@"; }
+}
+
+# ---------------------------------------------------------------------------
+# Backups: ~/.local/share/cutefish-enhancements/backups/<stamp>/<feature>/
+# ---------------------------------------------------------------------------
+
+make_backup_dir() {
+    local name=$1
+    local dir="$CUTERFISH_BACKUP_DIR/$name"
+    mkdir -p "$dir"
+    printf '%s\n' "$dir"
+}
+
+backup_path() {
+    local src=$1 dir=$2
+    [[ -e $src || -L $src ]] || return 0
+    mkdir -p "$dir"
+    cp -a "$src" "$dir/" 2>/dev/null || true
+}
+
+# ---------------------------------------------------------------------------
+# Features
+# ---------------------------------------------------------------------------
+
+feature_dir() {
+    printf '%s/features/%s\n' "$CUTERFISH_ROOT" "$1"
+}
+
+# The install order: base desktop first, then the themes, then the login
+# screen and helpers, then the apps. Features not listed here follow by name.
+feature_order() {
+    local id dir
+    for id in desktop glass-theme firefox-glass macshell-greeter app-removal-helper \
+              update-guard macos-cursors cutefish-study cutefish-aeri; do
+        [[ -f $CUTERFISH_ROOT/features/$id/feature.conf ]] && printf '%s\n' "$id"
+    done
+    for dir in "$CUTERFISH_ROOT"/features/*/; do
+        [[ -f $dir/feature.conf ]] || continue
+        id=$(basename "$dir")
+        case " desktop glass-theme firefox-glass macshell-greeter app-removal-helper update-guard macos-cursors cutefish-study cutefish-aeri " in
+            *" $id "*) ;;
+            *) printf '%s\n' "$id" ;;
+        esac
+    done
+}
+
+# Loads a feature.conf into F_ID, F_TITLE, F_SUMMARY, F_CATEGORY, F_DEPENDS,
+# F_RECOMMENDS, F_DEFAULT and F_NEEDS.
+feature_meta() {
+    local id=$1 conf
+    conf="$(feature_dir "$id")/feature.conf"
+    F_ID=$id
+    F_TITLE=$id
+    F_SUMMARY=
+    F_CATEGORY=Other
+    F_DEPENDS=
+    F_RECOMMENDS=
+    F_DEFAULT=no
+    F_NEEDS=
+    [[ -f $conf ]] || return 1
+    # feature.conf is a small KEY="value" file written by the library itself.
+    # shellcheck disable=SC1090
+    source "$conf"
+}
+
+# Is the feature recorded as installed?
+feature_installed() {
+    local id=$1
+    [[ -f $CUTERFISH_STATE_DIR/features.state ]] || return 1
+    grep -q "^$id	" "$CUTERFISH_STATE_DIR/features.state" 2>/dev/null
+}
+
+feature_mark_installed() {
+    local id=$1 date tmp
+    date=$(date '+%Y-%m-%d %H:%M:%S')
+    mkdir -p "$CUTERFISH_STATE_DIR"
+    tmp="$CUTERFISH_STATE_DIR/features.state.tmp.$$"
+    {
+        if [[ -f $CUTERFISH_STATE_DIR/features.state ]]; then
+            grep -v "^$id	" "$CUTERFISH_STATE_DIR/features.state" || true
+        fi
+        printf '%s\t%s\n' "$id" "$date"
+    } > "$tmp" && mv -f "$tmp" "$CUTERFISH_STATE_DIR/features.state"
+}
+
+feature_mark_removed() {
+    local id=$1 tmp
+    [[ -f $CUTERFISH_STATE_DIR/features.state ]] || return 0
+    tmp="$CUTERFISH_STATE_DIR/features.state.tmp.$$"
+    grep -v "^$id	" "$CUTERFISH_STATE_DIR/features.state" > "$tmp" || true
+    mv -f "$tmp" "$CUTERFISH_STATE_DIR/features.state"
+}
+
+# The demo install of a feature: skipped when the manager only prints the plan.
+feature_dry_run() {
+    (( CUTERFISH_DRY_RUN )) || return 1
+    info "dry run: ${CUTERFISH_FEATURE:-$(basename "$(dirname "${BASH_SOURCE[1]}")")} would be installed"
+    return 0
+}
