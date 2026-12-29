@@ -328,8 +328,6 @@ private:
     void onEffectiveVisibilityChanged(bool wasVisible);
     void placeSheets();
     void updateFrame();
-    // A self-decorated app (Aeri) whose own buttons the shell covers.
-    bool wantsCaptionOverlay() const;
     // Hands the surface tree back to the compositor so it outlives this window's node.
     void detachSurfaceNode();
 

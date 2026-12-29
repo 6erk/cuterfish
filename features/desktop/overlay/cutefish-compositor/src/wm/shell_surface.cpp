@@ -39,8 +39,8 @@ constexpr std::chrono::milliseconds kContentAwaitTimeout(100);
 // Apps that insist on drawing their own title bar or title-row buttons on
 // Wayland. Cutefish gives them its own server-side frame instead, so every
 // window has the same title bar and circular window buttons. Aeri is not
-// listed on purpose: it keeps its own title bar and border, and the shell lays
-// its buttons over Aeri's (decoration/caption_overlay).
+// listed on purpose: it keeps its own title bar and draws its own Cutefish
+// window buttons, so the shell adds no frame or overlay to its windows.
 bool usesServerFrame(const std::string &appId)
 {
     std::string id;

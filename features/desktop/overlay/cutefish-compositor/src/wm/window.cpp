@@ -94,11 +94,6 @@ void forEachObserver(Window *window, const std::vector<WindowObserver *> &observ
 
 namespace {
 
-// Aeri's full window sets a 760 x 480 minimum (MIN_SIZE); its mini player and
-// its sign-in window are smaller. The overlay only goes on the full window.
-constexpr int kOverlayMinimumWidth = 700;
-constexpr int kOverlayMinimumHeight = 400;
-
 // Null without a scene.
 scene::Node *surfaceContainer(WindowManager *manager)
 {
@@ -331,12 +326,6 @@ void Window::updateFrame()
         m_frame.reset();
         m_frameOverlay = false;
         m_frame = provider->createFrame(this);
-    } else if (provider && wantsCaptionOverlay()) {
-        if (m_frame && m_frameOverlay)
-            return;
-        m_frame.reset();
-        m_frame = provider->createCaptionOverlay(this);
-        m_frameOverlay = m_frame != nullptr;
     } else {
         if (!m_frame)
             return;
@@ -461,20 +450,6 @@ void Window::updateSurfaceTargetBounds()
     const base::Rect oldBounds = std::exchange(m_surfaceTargetBounds, bounds);
     if (bounds != oldBounds && m_manager)
         m_manager->onWindowTargetBoundsChanged(this, oldBounds, bounds);
-}
-
-bool Window::wantsCaptionOverlay() const
-{
-    if (m_role != WindowRole::Normal || isPopup())
-        return false;
-    if (m_minimumSize.width() < kOverlayMinimumWidth
-        || m_minimumSize.height() < kOverlayMinimumHeight)
-        return false;
-    std::string id;
-    id.reserve(m_applicationId.size());
-    for (const unsigned char c : m_applicationId)
-        id.push_back(static_cast<char>(std::tolower(c)));
-    return id == "ytm-rs" || id == "aeri";
 }
 
 void Window::setMinimumSize(const base::Size &size)
