@@ -133,6 +133,18 @@ def cutefish_indicator(name: str, cx: float, cy: float) -> str:
 
 
 def use_cutefish_titlebar_buttons(svg: str) -> str:
+    # The base fills the five mdi-* indicators with traffic-light dots and reuses
+    # each one once for the disabled state. If a new KvMojaveLight base renames
+    # or drops them, stop instead of silently keeping the old dots.
+    expected = len(CUTEFISH_TITLEBAR_GLYPHS)
+    normals = len(TITLEBAR_DOT.findall(svg))
+    disableds = len(TITLEBAR_DISABLED.findall(svg))
+    if normals != expected or disableds != expected:
+        raise SystemExit(
+            f"KvMojaveLight.svg has {normals} mdi-*-normal indicators and {disableds} "
+            f"mdi-*-disabled copies; expected {expected} of each. "
+            "Update TITLEBAR_DOT and TITLEBAR_DISABLED in make-cutefish-glass.py for this base."
+        )
     first = [True]
 
     def dot(match: re.Match[str]) -> str:

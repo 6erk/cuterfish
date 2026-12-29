@@ -240,6 +240,13 @@ for icon in close minimize maximize restore; do
     target="/usr/share/icons/hicolor/scalable/actions/window-$icon-symbolic.svg"
     backup_any "$target"
     as_root install -Dm644 "$icon_src" "$target"
+    # Flatpak and Snap apps see the user's icon folder, not the host's
+    # /usr/share/icons, so put the same glyphs in the user's hicolor theme.
+    user_hicolor="$TARGET_HOME/.local/share/icons/hicolor/scalable/actions"
+    user_target="$user_hicolor/window-$icon-symbolic.svg"
+    backup_any "$user_target"
+    mkdir -p "$user_hicolor"
+    install -m 644 "$icon_src" "$user_target"
 done
 
 # GTK looks the glyphs up through each theme's icon-theme.cache. A cache built
@@ -250,6 +257,10 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         [[ -d $theme_dir ]] || continue
         as_root gtk-update-icon-cache -f -t "$theme_dir" >/dev/null 2>&1 || true
     done
+    user_hicolor_root="$TARGET_HOME/.local/share/icons/hicolor"
+    if [[ -d $user_hicolor_root ]]; then
+        gtk-update-icon-cache -f -t "$user_hicolor_root" >/dev/null 2>&1 || true
+    fi
 fi
 
 cs_start='/* >>> Cutefish Enhancements window buttons (managed) >>> */'
@@ -345,16 +356,16 @@ fi
 info "Setting Kvantum CutefishGlass as the Qt default for all users"
 kv_theme=/usr/share/Kvantum/CutefishGlass
 kv_base=/usr/share/Kvantum/KvMojaveLight
-if [[ ! -f "$kv_theme/CutefishGlass.kvconfig" ]]; then
-    if [[ -f "$kv_base/KvMojaveLight.svg" && -f "$kv_base/KvMojaveLight.kvconfig" ]]; then
-        python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --base "$kv_base" --out "$stage/CutefishGlass" || \
-            die "Could not build the CutefishGlass Kvantum theme."
-        as_root rm -rf "$kv_theme"
-        as_root install -d "$kv_theme"
-        as_root cp -a "$stage/CutefishGlass/." "$kv_theme/"
-    else
-        warn "Kvantum (KvMojaveLight) is not installed. Run 60-apply-theme.sh first; skipping the Kvantum default."
-    fi
+if [[ -f "$kv_base/KvMojaveLight.svg" && -f "$kv_base/KvMojaveLight.kvconfig" ]]; then
+    # Rebuild every run, as 60-apply-theme.sh does, so a rerun of this script
+    # alone picks up a changed make-cutefish-glass.py.
+    python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --base "$kv_base" --out "$stage/CutefishGlass" || \
+        die "Could not build the CutefishGlass Kvantum theme."
+    as_root rm -rf "$kv_theme"
+    as_root install -d "$kv_theme"
+    as_root cp -a "$stage/CutefishGlass/." "$kv_theme/"
+elif [[ ! -f "$kv_theme/CutefishGlass.kvconfig" ]]; then
+    warn "Kvantum (KvMojaveLight) is not installed. Run 60-apply-theme.sh first; skipping the Kvantum default."
 fi
 
 if [[ -f "$kv_theme/CutefishGlass.kvconfig" ]]; then
