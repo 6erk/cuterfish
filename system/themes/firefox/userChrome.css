@@ -207,8 +207,8 @@
    the toolkit glyphs in ink #0C0C0C (50% while the window is inactive;
    hover restores full ink). Hover adds 4% black to the plate, pressed 8%
    (4% / 8% white in the dark). The glyph is the first background-image
-   layer, like Firefox's
-   own titlebar icons. Its ink is baked into the SVG data URL: Firefox's
+   layer, like Firefox's own titlebar icons. Its ink is baked into the SVG
+   data URL: Firefox's
    SVGContextPaint::IsAllowedForImageFromURI lets -moz-context-properties
    colour only images loaded from chrome:// or resource:// URLs, not data:
    URLs. The titlebar buttons have classes only (titlebar-close, titlebar-min,
@@ -446,12 +446,12 @@
 
 #back-button:not([disabled]):hover > .toolbarbutton-icon,
 #forward-button:not([disabled]):hover > .toolbarbutton-icon {
-  box-shadow: var(--cf-plate-hover), var(--cf-nav-rim), 0 1px 1px rgba(0, 0, 0, 0.04) !important;
+  box-shadow: var(--cf-plate-hover), var(--cf-nav-rim), var(--cf-nav-shadow) !important;
 }
 
 #back-button:not([disabled]):active > .toolbarbutton-icon,
 #forward-button:not([disabled]):active > .toolbarbutton-icon {
-  box-shadow: var(--cf-plate-pressed), var(--cf-nav-rim), 0 1px 1px rgba(0, 0, 0, 0.04) !important;
+  box-shadow: var(--cf-plate-pressed), var(--cf-nav-rim), var(--cf-nav-shadow) !important;
 }
 
 /* Firefox fades the whole button when it is disabled. Cutefish keeps the
