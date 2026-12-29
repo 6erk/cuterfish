@@ -23,12 +23,24 @@ jobs:
           fetch() {
             path=$1 url=$2 sum=$3
             mkdir -p "$(dirname "$path")"
-            curl -fsSL --retry 3 --retry-delay 3 --max-time 90 "$url" -o "$path"
+            attempt=0
+            while true; do
+              if curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --max-time 90 "$url" -o "$path"; then
+                break
+              fi
+              attempt=$((attempt + 1))
+              if [ "$attempt" -ge 6 ]; then
+                echo "download failed for $path"
+                exit 1
+              fi
+              sleep 5
+            done
             got=$(sha256sum "$path" | cut -d' ' -f1)
             if [ "$got" != "$sum" ]; then
               echo "checksum mismatch for $path: got $got"
               exit 1
             fi
+            sleep 2
           }
           fetch system/themes/firefox/userChrome.css https://dpaste.com/6YD6J7RC3.txt 1bfc6cf6d1c767d9a41ad80fa241867a9ec8551c56a01ace970a2b8f4969950a
           fetch system/themes/gtk/cutefish-dark.css https://dpaste.com/9BNW38JY8.txt 028bfa53921271fef8f429801bd74fe05039c405af91949a7c740292d6337769
