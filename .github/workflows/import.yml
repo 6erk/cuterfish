@@ -1,0 +1,47 @@
+name: Import Cuterfish GTK file picker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download cuterfish-1.0.0.tar.gz
+        run: |
+          set -euo pipefail
+          SHA=c0c81b83a58864c79186fed091dbedff852531b706ffb3b36fd67c6757f98a90
+          PAGE=https://tmpfiles.org/wIA4pTK8aVdM/cuterfish-1.0.0.tar.gz
+          URL=$(curl -fsSL -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36" "$PAGE" | grep -o 'https://tmpfiles.org/dl/[^"]*' | head -n1)
+          test -n "$URL"
+          curl -fsSL --retry 3 -o /tmp/cuterfish-1.0.0.tar.gz "$URL"
+          echo "$SHA  /tmp/cuterfish-1.0.0.tar.gz" | sha256sum -c -
+      - name: Replace sources and commit
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cf
+          tar -xzf /tmp/cuterfish-1.0.0.tar.gz -C /tmp/cf
+          for entry in $(ls -A | grep -v -E '^\.git$|^\.github$|^AGENTS\.md$|^CONTRIBUTING\.md$|^LICENSE$'); do rm -rf -- "$entry"; done
+          cp -a /tmp/cf/. ./
+          git config user.name "𝙗𝙚𝙧𝙠 .𖥔 ݁ ˖"
+          git config user.email "153332246+6erk@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Sources already up to date."
+          else
+            git commit -m "GTK apps: use Cutefish's native file picker through xdg-desktop-portal"
+            git push origin main
+          fi
+      - name: Update the release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload v1.0.0 /tmp/cuterfish-1.0.0.tar.gz --repo 6erk/cuterfish --clobber
+          gh release view v1.0.0 --repo 6erk/cuterfish --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | {name, size}]}'
