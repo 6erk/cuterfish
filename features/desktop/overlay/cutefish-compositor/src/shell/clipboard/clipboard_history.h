@@ -80,12 +80,15 @@ public:
     // The body is read first, without blocking.
     void paste(int row);
     void copy(int row);
+    // By store key, not row: a row moves with the picker's search filter,
+    // a key always names the same entry.
+    void copyKey(const std::string &key);
     void remove(int row);
     void clear();
     void toggle();
 
 private:
-    void select(int row, std::function<void()> then);
+    void selectKey(const std::string &key, std::function<void()> then);
 
     base::dbus::Connection *m_bus;
     ClipboardStore m_store;

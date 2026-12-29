@@ -82,7 +82,6 @@ std::vector<SpotlightResult> spotlightHomeResults(Shell &shell, const std::strin
 std::vector<SpotlightResult> spotlightInfoResult(std::string title, std::string subtitle = {});
 
 // Async input parsers.
-std::vector<SpotlightResult> spotlightParseCliphist(const std::string &output);
 std::vector<SpotlightResult> spotlightParseEmoji(const std::string &text);
 std::vector<SpotlightResult> spotlightParseFiles(const std::string &output, const std::string &term);
 

@@ -49,13 +49,6 @@ std::vector<std::string> splitLines(const std::string &text)
     return lines;
 }
 
-bool isDigits(const std::string &text)
-{
-    if (text.empty())
-        return false;
-    return std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
-}
-
 std::string appIcon(const base::DesktopEntry &entry)
 {
     return entry.icon.empty() ? std::string("application-x-executable") : entry.icon;
@@ -629,47 +622,6 @@ std::vector<SpotlightResult> spotlightHomeResults(Shell &shell, const std::strin
     }
     if (results.size() > 8)
         results.resize(8);
-    return results;
-}
-
-std::vector<SpotlightResult> spotlightParseCliphist(const std::string &output)
-{
-    std::vector<SpotlightResult> results;
-    for (const std::string &line : splitLines(output)) {
-        const std::size_t tab = line.find('\t');
-        if (tab == std::string::npos || tab == 0)
-            continue;
-        const std::string id = spotlightTrim(std::string_view(line).substr(0, tab));
-        if (!isDigits(id))
-            continue;
-        std::string preview = spotlightTrim(std::string_view(line).substr(tab + 1));
-        if (preview.empty())
-            continue;
-        const std::string lower = spotlightLower(preview);
-        std::string kind = "Text";
-        std::string glyph = "list";
-        std::string title = spotlightTruncate(preview, 120);
-        if (lower.find("[[ binary data") != std::string::npos || lower.find("binary data") != std::string::npos) {
-            kind = "Image";
-            glyph = "image";
-            title = "Image";
-        } else if (lower.rfind("http://", 0) == 0 || lower.rfind("https://", 0) == 0
-                   || lower.rfind("www.", 0) == 0) {
-            kind = "URL";
-        } else if (preview.size() >= 4 && preview.front() == '#'
-                   && std::all_of(preview.begin() + 1, preview.end(), [](char c) {
-                          return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-                      })) {
-            kind = "Color";
-        }
-        SpotlightResult result;
-        result.kind = SpotlightResult::Kind::Clipboard;
-        result.title = std::move(title);
-        result.subtitle = kind + " · Return to copy";
-        result.glyph = std::move(glyph);
-        result.payload = id;
-        results.push_back(std::move(result));
-    }
     return results;
 }
 

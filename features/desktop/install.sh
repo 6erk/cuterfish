@@ -644,10 +644,12 @@ build_level() {
                 extra_args+=(-DCUTEFISH_MACSHELL_GREETER=OFF)
             fi
             # Spotlight is a Cuterfish addon, chosen on its own in the library:
-            # this build includes it only when the spotlight feature is part of
-            # the same run (the spotlight feature can also switch it on later
-            # in this work directory).
-            if [[ " ${CUTERFISH_INSTALLED_FEATURES:-} " == *" spotlight "* ]]; then
+            # this build includes it when the spotlight feature is part of the
+            # same run, or when it is already recorded as installed, so a
+            # desktop rebuild alone does not drop it (--remove spotlight
+            # switches it off again). The spotlight feature can also switch it
+            # on later in this work directory.
+            if [[ " ${CUTERFISH_INSTALLED_FEATURES:-} " == *" spotlight "* ]] || feature_installed spotlight; then
                 extra_args+=(-DCUTEFISH_SPOTLIGHT=ON)
             else
                 extra_args+=(-DCUTEFISH_SPOTLIGHT=OFF)

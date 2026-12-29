@@ -1396,9 +1396,9 @@ void SpotlightView::Private::copyClipboardEntry(const std::string &id)
 {
     if (id.empty() || !clipboard)
         return;
-    const int row = clipboard->store().indexOf(id);
-    if (row >= 0)
-        clipboard->copy(row);
+    // By key: the picker's search can leave another filter on its model, so a
+    // row would point at a different entry (or none).
+    clipboard->copyKey(id);
 }
 
 void SpotlightView::Private::pickEmoji(const std::string &emoji)

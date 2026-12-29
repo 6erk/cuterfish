@@ -217,9 +217,8 @@ void ClipboardHistory::toggle()
         togglePicker();
 }
 
-void ClipboardHistory::select(int row, std::function<void()> then)
+void ClipboardHistory::selectKey(const std::string &key, std::function<void()> then)
 {
-    const std::string key = m_model.keyAt(row);
     if (key.empty())
         return;
     const uint64_t serial = ++m_selectSerial;
@@ -233,7 +232,7 @@ void ClipboardHistory::select(int row, std::function<void()> then)
 
 void ClipboardHistory::paste(int row)
 {
-    select(row, [this] {
+    selectKey(m_model.keyAt(row), [this] {
         // In this order: the selection, the keyboard back to the
         // application, then the keys.
         if (closePicker)
@@ -245,7 +244,15 @@ void ClipboardHistory::paste(int row)
 
 void ClipboardHistory::copy(int row)
 {
-    select(row, [this] {
+    selectKey(m_model.keyAt(row), [this] {
+        if (closePicker)
+            closePicker();
+    });
+}
+
+void ClipboardHistory::copyKey(const std::string &key)
+{
+    selectKey(key, [this] {
         if (closePicker)
             closePicker();
     });
