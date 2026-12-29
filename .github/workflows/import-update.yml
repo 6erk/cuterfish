@@ -17,36 +17,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Fetch and verify files
+      - name: Apply patch and verify files
         run: |
           set -euo pipefail
-          fetch() {
-            path=$1 url=$2 sum=$3
-            mkdir -p "$(dirname "$path")"
-            attempt=0
-            while true; do
-              if curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --max-time 90 "$url" -o "$path"; then
-                break
-              fi
-              attempt=$((attempt + 1))
-              if [ "$attempt" -ge 6 ]; then
-                echo "download failed for $path"
-                exit 1
-              fi
-              sleep 5
-            done
-            got=$(sha256sum "$path" | cut -d' ' -f1)
-            if [ "$got" != "$sum" ]; then
-              echo "checksum mismatch for $path: got $got"
+          base64 -d > /tmp/import.patch.gz <<'B64'
+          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
+          YjUe/2FB9PSS1/b03ZuzfwENHJ91ayoAAA==
+          B64
+          gunzip -c /tmp/import.patch.gz > /tmp/import.patch
+          git apply --check /tmp/import.patch
+          git apply /tmp/import.patch
+          check() {
+            got=$(sha256sum "$1" | cut -d' ' -f1)
+            if [ "$got" != "$2" ]; then
+              echo "checksum mismatch for $1: got $got"
               exit 1
             fi
-            sleep 2
           }
-          fetch system/themes/firefox/userChrome.css https://dpaste.com/6YD6J7RC3.txt 1bfc6cf6d1c767d9a41ad80fa241867a9ec8551c56a01ace970a2b8f4969950a
-          fetch system/themes/gtk/cutefish-dark.css https://dpaste.com/9BNW38JY8.txt 028bfa53921271fef8f429801bd74fe05039c405af91949a7c740292d6337769
-          fetch system/themes/gtk/cutefish-light.css https://dpaste.com/63M5HXHEQ.txt b3f7bd9cf84316d26f0bf36d6c9b216fa7696a7dc78964bfc95ecb7e044b8f78
-          fetch system/themes/gtk/gtk-4.0.css https://dpaste.com/H9M8YMQ9T.txt cecebf98ce2c6113f6f8b437c61dac1a78836a1ba6a5ffd4b8ba31583c64f2d8
-          fetch system/themes/kvantum/make-cutefish-glass.py https://dpaste.com/DPU669RPS.txt f21255d5b4efc5521fe3f4ec91b4a0475b37d547cd43a566548aa202a89eeae2
+          check system/themes/firefox/userChrome.css 1bfc6cf6d1c767d9a41ad80fa241867a9ec8551c56a01ace970a2b8f4969950a
+          check system/themes/gtk/cutefish-dark.css 028bfa53921271fef8f429801bd74fe05039c405af91949a7c740292d6337769
+          check system/themes/gtk/cutefish-light.css b3f7bd9cf84316d26f0bf36d6c9b216fa7696a7dc78964bfc95ecb7e044b8f78
+          check system/themes/gtk/gtk-4.0.css cecebf98ce2c6113f6f8b437c61dac1a78836a1ba6a5ffd4b8ba31583c64f2d8
+          check system/themes/kvantum/make-cutefish-glass.py f21255d5b4efc5521fe3f4ec91b4a0475b37d547cd43a566548aa202a89eeae2
       - name: Commit and push
         run: |
           set -euo pipefail
