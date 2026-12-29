@@ -306,6 +306,9 @@ if (( ${#SELECTED_ORDER[@]} == 0 )); then
     info "No features selected: nothing to do."
     exit 0
 fi
+for id in "${SELECTED_ORDER[@]}"; do
+    [[ -f $(feature_dir "$id")/install.sh ]] || die "Feature '$id' is listed in the library but its install.sh is missing: $(feature_dir "$id")/install.sh"
+done
 CUTERFISH_INSTALLED_FEATURES=${SELECTED_ORDER[*]}
 export CUTERFISH_INSTALLED_FEATURES
 

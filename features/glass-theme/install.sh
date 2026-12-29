@@ -28,11 +28,9 @@ bash "$system_dir/60-apply-theme.sh" || die "The theme setup failed (see the out
 
 if [[ " $CUTERFISH_INSTALLED_FEATURES " == *" macshell-greeter "* ]]; then
     info "The MacShell login screen is part of this run; SDDM stays as it is."
-elif command -v sddm >/dev/null 2>&1 || [[ -d $system_dir/sddm ]]; then
+else
     info "Installing the SDDM Liquid Glass login theme"
     bash "$system_dir/71-install-sddm-liquid-glass.sh" || warn "The SDDM theme step failed; SDDM keeps its current theme."
-else
-    info "SDDM is not installed; the SDDM theme step was skipped."
 fi
 
 info "Glass theme applied. Log out and back in to see it in every app."

@@ -255,7 +255,12 @@ def status():
 
 def main(argv):
     if len(argv) < 2 or argv[1] in ("-h", "--help"):
-        print(__doc__.strip())
+        print("cuterfish-guard: keeps the Cuterfish changes in place when system updates replace files.\n"
+              "\n"
+              "  cuterfish-guard snapshot [PATH...]   protect files (or whole directories)\n"
+              "  cuterfish-guard forget [PATH...]     stop protecting files (after a feature is removed)\n"
+              "  cuterfish-guard restore              put changed or missing files back\n"
+              "  cuterfish-guard status               list protected files that differ")
         return 0
     cmd = argv[1]
     if cmd == "snapshot":

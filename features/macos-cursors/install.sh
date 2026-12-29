@@ -116,8 +116,8 @@ info "Cutefish cursor theme set to $theme (size $size) in $conf"
 
 # GTK apps (Firefox, file pickers) follow the same setting through gsettings.
 if [[ -x /usr/bin/gsettings && -n ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
-    su -s /bin/sh "$TARGET_USER" -c "gsettings set org.gnome.desktop.interface cursor-theme '$theme'" 2>/dev/null || true
-    su -s /bin/sh "$TARGET_USER" -c "gsettings set org.gnome.desktop.interface cursor-size '$size'" 2>/dev/null || true
+    as_root su -s /bin/sh "$TARGET_USER" -c "gsettings set org.gnome.desktop.interface cursor-theme '$theme'" 2>/dev/null || true
+    as_root su -s /bin/sh "$TARGET_USER" -c "gsettings set org.gnome.desktop.interface cursor-size '$size'" 2>/dev/null || true
 fi
 
 # The MacShell login and lock screen keeps its own copy of the cursor theme;

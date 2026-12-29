@@ -60,7 +60,7 @@ fi
 
 # --- source -----------------------------------------------------------------
 src=${CUTEFISH_STUDY_SRC:-}
-if [[ -z $src && -f $CUTERFISH_ROOT/../cutefish-study/src/CMakeLists.txt ]]; then
+if [[ -z $src && -f $CUTERFISH_ROOT/../cutefish-study/CMakeLists.txt ]]; then
     src=$(cd "$CUTERFISH_ROOT/../cutefish-study" && pwd -P)
 fi
 if [[ -z $src ]]; then
