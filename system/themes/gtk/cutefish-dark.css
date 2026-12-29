@@ -48,12 +48,15 @@ headerbar menubutton > button:active {
   box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-/* Window controls: toolkit window_controls.cpp, dark plate.
-   Body: short horizontal sheen (white 0.012 - 0.05 - 0.012) and a lift
-   towards the bottom (white 0 - 0.085). Edge light inside the top and bottom
-   edges only (white 0.24 along the top, 0.36 along the bottom, fading a few
-   points in), and a half-pixel dark line just outside the sides. Ink glyphs
-   pure white in the active window, 72% when inactive. */
+/* Window controls: toolkit window_controls.cpp, dark plate (paintDarkEdge over
+   an opaque header). Clear glass, no base fill: a short horizontal sheen
+   (white 0.010 - 0.050 - 0.010) and a lift towards the bottom (white
+   0 - 0.08). Added white edge light inside the top and bottom edges only,
+   about 58/255 along the top and 82/255 along the bottom at the edge and
+   gone 8 pt in, here written as alpha-composited white over the dark header
+   (0.276 top, 0.421 bottom at the edge) with the same depth table. A
+   half-pixel dark line only on the sides; no outer shadow. Ink glyphs pure
+   white in the active window, 72% when inactive. */
 window headerbar button.titlebutton.titlebutton,
 window headerbar button.titlebutton.titlebutton:not(.appmenu),
 window .titlebar:not(headerbar) button.titlebutton.titlebutton,
@@ -67,18 +70,25 @@ window headerbar windowcontrols > button.titlebutton {
   background-color: transparent;
   background-image:
     linear-gradient(to bottom,
-      rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.24) 5%,
-      rgba(255, 255, 255, 0.11) 9.5%, rgba(255, 255, 255, 0.04) 14%,
-      rgba(255, 255, 255, 0) 22%,
-      rgba(255, 255, 255, 0) 80%, rgba(255, 255, 255, 0.05) 87%,
-      rgba(255, 255, 255, 0.14) 92%, rgba(255, 255, 255, 0.24) 96%,
-      rgba(255, 255, 255, 0.36) 100%),
+      rgba(255, 255, 255, 0.276) 0%, rgba(255, 255, 255, 0.181) 3.4%,
+      rgba(255, 255, 255, 0.067) 5.7%, rgba(255, 255, 255, 0.052) 8%,
+      rgba(255, 255, 255, 0.038) 10.2%, rgba(255, 255, 255, 0.033) 12.5%,
+      rgba(255, 255, 255, 0.026) 14.8%, rgba(255, 255, 255, 0.021) 17%,
+      rgba(255, 255, 255, 0.014) 19.3%, rgba(255, 255, 255, 0.014) 23.9%,
+      rgba(255, 255, 255, 0.010) 28.4%, rgba(255, 255, 255, 0.005) 33%,
+      rgba(255, 255, 255, 0) 36.4%, rgba(255, 255, 255, 0) 63.6%,
+      rgba(255, 255, 255, 0.005) 71.6%, rgba(255, 255, 255, 0.010) 76.1%,
+      rgba(255, 255, 255, 0.015) 80.7%, rgba(255, 255, 255, 0.021) 85.2%,
+      rgba(255, 255, 255, 0.026) 87.5%, rgba(255, 255, 255, 0.036) 89.8%,
+      rgba(255, 255, 255, 0.046) 92%, rgba(255, 255, 255, 0.056) 94.3%,
+      rgba(255, 255, 255, 0.210) 96.6%, rgba(255, 255, 255, 0.421) 98.9%,
+      rgba(255, 255, 255, 0.421) 100%),
     linear-gradient(to bottom,
-      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.085) 100%),
+      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.08) 75%),
     linear-gradient(to right,
-      rgba(255, 255, 255, 0.012) 0%, rgba(255, 255, 255, 0.05) 50%,
-      rgba(255, 255, 255, 0.012) 100%);
-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.55);
+      rgba(255, 255, 255, 0.010) 0%, rgba(255, 255, 255, 0.050) 50%,
+      rgba(255, 255, 255, 0.010) 100%);
+  box-shadow: inset 0.5px 0 0 rgba(0, 0, 0, 0.33), inset -0.5px 0 0 rgba(0, 0, 0, 0.33);
   color: #ffffff;
   text-shadow: none;
   -gtk-icon-shadow: none;
@@ -110,17 +120,24 @@ window headerbar windowcontrols > button.titlebutton:hover {
   background-image:
     linear-gradient(to bottom, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04)),
     linear-gradient(to bottom,
-      rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.24) 5%,
-      rgba(255, 255, 255, 0.11) 9.5%, rgba(255, 255, 255, 0.04) 14%,
-      rgba(255, 255, 255, 0) 22%,
-      rgba(255, 255, 255, 0) 80%, rgba(255, 255, 255, 0.05) 87%,
-      rgba(255, 255, 255, 0.14) 92%, rgba(255, 255, 255, 0.24) 96%,
-      rgba(255, 255, 255, 0.36) 100%),
+      rgba(255, 255, 255, 0.276) 0%, rgba(255, 255, 255, 0.181) 3.4%,
+      rgba(255, 255, 255, 0.067) 5.7%, rgba(255, 255, 255, 0.052) 8%,
+      rgba(255, 255, 255, 0.038) 10.2%, rgba(255, 255, 255, 0.033) 12.5%,
+      rgba(255, 255, 255, 0.026) 14.8%, rgba(255, 255, 255, 0.021) 17%,
+      rgba(255, 255, 255, 0.014) 19.3%, rgba(255, 255, 255, 0.014) 23.9%,
+      rgba(255, 255, 255, 0.010) 28.4%, rgba(255, 255, 255, 0.005) 33%,
+      rgba(255, 255, 255, 0) 36.4%, rgba(255, 255, 255, 0) 63.6%,
+      rgba(255, 255, 255, 0.005) 71.6%, rgba(255, 255, 255, 0.010) 76.1%,
+      rgba(255, 255, 255, 0.015) 80.7%, rgba(255, 255, 255, 0.021) 85.2%,
+      rgba(255, 255, 255, 0.026) 87.5%, rgba(255, 255, 255, 0.036) 89.8%,
+      rgba(255, 255, 255, 0.046) 92%, rgba(255, 255, 255, 0.056) 94.3%,
+      rgba(255, 255, 255, 0.210) 96.6%, rgba(255, 255, 255, 0.421) 98.9%,
+      rgba(255, 255, 255, 0.421) 100%),
     linear-gradient(to bottom,
-      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.085) 100%),
+      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.08) 75%),
     linear-gradient(to right,
-      rgba(255, 255, 255, 0.012) 0%, rgba(255, 255, 255, 0.05) 50%,
-      rgba(255, 255, 255, 0.012) 100%);
+      rgba(255, 255, 255, 0.010) 0%, rgba(255, 255, 255, 0.050) 50%,
+      rgba(255, 255, 255, 0.010) 100%);
   color: #ffffff;
 }
 
@@ -133,16 +150,23 @@ window headerbar windowcontrols > button.titlebutton:active {
   background-image:
     linear-gradient(to bottom, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)),
     linear-gradient(to bottom,
-      rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.24) 5%,
-      rgba(255, 255, 255, 0.11) 9.5%, rgba(255, 255, 255, 0.04) 14%,
-      rgba(255, 255, 255, 0) 22%,
-      rgba(255, 255, 255, 0) 80%, rgba(255, 255, 255, 0.05) 87%,
-      rgba(255, 255, 255, 0.14) 92%, rgba(255, 255, 255, 0.24) 96%,
-      rgba(255, 255, 255, 0.36) 100%),
+      rgba(255, 255, 255, 0.276) 0%, rgba(255, 255, 255, 0.181) 3.4%,
+      rgba(255, 255, 255, 0.067) 5.7%, rgba(255, 255, 255, 0.052) 8%,
+      rgba(255, 255, 255, 0.038) 10.2%, rgba(255, 255, 255, 0.033) 12.5%,
+      rgba(255, 255, 255, 0.026) 14.8%, rgba(255, 255, 255, 0.021) 17%,
+      rgba(255, 255, 255, 0.014) 19.3%, rgba(255, 255, 255, 0.014) 23.9%,
+      rgba(255, 255, 255, 0.010) 28.4%, rgba(255, 255, 255, 0.005) 33%,
+      rgba(255, 255, 255, 0) 36.4%, rgba(255, 255, 255, 0) 63.6%,
+      rgba(255, 255, 255, 0.005) 71.6%, rgba(255, 255, 255, 0.010) 76.1%,
+      rgba(255, 255, 255, 0.015) 80.7%, rgba(255, 255, 255, 0.021) 85.2%,
+      rgba(255, 255, 255, 0.026) 87.5%, rgba(255, 255, 255, 0.036) 89.8%,
+      rgba(255, 255, 255, 0.046) 92%, rgba(255, 255, 255, 0.056) 94.3%,
+      rgba(255, 255, 255, 0.210) 96.6%, rgba(255, 255, 255, 0.421) 98.9%,
+      rgba(255, 255, 255, 0.421) 100%),
     linear-gradient(to bottom,
-      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.085) 100%),
+      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.08) 75%),
     linear-gradient(to right,
-      rgba(255, 255, 255, 0.012) 0%, rgba(255, 255, 255, 0.05) 50%,
-      rgba(255, 255, 255, 0.012) 100%);
+      rgba(255, 255, 255, 0.010) 0%, rgba(255, 255, 255, 0.050) 50%,
+      rgba(255, 255, 255, 0.010) 100%);
   color: #ffffff;
 }

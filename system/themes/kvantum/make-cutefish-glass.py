@@ -96,8 +96,21 @@ CUTEFISH_TITLEBAR_GLYPHS = {
     "shade": ("M3.267 6.4H10.733", "1.12", False),
 }
 
+# The light plate of cutefish-toolkit/src/ui/window_controls.cpp
+# (paintPlateBody): a horizontal sheen, a lift towards the bottom, the white
+# rim light inside the top and bottom edges, and the half-pixel dark rim
+# line that is darkest at the sides. No flat base disc.
 CUTEFISH_PLATE_GRADIENT = """<defs>
-<linearGradient id="cf-window-plate-light" x1="0" y1="0" x2="0" y2="1">
+<linearGradient id="cf-plate-sheen" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#ffffff" stop-opacity="0.04"/>
+<stop offset="0.5" stop-color="#ffffff" stop-opacity="0.2"/>
+<stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+</linearGradient>
+<linearGradient id="cf-plate-lift" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0.3" stop-color="#ffffff" stop-opacity="0"/>
+<stop offset="0.75" stop-color="#ffffff" stop-opacity="0.32"/>
+</linearGradient>
+<linearGradient id="cf-plate-rim" x1="0" y1="0" x2="0" y2="1">
 <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
 <stop offset="0.035" stop-color="#ffffff" stop-opacity="1"/>
 <stop offset="0.07" stop-color="#ffffff" stop-opacity="0.5"/>
@@ -108,6 +121,11 @@ CUTEFISH_PLATE_GRADIENT = """<defs>
 <stop offset="0.955" stop-color="#ffffff" stop-opacity="0.6"/>
 <stop offset="0.97" stop-color="#ffffff" stop-opacity="1"/>
 <stop offset="1" stop-color="#ffffff" stop-opacity="1"/>
+</linearGradient>
+<linearGradient id="cf-plate-rimline" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#000000" stop-opacity="0.1"/>
+<stop offset="0.5" stop-color="#000000" stop-opacity="0.32"/>
+<stop offset="1" stop-color="#000000" stop-opacity="0.14"/>
 </linearGradient>
 </defs>"""
 
@@ -122,10 +140,11 @@ def cutefish_indicator(name: str, cx: float, cy: float) -> str:
     join = ' stroke-linejoin="round"' if joins else ""
     return (
         f'<g id="mdi-{name}-normal">\n'
-        f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="#ffffff" fill-opacity="0.30"/>\n'
-        f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="url(#cf-window-plate-light)"/>\n'
-        f'<circle cx="{cx:g}" cy="{cy:g}" r="10.75" fill="none" stroke="#000000" '
-        f'stroke-opacity="0.30" stroke-width="0.5"/>\n'
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="url(#cf-plate-sheen)"/>\n'
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="url(#cf-plate-lift)"/>\n'
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="url(#cf-plate-rim)"/>\n'
+        f'<circle cx="{cx:g}" cy="{cy:g}" r="10.75" fill="none" stroke="url(#cf-plate-rimline)" '
+        f'stroke-width="0.5"/>\n'
         f'<path d="{path}" transform="translate({cx - 7:g},{cy - 7:g})" fill="none" '
         f'stroke="#0c0c0c" stroke-width="{width}" stroke-linecap="round"{join}/>\n'
         f'</g>'
