@@ -27,7 +27,7 @@
 #include "base/locale.h"
 #include "base/paths.h"
 #include "base/timer.h"
-#include "cutefish/accounts/account_picture.h"
+#include "cutefish/accounts/user_account.h"
 #include "cutefish/appearance/appearance.h"
 #include "pages/wallpaper/wallpapergrid.h"
 #include "pages/wallpaper/wallpapers.h"
@@ -43,6 +43,7 @@
 #include "ui/theme.h"
 #include "widgets/card.h"
 #include "widgets/formdialog.h"
+#include "widgets/letter_avatar.h"
 #include "widgets/listrow.h"
 #include "widgets/metrics.h"
 #include "widgets/rowcombobox.h"
@@ -61,7 +62,6 @@ namespace settings {
 
 namespace {
 
-constexpr double kFieldWidth = 250;
 constexpr double kColorFieldWidth = 110;
 constexpr const char* kGreeterRoot = "/var/lib/macshell-greeter";
 
@@ -145,14 +145,6 @@ std::string readFileOrEmpty(const std::string& path)
 {
     const std::optional<std::string> contents = cutefish::base::file::read(path);
     return contents ? *contents : std::string();
-}
-
-// The stock Cutefish pictures, as the Users page offers them; the first one
-// is the default picture.
-std::string defaultCutefishPicture()
-{
-    const std::vector<std::string> pictures = cutefish::accounts::presetPictures();
-    return pictures.empty() ? std::string() : pictures.front();
 }
 
 // A view whose only job is to paint over its siblings.
@@ -252,7 +244,7 @@ protected:
     void paint(Painter& painter) override
     {
         if (m_picture->status() != ImageView::Status::Ready)
-            painter.fillEllipse(localRect(), Color::rgb(cutefish::accounts::pictureColor(m_userName)));
+            paintLetterAvatarDisc(painter, localRect(), m_userName);
     }
 
 private:
@@ -260,8 +252,7 @@ private:
     {
         const bool ready = m_picture->status() == ImageView::Status::Ready;
         m_letter->setVisible(!ready);
-        std::string letter = m_userName.empty() ? std::string("?") : m_userName.substr(0, 1);
-        m_letter->setText(upper(std::move(letter)));
+        m_letter->setText(letterAvatarInitial(m_userName));
         requestPaint();
     }
 
@@ -533,194 +524,6 @@ private:
     std::array<RectF, 3> m_chipRects {};
 };
 
-// A stock Cutefish picture in a circle, ringed in the accent colour while it
-// is selected.
-class AvatarTile : public View
-{
-public:
-    explicit AvatarTile(std::string path)
-        : m_path(std::move(path))
-    {
-        m_picture = addChild<ImageView>();
-        m_picture->setFillMode(ImageView::FillMode::PreserveAspectCrop);
-        m_picture->setSourceSize({kPictureSize, kPictureSize});
-        m_picture->setMipmap(true);
-        m_picture->setCornerRadius(kPictureSize / 2);
-        m_picture->setSource(m_path);
-    }
-
-    const std::string& path() const { return m_path; }
-
-    void setSelected(bool selected)
-    {
-        if (selected == m_selected)
-            return;
-        m_selected = selected;
-        requestPaint();
-    }
-
-    std::function<void()> onClicked;
-
-    SizeF sizeHint() const override { return {kSize, kSize}; }
-    bool acceptsPointer() const override { return true; }
-    CursorShape cursorShape() const override { return CursorShape::Pointer; }
-
-protected:
-    void layout() override { m_picture->setGeometry(localRect().adjusted(kInset, kInset, -kInset, -kInset)); }
-
-    void paint(Painter& painter) override
-    {
-        const double ring = m_selected ? 1 : m_hovered ? 0.4 : 0;
-        if (ring > 0) {
-            const RectF bounds = localRect();
-            painter.drawRoundedRect(bounds, {bounds.width / 2, 0, Corners::Circular}, Color::rgb(0).withAlpha(0),
-                                    kRingWidth, Theme::current().highlight.withAlpha(ring));
-        }
-    }
-
-    void pointerEnter() override
-    {
-        m_hovered = true;
-        requestPaint();
-    }
-
-    void pointerLeave() override
-    {
-        m_hovered = false;
-        m_pressed = false;
-        requestPaint();
-    }
-
-    void pointerPress(const PointerEvent& event) override { m_pressed = event.button == MouseButton::Left; }
-
-    void pointerRelease(const PointerEvent& event) override
-    {
-        if (!m_pressed)
-            return;
-        m_pressed = false;
-        if (localRect().contains(event.position) && onClicked)
-            onClicked();
-    }
-
-private:
-    static constexpr double kPictureSize = 56;
-    static constexpr double kRingWidth = 2;
-    static constexpr double kInset = 4;
-    static constexpr double kSize = kPictureSize + 2 * kInset;
-
-    std::string m_path;
-    ImageView* m_picture;
-    bool m_selected = false;
-    bool m_hovered = false;
-    bool m_pressed = false;
-};
-
-// The Cutefish pictures to pick from, or a file of one's own.
-class PictureChoiceDialog : public FormDialog
-{
-public:
-    PictureChoiceDialog(SettingsWindow& parent, std::string currentPath,
-                        std::function<void(const std::string&)> onPicked)
-        : FormDialog(parent, tr("Choose a picture"), 400)
-        , m_onPicked(std::move(onPicked))
-    {
-        // The saved picture may be a copy of a stock one; find the stock
-        // picture by its contents too.
-        const std::string contents = readFileOrEmpty(currentPath);
-        Card* card = content()->addChild<Card>();
-        card->setPadding({metrics::cardHorizontalPadding, metrics::cardHorizontalPadding,
-                          metrics::cardHorizontalPadding, metrics::cardHorizontalPadding});
-        GridLayout* grid = card->addChild<GridLayout>(kColumns);
-        grid->setColumnSpacing(metrics::xs);
-        grid->setRowSpacing(metrics::xs);
-        grid->setLayoutHints({.horizontalAlignment = Alignment::Center});
-
-        for (const std::string& path : cutefish::accounts::presetPictures()) {
-            AvatarTile* tile = grid->addChild<AvatarTile>(path);
-            tile->onClicked = [this, path] { select(path); };
-            m_tiles.push_back(tile);
-            if (m_initial.empty()
-                && (path == currentPath || (!contents.empty() && readFileOrEmpty(path) == contents)))
-                m_initial = path;
-        }
-        if (m_initial.empty())
-            m_initial = currentPath;
-
-        RowLayout* buttons = addButtonRow();
-        buttons->setLayoutHints({.fillWidth = true});
-        // No picture at all: the login screen shows the first letter of the
-        // name in a coloured circle, as it does for a user without a picture.
-        m_noPicture = buttons->addChild<DialogButton>(tr("No Picture"));
-        m_noPicture->setName("loginmanager:noPicture");
-        m_noPicture->onClicked = [this] { select(std::string()); };
-        DialogButton* choose = buttons->addChild<DialogButton>(tr("Choose File…"));
-        choose->setName("loginmanager:chooseFile");
-        choose->onClicked = [this] { chooseFile(); };
-        buttons->addChild<View>()->setLayoutHints({.fillWidth = true});
-        DialogButton* cancel = buttons->addChild<DialogButton>(tr("Cancel"));
-        cancel->setName("loginmanager:pictureCancel");
-        cancel->onClicked = [this] { requestClose(); };
-        m_save = buttons->addChild<DialogButton>(tr("Save"), true);
-        m_save->setName("loginmanager:pictureSave");
-        m_save->onClicked = [this] { save(); };
-
-        select(m_initial);
-    }
-
-    ~PictureChoiceDialog() override = default;
-
-private:
-    static constexpr int kColumns = 5;
-
-    void select(const std::string& path)
-    {
-        m_hasSelection = true;
-        m_selected = path;
-        for (AvatarTile* tile : m_tiles)
-            tile->setSelected(!path.empty() && tile->path() == path);
-        if (m_noPicture)
-            m_noPicture->setPrimary(path.empty());
-        m_save->setEnabled(m_hasSelection && m_selected != m_initial);
-    }
-
-    void chooseFile()
-    {
-        m_chooser = std::make_unique<FileChooser>(window());
-        m_chooser->setMode(FileChooser::Mode::OpenFile);
-        m_chooser->setModal(true);
-        m_chooser->setFilters(
-                {FileChooser::Filter::fromNameFilter(
-                         // TRANSLATORS: keep the ASCII parentheses and the pattern in them unchanged.
-                         format(tr("Image files ({patterns})"),
-                                {{"patterns", "*.jpg *.jpeg *.png *.webp *.bmp *.tif *.tiff *.avif"}})),
-                 // TRANSLATORS: keep the ASCII parentheses and the pattern in them unchanged.
-                 FileChooser::Filter::fromNameFilter(tr("All files (*)"))});
-        m_chooser->setCurrentFolder(cutefish::base::paths::userDirectory(cutefish::base::paths::UserDirectory::Pictures));
-        m_chooser->onAccepted = [this](const std::vector<std::string>& paths, const std::string&) {
-            if (!paths.empty())
-                select(paths.front());
-        };
-        m_chooser->open();
-    }
-
-    void save()
-    {
-        if (!m_hasSelection || !m_onPicked)
-            return;
-        m_onPicked(m_selected);
-        close();
-    }
-
-    std::function<void(const std::string&)> m_onPicked;
-    std::vector<AvatarTile*> m_tiles;
-    std::string m_initial;
-    std::string m_selected;
-    bool m_hasSelection = false;
-    DialogButton* m_noPicture = nullptr;
-    DialogButton* m_save;
-    std::unique_ptr<FileChooser> m_chooser;
-};
-
 // The clock tint colours MacShell offers, as round swatches with a ring on
 // the chosen one.
 class TintSwatches : public View
@@ -804,27 +607,6 @@ private:
     int m_pressed = -1;
 };
 
-// The Account card's picture row: the picture in a circle, its name, and the
-// action that opens the picture chooser.
-class PictureRow : public ListRow
-{
-public:
-    PictureRow()
-        : ListRow(tr("Picture"))
-    {
-        m_avatar = setLeading<RoundAvatar>(24.0);
-        m_value = addContent<Label>(tr("Change…"));
-        m_value->setColor(ColorId::Highlight);
-    }
-
-    void setUserName(std::string name) { m_avatar->setUserName(std::move(name)); }
-    void setPicture(std::string path) { m_avatar->setPicture(std::move(path)); }
-
-private:
-    RoundAvatar* m_avatar;
-    Label* m_value;
-};
-
 class LoginManagerPage : public Page
 {
 public:
@@ -856,7 +638,7 @@ public:
         m_error->setVisible(false);
 
         loadProfile();
-        ensureDefaultPicture();
+        syncAccount();
 
         // ── Live preview ──
         Section* previewSection = content()->addChild<Section>(tr("Preview"));
@@ -866,24 +648,6 @@ public:
         m_preview = previewCard->addChild<LoginPreview>();
         m_preview->setName("loginmanager:preview");
         m_preview->setLayoutHints({.fillWidth = true, .maximumWidth = 480, .horizontalAlignment = Alignment::Center});
-
-        // ── Account ──
-        Section* account = content()->addChild<Section>(tr("Account"));
-        Card* accountCard = account->addChild<Card>(Card::Style::List);
-        TextFieldRow* nameRow = accountCard->addChild<TextFieldRow>(tr("Name"), kFieldWidth);
-        nameRow->setName("loginmanager:name");
-        m_nameField = nameRow->field();
-        m_nameField->setName("loginmanager:nameField");
-        m_nameField->setPlaceholder(tr("Name shown on the login screen"));
-        m_nameField->setText(m_profile.name);
-        m_nameField->onEditingFinished = [this] { setName(m_nameField->text()); };
-
-        PictureRow* pictureRow = accountCard->addChild<PictureRow>();
-        pictureRow->setName("loginmanager:picture");
-        pictureRow->setUserName(m_profile.name);
-        pictureRow->setPicture(m_profile.avatar);
-        pictureRow->onClicked = [this] { choosePicture(); };
-        m_pictureRow = pictureRow;
 
         // ── Login Screen ──
         Section* login = content()->addChild<Section>(tr("Login Screen"));
@@ -1004,6 +768,10 @@ public:
 
         syncControls();
 
+        // The name and picture come from the user's account (Users page):
+        // follow them while the page is open.
+        m_accountChanged = m_account.changed.connect([this] { syncAccount(); });
+
         m_clockTimer.setInterval(std::chrono::seconds(1));
         m_clockTimer.onTimeout = [this] {
             if (m_preview)
@@ -1034,12 +802,8 @@ private:
             return;
         }
         m_root = *parsed;
-        m_profile.name = jsonString(m_root, "name", m_defaultName);
-        m_profile.avatar = jsonString(m_root, "avatar", {});
-        m_avatarKeyPresent = m_root["avatar"].isString();
-        m_avatarNone = jsonBool(m_root, "avatarNone", false);
-        if (m_avatarNone)
-            m_profile.avatar.clear();
+        // The name and picture are the account's (see syncAccount); everything
+        // else is the login screen's own.
         m_profile.wallpaper = jsonString(m_root, "wallpaper", {});
         m_wallpaperSource = jsonString(m_root, "wallpaperSource", {});
         m_wallpaperColor = jsonString(m_root, "wallpaperColor", {});
@@ -1069,29 +833,50 @@ private:
         }
     }
 
-    // Without a picture of its own the login screen uses the default Cutefish
-    // picture: it is copied into the login screen's folder and saved.
-    void ensureDefaultPicture()
+    // The login screen's name and picture are the user's account from the
+    // Users page: the account's display name, and a copy of its picture in the
+    // login screen's folder. With no picture the avatar is empty, so the login
+    // screen shows the name's first letter in the glossy letter avatar.
+    void syncAccount()
     {
+        if (m_user.empty())
+            return;
+        std::string name = trim(m_account.displayName());
+        if (name.empty())
+            name = m_defaultName;
+        std::string avatar;
+        const std::string icon = m_account.iconFileName();
         std::error_code ec;
-        // A login screen without a picture is a choice: keep it, and keep an
-        // explicitly empty avatar too (the login screen shows the letter).
-        if (m_avatarNone || (m_avatarKeyPresent && m_profile.avatar.empty()))
-            return;
-        if (!m_profile.avatar.empty() && std::filesystem::exists(m_profile.avatar, ec))
-            return;
-        const std::string preset = defaultCutefishPicture();
-        if (preset.empty())
-            return;
-        const std::string target = m_dir + "/avatar";
-        std::string error;
-        if (copyIntoProfile(preset, target, error)) {
-            m_profile.avatar = target;
-            if (!saveProfile())
-                m_profile.avatar = preset;
-        } else {
-            m_profile.avatar = preset;
+        if (!icon.empty() && std::filesystem::exists(icon, ec) && !ec && std::filesystem::is_regular_file(icon, ec)
+            && !ec) {
+            const std::string target = m_dir + "/avatar";
+            if (icon == target) {
+                avatar = target;
+            } else {
+                std::string error;
+                if (copyIntoProfile(icon, target, error))
+                    avatar = target;
+            }
         }
+        const std::string savedName = jsonString(m_root, "name", {});
+        const std::string savedAvatar = jsonString(m_root, "avatar", {});
+        const bool savedNone = jsonBool(m_root, "avatarNone", false);
+        ec.clear();
+        const bool same = name == m_profile.name && avatar == m_profile.avatar
+                && std::filesystem::exists(m_path, ec) && savedName == name && savedAvatar == avatar
+                && savedNone == avatar.empty();
+        if (same) {
+            refreshPreview();
+            return;
+        }
+        const LoginProfile previous = m_profile;
+        m_profile.name = name;
+        m_profile.avatar = avatar;
+        if (!saveProfile()) {
+            m_profile = previous;
+            return;
+        }
+        refreshPreview();
     }
 
     bool saveProfile()
@@ -1166,12 +951,6 @@ private:
 
     void syncControls()
     {
-        if (m_nameField)
-            m_nameField->setText(m_profile.name);
-        if (m_pictureRow) {
-            m_pictureRow->setUserName(m_profile.name);
-            m_pictureRow->setPicture(m_profile.avatar);
-        }
         if (m_colorField)
             m_colorField->setText(m_profile.tint);
         if (m_use24h)
@@ -1207,26 +986,6 @@ private:
         m_intensity->setCaptions(solid ? tr("Subtle") : tr("Clear"), solid ? tr("Bright") : tr("Frosted"));
     }
 
-    void setName(std::string name)
-    {
-        name = trim(std::move(name));
-        if (name == m_profile.name) {
-            m_nameField->setText(name);
-            return;
-        }
-        const LoginProfile previous = m_profile;
-        m_profile.name = name;
-        if (!saveProfile()) {
-            m_profile = previous;
-            syncControls();
-            return;
-        }
-        m_nameField->setText(m_profile.name);
-        if (m_pictureRow)
-            m_pictureRow->setUserName(m_profile.name);
-        refreshPreview();
-    }
-
     bool copyIntoProfile(const std::string& source, const std::string& target, std::string& error)
     {
         std::error_code ec;
@@ -1250,64 +1009,6 @@ private:
         }
         ::chmod(target.c_str(), 0644);
         return true;
-    }
-
-    void choosePicture()
-    {
-        m_pictureDialog = std::make_unique<PictureChoiceDialog>(
-                settingsWindow(), m_profile.avatar,
-                [this](const std::string& path) { setAvatar(path); });
-        m_pictureDialog->onClosed = [this] { disposeDialog(m_pictureDialog); };
-        m_pictureDialog->show();
-    }
-
-    void setAvatar(const std::string& source)
-    {
-        if (source.empty()) {
-            // No picture: the login screen shows the single letter of the name.
-            const LoginProfile previous = m_profile;
-            m_profile.avatar.clear();
-            m_avatarNone = true;
-            if (!saveProfile()) {
-                m_avatarNone = false;
-                m_profile = previous;
-                syncControls();
-                return;
-            }
-            if (m_pictureRow) {
-                m_pictureRow->setUserName(m_profile.name);
-                m_pictureRow->setPicture(m_profile.avatar);
-            }
-            refreshPreview();
-            return;
-        }
-        std::error_code ec;
-        if (!std::filesystem::exists(source, ec)
-            || !std::filesystem::is_regular_file(source, ec) || ec) {
-            showError(tr("Picture file not found."));
-            return;
-        }
-        const std::string target = m_dir + "/avatar";
-        if (source != target) {
-            std::string error;
-            if (!copyIntoProfile(source, target, error)) {
-                showError(tr("Could not copy the picture."));
-                return;
-            }
-        }
-        const LoginProfile previous = m_profile;
-        m_profile.avatar = target;
-        m_avatarNone = false;
-        if (!saveProfile()) {
-            m_profile = previous;
-            syncControls();
-            return;
-        }
-        if (m_pictureRow) {
-            m_pictureRow->setUserName(m_profile.name);
-            m_pictureRow->setPicture(m_profile.avatar);
-        }
-        refreshPreview();
     }
 
     // ── Wallpaper: the Wallpaper page's grids, colours and folders ──
@@ -1656,16 +1357,11 @@ private:
     cutefish::base::json::Value m_root;
     std::string m_wallpaperSource;
     std::string m_wallpaperColor;
-    bool m_avatarKeyPresent = false;
-    bool m_avatarNone = false;
-
     std::vector<std::string> m_languageCodes = {"auto", "en", "ru", "es"};
     std::vector<std::string> m_languageLabels;
 
     Footnote* m_error = nullptr;
     LoginPreview* m_preview = nullptr;
-    PictureRow* m_pictureRow = nullptr;
-    TextField* m_nameField = nullptr;
     TextField* m_colorField = nullptr;
     SwitchRow* m_use24h = nullptr;
     RowComboBox* m_languageBox = nullptr;
@@ -1676,6 +1372,8 @@ private:
     SliderRow* m_intensity = nullptr;
     TintSwatches* m_swatches = nullptr;
 
+    cutefish::accounts::UserAccount m_account;
+    cutefish::base::Subscription m_accountChanged;
     cutefish::appearance::Appearance m_appearance;
     cutefish::base::Subscription m_changed;
     cutefish::base::Subscription m_folderImagesChanged;
@@ -1686,7 +1384,6 @@ private:
     std::vector<WallpaperGrid*> m_folderGrids;
     ColorSwatches* m_wallpaperColors = nullptr;
     std::unique_ptr<FileChooser> m_wallpaperChooser;
-    std::unique_ptr<PictureChoiceDialog> m_pictureDialog;
 
     cutefish::base::Timer m_clockTimer;
 };

@@ -57,6 +57,8 @@ public:
     const std::string &folder() const { return m_folder; }
 
     void sync();
+    // Keeps the applications in the open folder jiggling in edit mode.
+    void updateEditJiggle();
     void editName();
     void moveSelection(LaunchpadDirection direction);
     void launchSelected();

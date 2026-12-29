@@ -8,7 +8,6 @@
 
 #include "base/i18n.h"
 #include "base/transform.h"
-#include "cutefish/accounts/account_picture.h"
 #include "ui/animation.h"
 #include "ui/cell_layout.h"
 #include "ui/image_view.h"
@@ -18,6 +17,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 #include "widgets/iconbutton.h"
+#include "widgets/letter_avatar.h"
 #include "widgets/metrics.h"
 
 using namespace cutefish;
@@ -26,9 +26,9 @@ using cutefish::i18n::tr;
 
 namespace settings {
 
-// The account's picture in a circle, or the account's colour where there is
-// none. Hovering dims it under a pencil, as the lock screen's avatar shows its
-// swap arrows, since a click changes the picture.
+// The account's picture in a circle, or the glossy translucent letter avatar
+// where there is none. Hovering dims it under a pencil, as the lock screen's
+// avatar shows its swap arrows, since a click changes the picture.
 class UserAvatar : public View
 {
 public:
@@ -36,7 +36,9 @@ public:
 
     UserAvatar()
     {
-        // Drawn once decoded; the colour shows until then.
+        // The letter avatar shows until a picture has decoded, then the picture
+        // covers it.
+        m_letter = addChild<LetterAvatar>();
         m_picture = addChild<ImageView>();
         m_picture->setCornerRadius(kSize / 2);
         m_picture->onStatusChanged = [this](ImageView::Status) {
@@ -46,14 +48,7 @@ public:
         m_overlay = addChild<EditOverlay>(this);
     }
 
-    void setUserName(const std::string& name)
-    {
-        const Color color = Color::rgb(accounts::pictureColor(name));
-        if (color == m_color)
-            return;
-        m_color = color;
-        requestPaint();
-    }
+    void setUserName(const std::string& name) { m_letter->setUserName(name); }
 
     void setPicture(const std::string& path)
     {
@@ -73,14 +68,9 @@ public:
 protected:
     void layout() override
     {
+        m_letter->setGeometry(localRect());
         m_picture->setGeometry(localRect());
         m_overlay->setGeometry(localRect());
-    }
-
-    void paint(Painter& painter) override
-    {
-        if (!hasPicture())
-            painter.fillEllipse(localRect(), m_color);
     }
 
     void pointerRelease(const PointerEvent& event) override
@@ -137,8 +127,6 @@ private:
         UserAvatar* m_avatar;
     };
 
-    bool hasPicture() const { return m_picture->status() == ImageView::Status::Ready; }
-
     void setHovered(bool hovered)
     {
         Window* window = this->window();
@@ -167,7 +155,7 @@ private:
         m_overlay->requestPaint();
     }
 
-    Color m_color;
+    LetterAvatar* m_letter;
     ImageView* m_picture;
     EditOverlay* m_overlay;
     std::unique_ptr<Animation> m_hoverAnimation;

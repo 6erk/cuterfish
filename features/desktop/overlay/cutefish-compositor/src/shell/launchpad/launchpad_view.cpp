@@ -1044,6 +1044,9 @@ void LaunchpadView::exitEditMode()
     m_editMode = false;
     m_editTimer.stop();
     m_editPhase = 0;
+    // A folder opened in edit mode closes with it; its cells go back to the
+    // normal view with the rest.
+    closeFolder();
     m_checkedIds.clear();
     m_pendingDelete.clear();
     if (m_confirm)
@@ -1083,6 +1086,11 @@ void LaunchpadView::refreshEditUI()
     requestLayout();
 }
 
+double LaunchpadView::editJiggle(const std::string &id) const
+{
+    return m_editMode ? jiggleFor(id, m_editPhase) : 0.0;
+}
+
 void LaunchpadView::updateEditJiggle()
 {
     if (!m_editMode || !m_shown)
@@ -1092,6 +1100,8 @@ void LaunchpadView::updateEditJiggle()
         if (cell->isVisible())
             cell->setJiggle(jiggleFor(id, m_editPhase));
     }
+    // Applications in a folder open for bulk delete jiggle with them.
+    m_folder->updateEditJiggle();
 }
 
 void LaunchpadView::confirmDelete(std::vector<std::string> ids)
@@ -1922,7 +1932,8 @@ void LaunchpadView::launchSelected()
 
 void LaunchpadView::openFolder(const std::string &folder, bool editName)
 {
-    if (m_editMode || isSearching() || !m_launchpad.applications().item(folder))
+    const LaunchpadItem *item = m_launchpad.applications().item(folder);
+    if (isSearching() || !item || !item->isFolder())
         return;
     if (m_menu)
         m_menu->close();
@@ -2201,8 +2212,14 @@ void LaunchpadView::backgroundReleased(ui::PointF position)
 void LaunchpadView::cellClicked(LaunchpadCell *cell, ui::MouseButton button, ui::PointF windowPosition)
 {
     if (m_editMode) {
-        if (button == ui::MouseButton::Left)
-            toggleCellCheck(cell);
+        if (button == ui::MouseButton::Left) {
+            // Bulk delete goes into folders: a click on a folder opens it, and
+            // the applications inside are checked for deletion like the rest.
+            if (cell->isFolder())
+                openFolder(cell->id());
+            else
+                toggleCellCheck(cell);
+        }
         return;
     }
     if (button == ui::MouseButton::Left && cell->isFolder())

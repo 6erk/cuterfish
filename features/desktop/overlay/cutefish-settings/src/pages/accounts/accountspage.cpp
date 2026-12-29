@@ -6,7 +6,9 @@
 #include <unistd.h>
 
 #include "cutefish/accounts/accounts_manager.h"
+#include "cutefish/accounts/user_account.h"
 #include "base/i18n.h"
+#include "base/signal.h"
 #include "pages/accounts/accountorder.h"
 #include "pages/accounts/password.h"
 #include "pages/accounts/passwordchanger.h"
@@ -14,6 +16,7 @@
 #include "pages/accounts/userdetailsdialog.h"
 #include "pages/accounts/userrow.h"
 #include "pages/accounts/userdialogs.h"
+#include "pages/loginmanager/greeter_profile.h"
 #include "ui/dialog_window.h"
 #include "ui/cell_layout.h"
 #include "widgets/card.h"
@@ -72,6 +75,19 @@ private:
             m_users->addChild(std::move(row));
         }
         m_users->setVisible(!accounts.empty());
+        // The login screen's name and picture follow the logged-in user's
+        // account: when the picture changes here, its copy for the login
+        // screen is kept in step at once.
+        for (const auto& account : accounts) {
+            if (account->userId() != int64_t(getuid()))
+                continue;
+            if (m_greeterAccount != account) {
+                m_greeterAccount = account;
+                m_greeterChanged = account->changed.connect([account] { syncGreeterAccount(*account); });
+                syncGreeterAccount(*account);
+            }
+            break;
+        }
         // The details of an account that is gone close with it.
         if (m_details && std::find(accounts.begin(), accounts.end(), m_details->account()) == accounts.end())
             m_details->close();
@@ -136,6 +152,8 @@ private:
 
     accounts::AccountsManager m_manager;
     base::Subscription m_accountsChanged;
+    std::shared_ptr<cutefish::accounts::UserAccount> m_greeterAccount;
+    cutefish::base::Subscription m_greeterChanged;
     Card* m_users;
     std::unique_ptr<UserDetailsDialog> m_details;
     std::unique_ptr<AddUserDialog> m_addUser;

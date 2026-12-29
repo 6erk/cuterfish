@@ -19,6 +19,7 @@
 #include "ui/theme.h"
 #include "ui/window.h"
 #include "widgets/card.h"
+#include "widgets/letter_avatar.h"
 #include "widgets/metrics.h"
 
 using namespace cutefish;
@@ -141,22 +142,21 @@ private:
     bool m_pressed = false;
 };
 
-// The picture the account will have, large, on the account's colour until it
-// is decoded or where there is none.
+// The picture the account will have, large: the picture once decoded, else
+// the glossy translucent letter avatar on the account's colour.
 class PicturePreview : public View
 {
 public:
     static constexpr double kSize = 96;
 
     explicit PicturePreview(const std::string& userName)
-        : m_color(Color::rgb(accounts::pictureColor(userName)))
     {
+        m_letter = addChild<LetterAvatar>(userName);
         m_picture = addChild<ImageView>();
         m_picture->setFillMode(ImageView::FillMode::PreserveAspectCrop);
         m_picture->setSourceSize({kSize, kSize});
         m_picture->setMipmap(true);
         m_picture->setCornerRadius(kSize / 2);
-        m_picture->onStatusChanged = [this](ImageView::Status) { requestPaint(); };
     }
 
     void setPicture(const std::string& path) { m_picture->setSource(path); }
@@ -164,16 +164,14 @@ public:
     SizeF sizeHint() const override { return {kSize, kSize}; }
 
 protected:
-    void layout() override { m_picture->setGeometry(localRect()); }
-
-    void paint(Painter& painter) override
+    void layout() override
     {
-        if (m_picture->status() != ImageView::Status::Ready)
-            painter.fillEllipse(localRect(), m_color);
+        m_letter->setGeometry(localRect());
+        m_picture->setGeometry(localRect());
     }
 
 private:
-    Color m_color;
+    LetterAvatar* m_letter;
     ImageView* m_picture;
 };
 
@@ -211,6 +209,9 @@ PictureDialog::PictureDialog(SettingsWindow& parent, std::shared_ptr<accounts::U
 
     RowLayout* buttons = addButtonRow();
     buttons->setLayoutHints({.fillWidth = true});
+    m_noPicture = buttons->addChild<DialogButton>(tr("No Picture"));
+    m_noPicture->setName("picture:noPicture");
+    m_noPicture->onClicked = [this] { select(std::string()); };
     DialogButton* choose = buttons->addChild<DialogButton>(tr("Choose File…"));
     choose->setName("picture:chooseFile");
     choose->onClicked = [this] { chooseFile(); };
@@ -232,8 +233,10 @@ void PictureDialog::select(const std::string& path)
     m_selected = path;
     m_preview->setPicture(path);
     for (PictureTile* tile : m_tiles)
-        tile->setSelected(tile->path() == path);
-    m_save->setEnabled(!m_selected.empty() && m_selected != m_initial);
+        tile->setSelected(!path.empty() && tile->path() == path);
+    if (m_noPicture)
+        m_noPicture->setPrimary(path.empty());
+    m_save->setEnabled(m_selected != m_initial);
 }
 
 void PictureDialog::chooseFile()
@@ -258,8 +261,17 @@ void PictureDialog::chooseFile()
 
 void PictureDialog::save()
 {
-    if (m_selected.empty())
+    if (m_selected == m_initial)
         return;
+    if (m_selected.empty()) {
+        // No profile picture: the letter avatar. An empty path clears the
+        // account's icon in the accounts service too.
+        m_account->setIconFileName(std::string());
+        if (onPicked)
+            onPicked(std::string());
+        close();
+        return;
+    }
     const bool preset = std::any_of(m_tiles.begin(), m_tiles.end(),
                                     [this](PictureTile* tile) { return tile->path() == m_selected; });
     m_account->setIconFileName(preset ? m_selected : accountPicture(m_selected));

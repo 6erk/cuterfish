@@ -80,6 +80,7 @@ add_library(settings-ui OBJECT
     src/widgets/formdialog.cpp
     src/widgets/iconbutton.cpp
     src/widgets/imageselectionitem.cpp
+    src/widgets/letter_avatar.cpp
     src/widgets/listrow.cpp
     src/widgets/metrics.cpp
     src/widgets/picture.cpp

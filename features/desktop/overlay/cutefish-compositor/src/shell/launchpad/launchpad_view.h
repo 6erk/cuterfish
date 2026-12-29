@@ -83,6 +83,10 @@ public:
     const std::string &draggedId() const { return m_draggedId; }
     bool animatesReorder() const;
     bool isEditMode() const { return m_editMode; }
+    // Whether one of the checked applications in edit mode (in a folder too).
+    bool isCellChecked(const std::string &id) const { return m_checkedIds.count(id) > 0; }
+    // Its jiggle angle in edit mode; 0 otherwise.
+    double editJiggle(const std::string &id) const;
     ui::Menu *menu() const;
     bool isMenuOpen() const;
     // In window coordinates.

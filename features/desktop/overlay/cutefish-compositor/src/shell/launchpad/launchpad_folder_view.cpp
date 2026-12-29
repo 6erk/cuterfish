@@ -303,6 +303,11 @@ void LaunchpadFolderView::sync()
         cell->setBackdrop(backdrop);
         cell->setSlot(0, int(i));
         cell->setDragging(item.id == m_view->draggedId());
+        // Bulk delete inside a folder: the applications show their check badge
+        // and checked state just like those on the main grid.
+        cell->setEditMode(m_view->isEditMode());
+        cell->setChecked(m_view->isCellChecked(item.id));
+        cell->setJiggle(m_view->editJiggle(item.id));
         cell->moveTo(slotPosition(int(i)), animate && placed);
     }
     for (auto it = m_cells.begin(); it != m_cells.end();) {
@@ -323,6 +328,16 @@ void LaunchpadFolderView::sync()
     m_indicator->setDots(pageTotal(), m_currentPage, m_view->animatesReorder());
     requestLayout();
     requestPaint();
+}
+
+void LaunchpadFolderView::updateEditJiggle()
+{
+    if (!isOpen() || !m_view->isEditMode())
+        return;
+    for (const auto &[id, cell] : m_cells) {
+        if (cell->isVisible())
+            cell->setJiggle(m_view->editJiggle(id));
+    }
 }
 
 void LaunchpadFolderView::select(const std::string &id)

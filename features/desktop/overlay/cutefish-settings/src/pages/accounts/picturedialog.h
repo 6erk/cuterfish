@@ -42,6 +42,7 @@ private:
     std::vector<PictureTile*> m_tiles;
     std::string m_initial;
     std::string m_selected;
+    cutefish::ui::DialogButton* m_noPicture = nullptr;
     cutefish::ui::DialogButton* m_save;
     std::unique_ptr<cutefish::ui::FileChooser> m_chooser;
 };
