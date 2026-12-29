@@ -1,0 +1,62 @@
+name: Import Cutefish plate rule cleanup
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/import-update.yml
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    if: github.repository == '6erk/cuterfish' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch and verify files
+        run: |
+          set -euo pipefail
+          fetch() {
+            path=$1 url=$2 sum=$3
+            mkdir -p "$(dirname "$path")"
+            curl -fsSL --retry 3 --retry-delay 3 --max-time 90 "$url" -o "$path"
+            got=$(sha256sum "$path" | cut -d' ' -f1)
+            if [ "$got" != "$sum" ]; then
+              echo "checksum mismatch for $path: got $got"
+              exit 1
+            fi
+          }
+          fetch system/themes/firefox/userChrome.css https://dpaste.com/6YD6J7RC3.txt 1bfc6cf6d1c767d9a41ad80fa241867a9ec8551c56a01ace970a2b8f4969950a
+          fetch system/themes/gtk/cutefish-dark.css https://dpaste.com/9BNW38JY8.txt 028bfa53921271fef8f429801bd74fe05039c405af91949a7c740292d6337769
+          fetch system/themes/gtk/cutefish-light.css https://dpaste.com/63M5HXHEQ.txt b3f7bd9cf84316d26f0bf36d6c9b216fa7696a7dc78964bfc95ecb7e044b8f78
+          fetch system/themes/gtk/gtk-4.0.css https://dpaste.com/H9M8YMQ9T.txt cecebf98ce2c6113f6f8b437c61dac1a78836a1ba6a5ffd4b8ba31583c64f2d8
+          fetch system/themes/kvantum/make-cutefish-glass.py https://dpaste.com/DPU669RPS.txt f21255d5b4efc5521fe3f4ec91b4a0475b37d547cd43a566548aa202a89eeae2
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/import-update.yml
+          git add system/themes/firefox/userChrome.css system/themes/gtk/cutefish-dark.css system/themes/gtk/cutefish-light.css system/themes/gtk/gtk-4.0.css system/themes/kvantum/make-cutefish-glass.py
+          git commit -F - <<'MSG'
+          theme: tidy plate rules: one dark ramp per file, hover overlays, Kvantum ring
+
+          - Firefox userChrome.css: back/forward pill hover and pressed states use the
+            --cf-nav-shadow variable like the resting pill, so the dark pill keeps no
+            outer shadow on hover; comment wrap fix.
+          - GTK 3 cutefish-dark.css and GTK 4 gtk-4.0.css: hover and pressed states use
+            a flat inset white overlay (4% / 8%) in the box-shadow over the side lines
+            instead of repeating the 24-stop edge-light ramp, so the dark plate ramp
+            lives once per file; light outer shadow offset matches Firefox (1.32px).
+          - Kvantum make-cutefish-glass.py: the light plate rim line is an even-odd
+            gradient-filled ring path instead of a gradient stroke, matching the
+            gradient fills used by the KvMojaveLight base artwork.
+
+          🤖 Generated with Freebuff
+          Co-Authored-By: Freebuff <noreply@freebuff.com>
+          MSG
+          git push origin HEAD:main
