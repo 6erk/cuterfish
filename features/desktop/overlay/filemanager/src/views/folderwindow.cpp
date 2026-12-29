@@ -1251,7 +1251,7 @@ void FolderWindow::buildMainMenu()
         model.prepareContextMenu();
         // Without a selection the folder's actions apply to the folder itself;
         // these act on selected items only.
-        static const std::set<std::string> onSelection {"open", "openWith", "showInFolder", "rename",
+        static const std::set<std::string> onSelection {"open", "openWith", "sendViaLocalSend", "showInFolder", "rename",
                                                         "compress", "trash", "restore", "del"};
         for (const ActionRow& row : *actionRows) {
             const FolderModel::Action& action = model.action(row.name);
@@ -1281,6 +1281,7 @@ void FolderWindow::buildMainMenu()
     const size_t open = addAction(file, "open");
     file->setItemKeyEquivalent(open, "Return", 0);
     addAction(file, "openWith");
+    addAction(file, "sendViaLocalSend");
     addAction(file, "showInFolder");
     file->addSeparator();
     const size_t properties = addAction(file, "properties");
