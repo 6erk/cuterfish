@@ -10,9 +10,10 @@
 #   - Cutefish apps and compositor windows: ColoredWindowControls=false, so the
 #     stock Cutefish window-control code draws the glyph plates.
 #   - Environment (system-wide and user): Qt asks for the compositor titlebar
-#     (Cutefish plates), Firefox asks for its own top bar, and GTK/Firefox/
-#     Electron run on Wayland. GTK_CSD is not set: it made GTK and Firefox
-#     draw a second header bar on top of their own.
+#     (Cutefish plates), Firefox asks for its own top bar, GTK/Firefox/
+#     Electron run on Wayland, and GTK apps ask xdg-desktop-portal for file
+#     dialogs so they open Cutefish's own file picker. GTK_CSD is not set: it
+#     made GTK and Firefox draw a second header bar on top of their own.
 #   - GTK 3, GTK 4 and libadwaita: the apps keep their own header. CSS restyles
 #     their existing header window buttons in place with Cutefish's plate
 #     drawing, in the Cutefish order (close, minimize, maximize on the left).
@@ -111,6 +112,9 @@ env_vars=(
     # Firefox draws its own top bar; never ask the compositor for a titlebar.
     MOZ_GTK_TITLEBAR_DECORATION=client
     ELECTRON_OZONE_PLATFORM_HINT=auto
+    # GTK apps ask xdg-desktop-portal for file dialogs, which routes them to
+    # Cutefish's native file picker instead of GTK's built-in chooser.
+    GTK_USE_PORTAL=1
 )
 # Keys that caused a second titlebar or double header bar, or force the
 # system titlebar on Aeri, if they are present from an older setup. GTK_CSD=0
