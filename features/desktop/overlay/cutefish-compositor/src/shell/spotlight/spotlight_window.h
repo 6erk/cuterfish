@@ -19,6 +19,7 @@ class Object;
 
 namespace cutefish::shell {
 
+class ClipboardHistory;
 class ShellWindow;
 
 // The Spotlight overlay window and its org.cutefish.Spotlight service.
@@ -27,7 +28,7 @@ class ShellWindow;
 class SpotlightWindow : public Component
 {
 public:
-    explicit SpotlightWindow(Shell *shell);
+    explicit SpotlightWindow(Shell *shell, ClipboardHistory *clipboard = nullptr);
     ~SpotlightWindow() override;
 
     bool registerService();

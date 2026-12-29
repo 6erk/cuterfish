@@ -22,11 +22,11 @@ constexpr int kCardRadius = 28;
 const base::LogCategory cfSpotlight("cutefish.shell.spotlight");
 } // namespace
 
-SpotlightWindow::SpotlightWindow(Shell *shell)
+SpotlightWindow::SpotlightWindow(Shell *shell, ClipboardHistory *clipboard)
     : m_shell(shell)
 {
     m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Picker);
-    auto view = std::make_unique<SpotlightView>(*shell);
+    auto view = std::make_unique<SpotlightView>(*shell, clipboard);
     m_view = view.get();
     m_view->onCloseRequested = [this] { close(); };
     m_view->onContentChanged = [this] { updateGeometry(); };

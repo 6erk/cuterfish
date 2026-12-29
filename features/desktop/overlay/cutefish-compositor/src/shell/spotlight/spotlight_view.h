@@ -12,6 +12,7 @@
 
 namespace cutefish::shell {
 
+class ClipboardHistory;
 class Shell;
 
 // The Spotlight card: search field, provider tabs, result list/grids and
@@ -27,7 +28,7 @@ public:
         Emoji,
     };
 
-    explicit SpotlightView(Shell &shell);
+    explicit SpotlightView(Shell &shell, ClipboardHistory *clipboard = nullptr);
     ~SpotlightView() override;
 
     // Back to the mode with an empty query; used when the window opens and

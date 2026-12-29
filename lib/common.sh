@@ -144,14 +144,14 @@ feature_dir() {
 # screen and helpers, then the apps. Features not listed here follow by name.
 feature_order() {
     local id dir
-    for id in desktop glass-theme firefox-glass macshell-greeter app-removal-helper \
+    for id in desktop spotlight glass-theme firefox-glass macshell-greeter app-removal-helper \
               update-guard macos-cursors cutefish-study cutefish-aeri; do
         [[ -f $CUTERFISH_ROOT/features/$id/feature.conf ]] && printf '%s\n' "$id"
     done
     for dir in "$CUTERFISH_ROOT"/features/*/; do
         [[ -f $dir/feature.conf ]] || continue
         id=$(basename "$dir")
-        case " desktop glass-theme firefox-glass macshell-greeter app-removal-helper update-guard macos-cursors cutefish-study cutefish-aeri " in
+        case " desktop spotlight glass-theme firefox-glass macshell-greeter app-removal-helper update-guard macos-cursors cutefish-study cutefish-aeri " in
             *" $id "*) ;;
             *) printf '%s\n' "$id" ;;
         esac

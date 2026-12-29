@@ -133,16 +133,18 @@ add_library(cutefish-shell-launchpad-view STATIC
 target_link_libraries(cutefish-shell-launchpad-view PUBLIC cutefish-shell cutefish-shell-launchpad
     cutefish-shell-wallpaper)
 target_link_libraries(cutefish-compositor PRIVATE cutefish-shell-launchpad-view)
-add_library(cutefish-shell-spotlight STATIC
-    src/shell/spotlight/spotlight_search.cpp
-    src/shell/spotlight/spotlight_search.h
-    src/shell/spotlight/spotlight_view.cpp
-    src/shell/spotlight/spotlight_view.h
-    src/shell/spotlight/spotlight_window.cpp
-    src/shell/spotlight/spotlight_window.h
-)
-target_link_libraries(cutefish-shell-spotlight PUBLIC cutefish-shell)
-target_link_libraries(cutefish-compositor PRIVATE cutefish-shell-spotlight)
+if(CUTEFISH_SPOTLIGHT)
+    add_library(cutefish-shell-spotlight STATIC
+        src/shell/spotlight/spotlight_search.cpp
+        src/shell/spotlight/spotlight_search.h
+        src/shell/spotlight/spotlight_view.cpp
+        src/shell/spotlight/spotlight_view.h
+        src/shell/spotlight/spotlight_window.cpp
+        src/shell/spotlight/spotlight_window.h
+    )
+    target_link_libraries(cutefish-shell-spotlight PUBLIC cutefish-shell cutefish-shell-clipboard)
+    target_link_libraries(cutefish-compositor PRIVATE cutefish-shell-spotlight)
+endif()
 find_package(CutefishClients REQUIRED COMPONENTS networkmanager bluez audio)
 add_library(cutefish-shell-controlcenter STATIC
     src/shell/controlcenter/control_center.cpp

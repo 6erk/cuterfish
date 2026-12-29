@@ -476,6 +476,14 @@ ControlCenterView::ControlCenterView(ControlCenterServices &services)
         if (onSoundDetail)
             onSoundDetail();
     };
+    m_sound->onLargeIconClicked = [this] {
+        if (!m_services.hasSink())
+            return;
+        const bool mute = !m_services.muted();
+        m_services.setMuted(mute);
+        if (!mute && m_services.volume() <= 0)
+            m_services.setVolume(0.5);
+    };
     m_sound->slider()->setRange(0, 1, 0.01);
     m_sound->slider()->onMoved = [this](double value) {
         if (!m_services.hasSink())
@@ -629,9 +637,15 @@ void ControlCenterView::refresh()
 
     m_brightness->slider()->setValue(m_services.brightness());
 
+    // A muted sink (the tile's tall speaker, the keyboard's mute key, any
+    // mixer) empties the bar and shows the muted speaker at both ends; the
+    // stored volume returns when it is unmuted.
     const bool sink = m_services.hasSink();
-    m_sound->slider()->setValue(sink ? m_services.volume() : 0);
-    m_sound->slider()->setIcon(panel::artwork(volumeIconName(sink, m_services.volume()), false));
+    const bool muted = sink && m_services.muted();
+    m_sound->slider()->setValue(sink && !muted ? m_services.volume() : 0);
+    m_sound->slider()->setIcon(panel::artwork(volumeIconName(sink, muted ? 0 : m_services.volume()), false));
+    m_sound->setIcons(panel::artwork(muted || !sink ? "audio-volume-muted-symbolic" : "audio-volume-low-symbolic", true),
+                      panel::artwork(muted || !sink ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic", true));
 
     requestLayout();
     if (layoutHeight() != before && onHeightChanged)

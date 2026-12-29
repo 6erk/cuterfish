@@ -172,6 +172,9 @@ public:
     static double titledHeight(const ui::Label *title, double scale);
 
     std::function<void()> onDetail;
+    // A separate module's large icon at the line's high end; a click on it
+    // runs this instead of opening the detail page.
+    std::function<void()> onLargeIconClicked;
 
     bool acceptsPointer() const override { return m_hasDetail || m_module; }
 

@@ -2,7 +2,7 @@
 
 Extra features for **Cutefish 1.0** on Linux. Every feature lives in `features/<name>/` and can be installed on its own, so you pick what you want: all of them, the defaults, or a hand-picked set.
 
-Cuterfish is not a new desktop. It starts from the Cutefish 1.0 projects and adds the Cuterfish overlay on top: a glass menu bar and panels, a built Control Center with standalone glass widgets, an overview, tiling, dock and Launchpad work, notifications, window controls, the MacShell login and lock screen, the Cutefish glass theme for other apps, the bundled MacOS-Like cursors, and two apps in the same look: **Cutefish Study** and **Aeri** (YouTube Music).
+Cuterfish is not a new desktop. It starts from the Cutefish 1.0 projects and adds the Cuterfish overlay on top: a glass menu bar and panels, a built Control Center with standalone glass widgets, an overview, tiling, dock and Launchpad work, notifications, window controls, the MacShell login and lock screen, the Cutefish glass theme for other apps, the bundled MacOS-Like cursors, and two apps in the same look: **Cutefish Study** and **Aeri** (YouTube Music). Spotlight, the search overlay (Meta+Space), is a Cuterfish original and a separate addon: pick `spotlight` together with `desktop`, or add it later.
 
 ## Quick start
 
@@ -34,15 +34,16 @@ Log out and back in (or reboot) after an install, so the desktop, the theme and 
 
 | Feature | Category | Default | What it adds |
 | --- | --- | --- | --- |
-| `desktop` | Desktop | yes | Builds and installs Cutefish 1.0 from source with the Cuterfish overlay: toolkit, framework, icons, core, file manager, terminal, portal, settings, panel, all apps, wallpapers and the compositor. |
+| `desktop` | Desktop | yes | Builds and installs Cutefish 1.0 from source with the Cuterfish overlay: toolkit, framework, icons, core, file manager (zoom in the browser and the file dialog, cards view in the file dialog), terminal, portal, settings, panel, all apps, wallpapers and the compositor. Spotlight is not built unless `spotlight` is selected too. |
+| `spotlight` | Desktop | yes | The Spotlight search overlay (apps, windows, files, calculator and units, actions, the shell's clipboard history, emoji) on one glass card. A Cuterfish original, not part of upstream Cutefish. Rebuilds the compositor with it switched on; `remove.sh` switches it off again. |
 | `glass-theme` | Theme | yes | The Cutefish glass look for the Cutefish apps, GTK 3 and 4 apps, Qt/KDE apps (Kvantum), the window buttons and Firefox, plus the SDDM Liquid Glass login theme. |
 | `firefox-glass` | Theme | yes | The Firefox Glass layout (`userChrome.css`, `userContent.css`, `user.js`) in every Firefox profile. |
 | `macshell-greeter` | Login | yes | The MacShell login and lock screen (greetd + sway + quickshell), its sync helper and autostart entry; greetd becomes the display manager. |
 | `app-removal-helper` | Desktop | yes | `/usr/local/bin/cutefish-uninstall-app` and its narrow sudoers rule for the Launchpad's Delete App actions. |
 | `update-guard` | Maintenance | yes | `cuterfish-guard` with the pacman hook, apt hook and systemd timer, so system updates and Firefox resets cannot undo the installed features. |
 | `macos-cursors` | Theme | yes | The bundled MacOS-Like-Dark and MacOS-Like-Light cursor themes in `/usr/share/icons`; sets the Cutefish cursor to MacOS-Like-Dark. |
-| `cutefish-study` | Apps | yes | Cutefish Study: notes with LaTeX previews, PDF editor, planner and calculator (Qt 6, dark and light). Built from source. |
-| `cutefish-aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look (dark and light theme that follow Cutefish). Built from source. |
+| `cutefish-study` | Apps | yes | Cutefish Study: notes with LaTeX previews, PDF editor, planner and calculator (Qt 6, dark and light, Cutefish glass look). Built from source. |
+| `cutefish-aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look (Cutefish preset, glass round window buttons, sidebar, dark and light themes that follow Cutefish). Built from source. |
 
 Each feature script also runs on its own:
 
@@ -67,7 +68,11 @@ features/desktop/overlay/  the Cuterfish sources that are copied over the clean 
 
 The old all-in-one installer is now the `desktop` feature. It keeps its engine: package lists per package manager (pacman, apt, dnf, zypper), the pinned Skia/PDFium build, libghostty-vt, LZFSE, build levels, and the compositor options. The work directory default is still `~/cuterfish-build`; an existing work directory from the old installer can be reused (`./install.sh --features desktop -d ~/cuterfish-build`).
 
-`features/desktop/overlay/` holds the Cuterfish sources for `cutefish-compositor`, `cutefish-toolkit`, `cutefish-core` and `cutefish-settings`. The current compositor changes are included: the glass look with each Control Center module as its own glass (look packs can still ask for `grouped`), the always-visible level slider knob, the square music module whose cover grows with the tile and with an MPRIS player picker that works with every player, the bigger glass close button on the overview cards, the desk switch strip without the black gap, the tiling grid order that stays put across raises and menus, and a faster right-click plate on the menu bar.
+`features/desktop/overlay/` holds the Cuterfish sources for `cutefish-compositor`, `cutefish-toolkit`, `cutefish-core`, `cutefish-settings` and `filemanager`. The current compositor changes are included: the glass look with each Control Center module as its own glass (look packs can still ask for `grouped`), the always-visible level slider knob, the square music module whose cover grows with the tile and with an MPRIS player picker that works with every player, the bigger glass close button on the overview cards, the desk switch strip without the black gap, the tiling grid order that stays put across raises and menus, a faster right-click plate on the menu bar, the Control Center sound icon that mutes (and a sound bar that follows the mute state, also when the keyboard mute key was used), the viewfinder-with-sparkle screenshot icon, and the Spotlight addon sources (concentric search field, clipboard history from the shell's own `org.cutefish.ClipboardHistory`, drawn clipboard tab). The file manager overlay adds zoom (Ctrl+= / Ctrl+- / Ctrl+0, Ctrl+wheel, the zoom buttons and menu; larger or smaller grid cards, list icons and previews) to the browser and the select-files dialog, and the cards view to the select-files dialog.
+
+### Spotlight addon (`features/spotlight`)
+
+The Spotlight overlay is Cuterfish's own work: upstream Cutefish has no Spotlight, and its files are not in the upstream history. It lives in the compositor's sources under `src/shell/spotlight/` and is compiled through the `CUTEFISH_SPOTLIGHT` CMake option (default `ON`). The desktop feature passes `-DCUTEFISH_SPOTLIGHT=OFF` unless `spotlight` is selected in the same run, so a desktop without the addon has none of it. `features/spotlight/install.sh` switches the option on in the desktop feature's work directory, builds only `cutefish-compositor` (the option is a compile definition on that target only, so the switch rebuilds only its own sources and the Spotlight library), installs `/usr/bin/cutefish-compositor` and snapshots it with the update guard. It needs the desktop feature's work directory; `remove.sh` builds the compositor without it again. The clipboard tab uses the shell's built-in clipboard history (no `cliphist`, `wl-copy` or `wl-paste`).
 
 ### Cursor themes
 

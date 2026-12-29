@@ -643,6 +643,15 @@ build_level() {
             else
                 extra_args+=(-DCUTEFISH_MACSHELL_GREETER=OFF)
             fi
+            # Spotlight is a Cuterfish addon, chosen on its own in the library:
+            # this build includes it only when the spotlight feature is part of
+            # the same run (the spotlight feature can also switch it on later
+            # in this work directory).
+            if [[ " ${CUTERFISH_INSTALLED_FEATURES:-} " == *" spotlight "* ]]; then
+                extra_args+=(-DCUTEFISH_SPOTLIGHT=ON)
+            else
+                extra_args+=(-DCUTEFISH_SPOTLIGHT=OFF)
+            fi
         fi
         if [[ $repo == qt-plugins ]]; then
             qtpaths=$(command -v qtpaths6 || true)
@@ -692,7 +701,7 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
             done
             die "Cloning or updating a Cutefish repository failed. See $WORKDIR/clone-*.log"
         fi
-        for repo in cutefish-toolkit cutefish-settings cutefish-compositor cutefish-core; do
+        for repo in cutefish-toolkit cutefish-settings cutefish-compositor cutefish-core filemanager; do
             apply_overlay "$repo"
         done
 
@@ -748,7 +757,7 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         fi
         # Apply the Cuterfish sources to the projects that are built. The other
         # clones keep the sources of the last install.
-        for repo in cutefish-toolkit cutefish-settings cutefish-compositor cutefish-core; do
+        for repo in cutefish-toolkit cutefish-settings cutefish-compositor cutefish-core filemanager; do
             project="$repo"
             [[ $repo == cutefish-settings ]] && project=settings
             if [[ " ${UPD_REPOS[*]} " == *" $project "* ]]; then
@@ -828,8 +837,9 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         set_new_fp overlay_core
         set_new_fp overlay_settings
         set_new_fp overlay_compositor
+        set_new_fp overlay_filemanager
     else
-        for repo in cutefish-toolkit cutefish-core cutefish-settings cutefish-compositor; do
+        for repo in cutefish-toolkit cutefish-core cutefish-settings cutefish-compositor filemanager; do
             project="$repo"
             [[ $repo == cutefish-settings ]] && project=settings
             if [[ " ${UPD_REPOS[*]} " == *" $project "* ]]; then

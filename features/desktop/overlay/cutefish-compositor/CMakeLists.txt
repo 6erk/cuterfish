@@ -1001,6 +1001,15 @@ if(CUTEFISH_MACSHELL_GREETER)
     # so every target of this project has to see the definition.
     add_compile_definitions(CUTEFISH_MACSHELL_GREETER)
 endif()
+# Spotlight (the Cuterfish search overlay) is an addon: the Cuterfish library's
+# desktop feature builds the compositor with it OFF and its separate
+# `spotlight` feature rebuilds it with it ON.
+option(CUTEFISH_SPOTLIGHT "Spotlight search overlay" ON)
+if(CUTEFISH_SPOTLIGHT)
+    # Only the executable's own sources (compositor_shell.cpp) test the macro,
+    # so switching the addon on or off rebuilds nothing else.
+    target_compile_definitions(cutefish-compositor PRIVATE CUTEFISH_SPOTLIGHT)
+endif()
 if(CUTEFISH_ENABLE_XWAYLAND)
     find_package(Threads REQUIRED)
     pkg_check_modules(Xcb REQUIRED IMPORTED_TARGET xcb xcb-composite xcb-xfixes xcb-shape xcb-sync xcb-render)

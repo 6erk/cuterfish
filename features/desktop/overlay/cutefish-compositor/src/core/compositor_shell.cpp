@@ -76,7 +76,9 @@
 #include "shell/secrets/secret_prompts.h"
 #include "shell/shell.h"
 #include "shell/shell_window.h"
+#if CUTEFISH_SPOTLIGHT
 #include "shell/spotlight/spotlight_window.h"
+#endif
 #include "shell/menubar/device_usage.h"
 #include "shell/menubar/menu_bar.h"
 #include "shell/menubar/menu_bar_window.h"
@@ -835,11 +837,15 @@ void CompositorShell::initShell()
     dockService->applications().hideLaunchpad = [launchpadService] { launchpadService->hide(); };
     dockService->applications().toggleLaunchpad = [launchpadService] { launchpadService->toggle(); };
     dockService->minimizedWindows().hideLaunchpad = [launchpadService] { launchpadService->hide(); };
+#if CUTEFISH_SPOTLIGHT
     auto *spotlightService = m_shell->addComponent(
-            std::make_unique<shell::SpotlightWindow>(m_shell.get()));
+            std::make_unique<shell::SpotlightWindow>(m_shell.get(), &clipboard->history()));
+#endif
     if (m_acceleratorDelegate) {
         m_acceleratorDelegate->launchpadToggle = [launchpadService] { launchpadService->toggle(); };
+#if CUTEFISH_SPOTLIGHT
         m_acceleratorDelegate->spotlightToggle = [spotlightService] { spotlightService->toggle(); };
+#endif
         m_acceleratorDelegate->launchCommand = [launcher = &m_shell->launcher()](
                                                        const std::vector<std::string> &command) {
             launcher->launchCommand(command, {}, {});
@@ -894,7 +900,9 @@ void CompositorShell::initShell()
         secrets->start();
         notifications->registerServices();
         launchpadService->registerService();
+#if CUTEFISH_SPOTLIGHT
         spotlightService->registerService();
+#endif
         menuBarService->registerServices();
     } else if (std::getenv("CUTEFISH_HEADLESS_SCREENSHOT")) {
         // A headless test instance (--no-drm) can be asked for pictures too.

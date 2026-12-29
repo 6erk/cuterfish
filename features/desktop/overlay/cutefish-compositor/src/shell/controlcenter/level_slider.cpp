@@ -553,8 +553,15 @@ void TileSlider::pointerRelease(const ui::PointerEvent &event)
         return;
     m_detailPressed = false;
     const ui::RectF rect = localRect();
-    if (event.position.x >= 0 && event.position.x < rect.width && event.position.y >= 0
-        && event.position.y < rect.height && !m_slider->geometry().contains(event.position) && onDetail)
+    if (event.position.x < 0 || event.position.x >= rect.width || event.position.y < 0
+        || event.position.y >= rect.height)
+        return;
+    if (m_large->isVisible() && m_large->geometry().contains(event.position)) {
+        if (onLargeIconClicked)
+            onLargeIconClicked();
+        return;
+    }
+    if (!m_slider->geometry().contains(event.position) && onDetail)
         onDetail();
 }
 

@@ -27,6 +27,7 @@
 #include "shell/common/file_theme_icon.h"
 #include "shell/common/task_manager.h"
 #include "shell/common/task_windows.h"
+#include "shell/clipboard/clipboard_history.h"
 #include "shell/shell.h"
 #include "shell/spotlight/spotlight_search.h"
 #include "ui/clipboard.h"
@@ -132,7 +133,7 @@ void callService(const char *service, const char *path, const char *interface, c
 
 struct SpotlightView::Private
 {
-    Private(SpotlightView &owner, Shell &shellRef);
+    Private(SpotlightView &owner, Shell &shellRef, ClipboardHistory *clipboardHistory);
 
     SpotlightView &view;
     Shell &shell;
@@ -144,12 +145,9 @@ struct SpotlightView::Private
     int selected = 0;
     int topRow = 0;
 
-    // Clipboard history (cliphist list), refreshed when the panel opens.
-    bool clipLoading = false;
-    bool clipError = false;
-    std::vector<SpotlightResult> clipAll;
-    std::unique_ptr<base::Process> clipProcess;
-    std::string clipOutput;
+    // Clipboard history: the shell's own store (org.cutefish.ClipboardHistory).
+    ClipboardHistory *clipboard = nullptr;
+    base::Subscription clipChanged;
 
     // Emoji (system emoji-test.txt, loaded once on first use).
     bool emojiLoaded = false;
@@ -242,8 +240,8 @@ struct SpotlightView::Private
     // ── query, modes, clipboard, emoji, files ──
     void queryChanged();
     void activateMode(Mode newMode, bool freshOpen);
-    void refreshClipboard();
     void loadEmoji();
+    std::vector<SpotlightResult> clipboardResults() const;
     std::vector<SpotlightResult> filterClipboard();
     void filterEmoji();
     void scheduleFileSearch(const std::string &term);
@@ -270,9 +268,10 @@ struct SpotlightView::Private
     void pickEmoji(const std::string &emoji);
 };
 
-SpotlightView::Private::Private(SpotlightView &owner, Shell &shellRef)
+SpotlightView::Private::Private(SpotlightView &owner, Shell &shellRef, ClipboardHistory *clipboardHistory)
     : view(owner)
     , shell(shellRef)
+    , clipboard(clipboardHistory)
 {
     search = view.addChild<SpotlightField>();
     search->setName("spotlight-search");
@@ -288,7 +287,7 @@ SpotlightView::Private::Private(SpotlightView &owner, Shell &shellRef)
     nav[0].glyph = view.addChild<ui::Icon>("grid", 18);
     nav[1].glyph = view.addChild<ui::Icon>("list", 18);
     nav[2].glyph = view.addChild<ui::Icon>("folder", 18);
-    nav[3].glyph = view.addChild<ui::Icon>("image", 18);
+    // nav[3] is the clipboard: drawn in paint(), as a board with a clip.
     nav[4].theme = view.addChild<ui::ThemeIcon>("face-smile", 18);
 
     for (RowWidgets &row : rows) {
@@ -333,6 +332,11 @@ SpotlightView::Private::Private(SpotlightView &owner, Shell &shellRef)
 
     themeChanged = ui::Theme::changed().connect([this] { applyTheme(); });
     appsChanged = shell.applications().changed.connect([this] { onApplicationsChanged(); });
+    if (clipboard)
+        clipChanged = clipboard->store().changed.connect([this] {
+            if (mode == Mode::Clipboard)
+                rebuild();
+        });
 
     applyTheme();
     rebuild();
@@ -417,7 +421,9 @@ bool SpotlightView::Private::navActive(int index) const
 
 ui::RectF SpotlightView::Private::searchPillRect(double w) const
 {
-    return {kPad + 2, 10, std::max(100.0, w - 2 * kPad - kNavWidth - 14), 44};
+    // Inset by the same kPad on every side as the card's border, so the pill's
+    // corners share the card's centre (radius 28 - 12 = 16): concentric sides.
+    return {kPad, kPad, std::max(100.0, w - 2 * kPad - kNavWidth - kPad), 40};
 }
 
 ui::RectF SpotlightView::Private::navRect(int index, double w) const
@@ -755,17 +761,11 @@ void SpotlightView::Private::activateMode(Mode newMode, bool freshOpen)
     armed.clear();
     if (freshOpen)
         emojiCategory = emojiRecent.empty() ? 1 : 0;
-    if (mode == Mode::Clipboard) {
-        clipLoading = true;
-        clipError = false;
-    }
     search->setPlaceholder(placeholderText());
     if (!search->text().empty())
         search->setText({});
     else
         rebuild();
-    if (mode == Mode::Clipboard)
-        refreshClipboard();
     if (mode == Mode::Emoji) {
         if (!emojiLoaded && !emojiLoading)
             loadEmoji();
@@ -782,41 +782,88 @@ void SpotlightView::Private::onApplicationsChanged()
         rebuild();
 }
 
-void SpotlightView::Private::refreshClipboard()
+std::vector<SpotlightResult> SpotlightView::Private::clipboardResults() const
 {
-    clipLoading = true;
-    clipError = false;
-    clipOutput.clear();
-    auto process = std::make_unique<base::Process>(core::mainLoop());
-    process->onStandardOutput = [this](std::string_view chunk) { clipOutput.append(chunk); };
-    process->onFinished = [this](int exitCode, bool crashed) {
-        clipLoading = false;
-        clipError = crashed || exitCode != 0;
-        clipAll = clipError ? std::vector<SpotlightResult> {} : spotlightParseCliphist(clipOutput);
-        if (mode == Mode::Clipboard)
-            rebuild();
-    };
-    const bool started = process->start("cliphist", {"list"});
-    clipProcess = std::move(process);
-    if (!started) {
-        clipLoading = false;
-        clipError = true;
+    std::vector<SpotlightResult> out;
+    if (!clipboard)
+        return out;
+    const std::vector<ClipboardEntry> &entries = clipboard->store().entries();
+    out.reserve(entries.size());
+    for (const ClipboardEntry &entry : entries) {
+        SpotlightResult result;
+        result.kind = SpotlightResult::Kind::Clipboard;
+        result.payload = entry.key;
+        switch (entry.kind) {
+        case ClipboardEntry::Kind::Text: {
+            // One line: the text's start, with its white space folded.
+            std::string preview;
+            preview.reserve(entry.text.size());
+            bool spaced = false;
+            for (char c : entry.text) {
+                if (c == '\n' || c == '\r' || c == '\t' || c == ' ') {
+                    spaced = true;
+                    continue;
+                }
+                if (spaced && !preview.empty())
+                    preview += ' ';
+                spaced = false;
+                preview += c;
+            }
+            preview = spotlightTrim(preview);
+            if (preview.empty())
+                continue;
+            const std::string lower = spotlightLower(preview);
+            std::string kind = "Text";
+            std::string glyph = "list";
+            if (lower.rfind("http://", 0) == 0 || lower.rfind("https://", 0) == 0
+                || lower.rfind("www.", 0) == 0) {
+                kind = "URL";
+            } else if (preview.size() >= 4 && preview.front() == '#'
+                       && std::all_of(preview.begin() + 1, preview.end(), [](char c) {
+                              return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+                                      || (c >= 'A' && c <= 'F');
+                          })) {
+                kind = "Color";
+            }
+            result.title = spotlightTruncate(preview, 120);
+            result.subtitle = kind + " · Return to copy";
+            result.glyph = std::move(glyph);
+            break;
+        }
+        case ClipboardEntry::Kind::Image:
+            result.title = "Image";
+            result.subtitle = "Image · Return to copy";
+            result.glyph = "image";
+            break;
+        case ClipboardEntry::Kind::Files: {
+            std::string title = "Files";
+            if (entry.files.size() == 1)
+                title = std::filesystem::path(entry.files.front()).filename().string();
+            else if (!entry.files.empty())
+                title = std::to_string(entry.files.size()) + " Files";
+            result.title = spotlightTruncate(title, 120);
+            result.subtitle = entry.files.size() == 1 ? "File · Return to copy" : "Files · Return to copy";
+            result.glyph = "folder";
+            break;
+        }
+        }
+        out.push_back(std::move(result));
     }
-    if (mode == Mode::Clipboard)
-        rebuild();
+    return out;
 }
 
 std::vector<SpotlightResult> SpotlightView::Private::filterClipboard()
 {
-    if (clipLoading && clipAll.empty())
+    if (!clipboard)
+        return spotlightInfoResult("Clipboard history unavailable", "Clipboard");
+    if (!clipboard->store().isLoaded())
         return spotlightInfoResult("Loading Clipboard…", "Clipboard");
-    if (clipError && clipAll.empty())
-        return spotlightInfoResult("Clipboard history unavailable", "Needs cliphist and wl-clipboard");
-    if (clipAll.empty())
+    const std::vector<SpotlightResult> all = clipboardResults();
+    if (all.empty())
         return spotlightInfoResult("Clipboard history is empty", "Clipboard");
     const std::string q = spotlightLower(spotlightTrim(query));
     std::vector<SpotlightResult> out;
-    for (const SpotlightResult &entry : clipAll) {
+    for (const SpotlightResult &entry : all) {
         if (!q.empty()
             && spotlightLower(entry.title + " " + entry.subtitle).find(q) == std::string::npos)
             continue;
@@ -831,12 +878,10 @@ std::vector<SpotlightResult> SpotlightView::Private::filterClipboard()
 
 void SpotlightView::Private::deleteClipboardEntry(const std::string &id)
 {
-    if (id.empty())
+    if (id.empty() || !clipboard)
         return;
-    base::Process::startDetached("sh", {"-c", "printf '%s\\t\\n' \"$1\" | cliphist delete", "sh", id});
-    std::erase_if(clipAll, [&id](const SpotlightResult &entry) { return entry.payload == id; });
-    if (mode == Mode::Clipboard)
-        rebuild();
+    // The store's changed signal rebuilds the list.
+    clipboard->store().remove(id);
 }
 
 void SpotlightView::Private::loadEmoji()
@@ -1349,9 +1394,11 @@ void SpotlightView::Private::copyText(const std::string &text)
 
 void SpotlightView::Private::copyClipboardEntry(const std::string &id)
 {
-    if (id.empty())
+    if (id.empty() || !clipboard)
         return;
-    base::Process::startDetached("sh", {"-c", "cliphist decode \"$1\" | wl-copy", "sh", id});
+    const int row = clipboard->store().indexOf(id);
+    if (row >= 0)
+        clipboard->copy(row);
 }
 
 void SpotlightView::Private::pickEmoji(const std::string &emoji)
@@ -1365,8 +1412,8 @@ void SpotlightView::Private::pickEmoji(const std::string &emoji)
     copyText(emoji);
 }
 
-SpotlightView::SpotlightView(Shell &shell)
-    : d(std::make_unique<Private>(*this, shell))
+SpotlightView::SpotlightView(Shell &shell, ClipboardHistory *clipboard)
+    : d(std::make_unique<Private>(*this, shell, clipboard))
 {
 }
 
@@ -1423,8 +1470,8 @@ void SpotlightView::layout()
         return;
 
     const ui::RectF pill = d->searchPillRect(w);
-    d->search->setGeometry({pill.x + 38, 12, std::max(40.0, pill.width - 48), 40});
-    d->searchIcon->setGeometry({pill.x + 14, 23, 18, 18});
+    d->search->setGeometry({pill.x + 38, pill.y + 2, std::max(40.0, pill.width - 48), pill.height - 4});
+    d->searchIcon->setGeometry({pill.x + 14, pill.y + (pill.height - 18) / 2, 18, 18});
 
     for (int i = 0; i < kNavCount; ++i) {
         const ui::RectF button = d->navRect(i, w);
@@ -1492,13 +1539,24 @@ void SpotlightView::paint(ui::Painter &painter)
                             ui::Color {0, 0, 0, 0}, 1, d->borderColor);
 
     const ui::RectF pill = d->searchPillRect(w);
-    painter.drawRoundedRect(pill, {22, 0, ui::themeCorners()}, d->searchFill);
+    painter.drawRoundedRect(pill, {16, 0, ui::themeCorners()}, d->searchFill);
     if (d->search->hasFocus())
-        painter.strokeRoundedRect(pill, 22, d->highlightColor.withAlpha(0.75), 1, ui::themeCorners());
+        painter.strokeRoundedRect(pill, 16, d->highlightColor.withAlpha(0.75), 1, ui::themeCorners());
 
     for (int i = 0; i < kNavCount; ++i) {
         const ui::RectF button = d->navRect(i, w);
         painter.fillEllipse(button, d->navActive(i) ? d->navActiveFill : d->navFill);
+        if (i == 3) {
+            // Clipboard: a board with its clip and two text lines.
+            const ui::Color ink = d->navActive(3) ? d->selectedTextColor : d->textColor.withAlpha(0.82);
+            const double x = button.x + (kNavButton - 18) / 2;
+            const double y = button.y + (kNavButton - 18) / 2;
+            painter.drawRoundedRect({x + 3, y + 4, 12, 12.5}, {2.4, 0, ui::Corners::Circular},
+                                    ui::Color {0, 0, 0, 0}, 1.5, ink);
+            painter.fillRoundedRect({x + 5.6, y + 1.8, 6.8, 4.2}, 1.8, ink);
+            painter.fillRoundedRect({x + 5.6, y + 9, 6.8, 1.4}, 0.7, ink);
+            painter.fillRoundedRect({x + 5.6, y + 12, 4.4, 1.4}, 0.7, ink);
+        }
     }
 
     const int slot = d->selectedSlot();
