@@ -58,6 +58,32 @@ appears in the Notifications card, the Drop card, and as the first tab of the
 "In motion" gallery. The Files → Drop recording appears in the File manager
 card and in the gallery.
 
+## Editing text and removing tiles (no code needed)
+
+1. Open the site with `?edit` (for example `index.html?edit`) or press
+   **Ctrl+Shift+E**. A button called **✎ Edit site** also sits in the bottom
+   right corner.
+2. The editor panel lists every feature card, quality-of-life tile, repository
+   link, page section and gallery recording. Change the text in the boxes.
+   Clear **Show** to remove that tile or section from the page.
+3. Changes show on the page at once and stay in this browser.
+4. Click **Download edits.js** and put the file in `website/edits.js`
+   (replace the existing one). The site loads `edits.js`, so the changes apply
+   for every visitor and every browser. `edits.js` holds only the changes; the
+   original text stays in `index.html`.
+5. **Reset browser edits** removes the changes made in this browser. To undo a
+   change for everyone, edit or download a new `edits.js` and replace the file.
+
+`edits.js` is a small text file and can also be edited by hand; the comments
+at its top explain the format.
+
+### Edit the HTML directly instead
+
+You can also change text in `index.html` with any text editor. Each feature is
+one `<article class="feature-card">` block; delete the whole block to remove
+the tile. For many changes at once, `tools/edit-text.py` does the same, but the
+editor above does not need a script.
+
 ## Editing feature text
 
 Each feature is one `<article class="feature-card" data-slug="...">` block in
