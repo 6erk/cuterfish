@@ -15,7 +15,6 @@
 import os
 import shutil
 import stat
-import subprocess
 import sys
 
 ROOT = os.environ.get("CUTERFISH_GUARD_ROOT", "/")
@@ -23,8 +22,6 @@ STORE = os.path.join(ROOT, "usr/local/share/cuterfish-guard")
 PRISTINE = os.path.join(STORE, "pristine")
 MANIFEST = os.path.join(STORE, "manifest")
 LOG = os.path.join(ROOT, "var/log/cuterfish-guard.log")
-GREETD_CONFIG = "etc/greetd/config.toml"
-KEEP_GREETER_MARK = "etc/cutefish/keep-cutefish-greeter"
 
 
 def rp(path):
@@ -186,32 +183,6 @@ def restore_one(path, entry):
     return True
 
 
-def restore_greeter():
-    """greetd is the display manager while the MacShell greeter is installed."""
-    if os.path.exists(rp(KEEP_GREETER_MARK)):
-        return
-    cfg = rp(GREETD_CONFIG)
-    if not os.path.isfile(cfg):
-        return
-    try:
-        text = open(cfg, errors="replace").read()
-    except OSError:
-        return
-    if "macshell-greeter" in text:
-        link = rp("etc/systemd/system/display-manager.service")
-        try:
-            target = os.path.basename(os.readlink(link)).replace(".service", "")
-        except OSError:
-            target = ""
-        if target != "greetd":
-            try:
-                subprocess.run(["systemctl", "enable", "--force", "greetd.service"],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError:
-                pass
-            log("display manager set back to greetd (MacShell greeter)")
-
-
 def forget(paths):
     """Drop protected files under PATH (a file or a whole directory)."""
     entries = load_manifest()
@@ -238,7 +209,6 @@ def restore():
             if restore_one(path, entry):
                 fixed += 1
                 log(f"restored /{path.lstrip('/')}")
-    restore_greeter()
     if fixed:
         log(f"{fixed} file(s) restored")
     return 0
