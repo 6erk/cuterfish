@@ -1,0 +1,36 @@
+name: Import website editor
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download payload
+        run: |
+          set -euo pipefail
+          SHA=9d13096021448c0b8580925c1735dafd606559709acda509bf1d2563b0b5e911
+          PAGE=https://tmpfiles.org/wzeowJ37w60h/editor-payload.tgz
+          URL=$(curl -fsSL -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36" "$PAGE" | grep -o 'https://tmpfiles.org/dl/[^"]*' | head -n1)
+          test -n "$URL"
+          curl -fsSL --retry 3 -o /tmp/editor-payload.tgz "$URL"
+          echo "$SHA  /tmp/editor-payload.tgz" | sha256sum -c -
+      - name: Copy website files and commit
+        run: |
+          set -euo pipefail
+          rm -rf website/js website/css website/index.html website/edits.js website/README.md
+          mkdir -p website
+          tar -xzf /tmp/editor-payload.tgz -C website
+          git config user.name "𝙗𝙚𝙧𝙠 .𖥔 ݁ ˖"
+          git config user.email "153332246+6erk@users.noreply.github.com"
+          git add website
+          git status --short website
+          git commit -m "Website editor: edit card text and hide tiles"
+          git push origin main
