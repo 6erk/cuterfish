@@ -133,6 +133,12 @@ if install_sddm && install_theme; then
     # The SDDM login screen is the login screen now; the old marker that kept
     # Cutefish's own greeter in the compositor is no longer needed.
     as_root rm -f /etc/cutefish/keep-cutefish-greeter
+    # Remove the old MacShell greeter pieces: its sync autostart would run at
+    # every login and start a helper that no longer has a login screen.
+    as_root rm -rf /etc/xdg/autostart/macshell-greeter-sync.desktop \
+        /usr/local/bin/macshell-greeter /usr/local/bin/macshell-greeter-sync \
+        /usr/local/bin/macshell-greeter-apply /usr/local/share/macshell-greeter
+    as_root rm -f /etc/greetd/config.toml
     if [[ -x /usr/local/bin/cuterfish-guard ]]; then
         as_root /usr/local/bin/cuterfish-guard forget /etc/cutefish/keep-cutefish-greeter >/dev/null 2>&1 || true
         as_root /usr/local/bin/cuterfish-guard snapshot "$THEME_DEST" /usr/local/bin/cutefish-greeter-sync \
@@ -143,6 +149,7 @@ if install_sddm && install_theme; then
             /usr/share/sddm/themes/cutefish-apple /usr/share/sddm/themes/cutefish-liquid-glass \
             /usr/local/share/macshell-greeter /usr/local/bin/macshell-greeter \
             /usr/local/bin/macshell-greeter-sync /etc/xdg/autostart/macshell-greeter-sync.desktop \
+            /etc/greetd/config.toml \
             >/dev/null 2>&1 || true
     fi
     info "Cutefish login screen is ready. Reboot to see it instead of the MacShell greeter."
