@@ -246,6 +246,42 @@ DESK
     fi
 fi
 
+# --- Drop (Flutter + Rust) --------------------------------------------------
+if selected cutefish-drop; then
+    drop="$SRC/cutefish-drop"
+    if [[ -f $drop/app/pubspec.yaml ]]; then
+        echo "== building cutefish-drop"
+        export PATH="${FLUTTER_ROOT:-$HOME/flutter}/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+        command -v flutter >/dev/null 2>&1 || { echo "flutter is missing (install Flutter 3.41.9 in ~/flutter or set FLUTTER_ROOT)" >&2; exit 1; }
+        command -v cargo >/dev/null 2>&1 || { echo "cargo is missing" >&2; exit 1; }
+        ( cd "$drop/app" && CARGO_BUILD_JOBS="$JOBS" flutter build linux --release ) > "$LOG/build-drop.log" 2>&1 || {
+            tail -30 "$LOG/build-drop.log" >&2; exit 1; }
+        bundle="$drop/app/build/linux/x64/release/bundle"
+        [[ -x $bundle/cutefish-drop ]] || { echo "Drop release bundle not found at $bundle" >&2; exit 1; }
+        st="$STAGE/cutefish-drop"
+        rm -rf "$st"
+        install -d "$st/usr/lib/cutefish-drop" "$st/usr/bin" "$st/usr/share/applications" \
+            "$st/usr/share/icons/hicolor/512x512/apps"
+        cp -a "$bundle/." "$st/usr/lib/cutefish-drop/"
+        ln -s ../lib/cutefish-drop/cutefish-drop "$st/usr/bin/cutefish-drop"
+        icon="$drop/app/assets/img/logo-app-512.png"
+        [[ -f $icon ]] || icon="$drop/app/assets/img/logo-512.png"
+        install -Dm644 "$icon" "$st/usr/share/icons/hicolor/512x512/apps/cutefish-drop.png"
+        cat > "$st/usr/share/applications/cutefish-drop.desktop" <<'DESK'
+[Desktop Entry]
+Type=Application
+Name=Drop
+Comment=Send files to nearby devices
+Exec=cutefish-drop
+Icon=cutefish-drop
+Terminal=false
+Categories=Utility;Network;
+StartupWMClass=org.cutefish.drop
+DESK
+        echo "== staged cutefish-drop"
+    fi
+fi
+
 # --- packages --------------------------------------------------------------
 python3 "$HERE/make-debs.py" --stage "$STAGE" --out "$DEBS"
 echo "Debian packages ready in $DEBS"

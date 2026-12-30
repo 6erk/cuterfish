@@ -535,16 +535,124 @@
     });
   }
 
+  /* ---------- Website edits (website/edits.js) ---------- */
+
+  // Applies window.CUTERFISH_EDITS: card/qol text, hidden tiles and recording captions.
+  // Keys may use the short form ("feature-dock", "feature-dock:desc", "qol-9:title",
+  // "rec:menu-bar/x.mp4:caption") or the prefixed form ("card:feature-dock:desc",
+  // "qol:qol-9", "section:recordings").
+  (function applyEdits() {
+    var edits = window.CUTERFISH_EDITS;
+    if (!edits || typeof edits !== "object") return;
+
+    var text = {};
+    Object.keys(edits.text || {}).forEach(function (key) {
+      var norm = String(key).replace(/^(card|qol|section|repo):/, "");
+      var value = edits.text[key];
+      if (value === undefined || value === null) return;
+      text[norm] = String(value);
+    });
+    function textFor(id, field) {
+      var key = id + ":" + field;
+      return Object.prototype.hasOwnProperty.call(text, key) ? text[key] : undefined;
+    }
+
+    var hidden = {};
+    (edits.hide || []).forEach(function (key) {
+      hidden[String(key).replace(/^(card|qol|section|repo):/, "")] = true;
+    });
+    (edits.unhide || []).forEach(function (key) {
+      delete hidden[String(key).replace(/^(card|qol|section|repo):/, "")];
+    });
+    function isHidden(id) {
+      return hidden[id] === true;
+    }
+
+    function hideElement(el) {
+      el.hidden = true;
+      el.style.display = "none";
+    }
+
+    function setPoints(list, value) {
+      list.innerHTML = "";
+      String(value).split("\n").forEach(function (line) {
+        if (!line.trim()) return;
+        var li = document.createElement("li");
+        li.textContent = line.trim();
+        list.appendChild(li);
+      });
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll(".feature-card"), function (card) {
+      var id = card.id;
+      if (!id) return;
+      var title = textFor(id, "title");
+      if (title !== undefined) {
+        var titleEl = card.querySelector(".feature-top h4") || card.querySelector("h4");
+        if (titleEl) titleEl.textContent = title;
+      }
+      var desc = textFor(id, "desc");
+      if (desc !== undefined) {
+        var descEl = card.querySelector(".feature-desc");
+        if (descEl) descEl.textContent = desc;
+      }
+      var points = textFor(id, "points");
+      if (points !== undefined) {
+        var pointsEl = card.querySelector(".feature-points");
+        if (pointsEl) setPoints(pointsEl, points);
+      }
+      if (isHidden(id)) hideElement(card);
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll(".qol-item"), function (item, i) {
+      var id = item.id || ("qol-" + (i + 1));
+      var title = textFor(id, "title");
+      if (title !== undefined) {
+        var h = item.querySelector("h3");
+        if (h) h.textContent = title;
+      }
+      var desc = textFor(id, "desc");
+      if (desc !== undefined) {
+        var p = item.querySelector("p");
+        if (p) p.textContent = desc;
+      }
+      if (isHidden(id)) hideElement(item);
+    });
+
+    Object.keys(SHOTS).forEach(function (slug) {
+      var entries = SHOTS[slug];
+      if (!Array.isArray(entries)) return;
+      entries.forEach(function (entry) {
+        if (!entry || typeof entry !== "object" || typeof entry.src !== "string") return;
+        var caption = textFor("rec:" + entry.src, "caption");
+        if (caption !== undefined) entry.caption = caption;
+        var tab = textFor("rec:" + entry.src, "tab");
+        if (tab !== undefined) entry.tab = tab;
+        if (isHidden("rec:" + entry.src)) entry.hidden = true;
+      });
+    });
+    RECORDINGS.forEach(function (rec) {
+      if (!rec || typeof rec.src !== "string") return;
+      var caption = textFor("rec:" + rec.src, "caption");
+      if (caption !== undefined) rec.caption = caption;
+      var tab = textFor("rec:" + rec.src, "tab");
+      if (tab !== undefined) rec.tab = tab;
+      if (isHidden("rec:" + rec.src)) rec.hidden = true;
+    });
+  })();
+
   Array.prototype.forEach.call(document.querySelectorAll(".carousel"), initCarousel);
 
   /* ---------- "In motion" recording gallery ---------- */
 
   var motion = document.querySelector(".motion");
-  if (motion && RECORDINGS.length) {
+  if (motion) {
     var tabs = motion.querySelector(".motion-tabs");
+    var motionStage = motion.querySelector(".motion-stage");
     var motionVideo = motion.querySelector(".motion-video");
     var motionCaption = motion.querySelector(".motion-caption");
     var motionCount = motion.querySelector(".motion-count");
+    var motionList = [];
     var motionCurrent = 0;
     var motionVisible = true;
 
@@ -560,9 +668,9 @@
     }
 
     function selectMotion(index, autoplay) {
-      if (!tabs || !motionVideo) return;
-      motionCurrent = (index + RECORDINGS.length) % RECORDINGS.length;
-      var item = RECORDINGS[motionCurrent];
+      if (!tabs || !motionVideo || !motionList.length) return;
+      motionCurrent = ((index % motionList.length) + motionList.length) % motionList.length;
+      var item = motionList[motionCurrent];
       Array.prototype.forEach.call(tabs.children, function (tab, i) {
         var on = i === motionCurrent;
         tab.classList.toggle("is-active", on);
@@ -577,20 +685,38 @@
         motionCaption.textContent = item.caption || "";
         motionCaption.hidden = !item.caption;
       }
-      if (motionCount) motionCount.textContent = (motionCurrent + 1) + " / " + RECORDINGS.length;
+      if (motionCount) motionCount.textContent = (motionCurrent + 1) + " / " + motionList.length;
       if (autoplay && !reduceMotion && motionVisible && !document.hidden) playMotion();
     }
 
-    RECORDINGS.forEach(function (item, i) {
-      var tab = document.createElement("button");
-      tab.type = "button";
-      tab.className = "motion-tab";
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-selected", "false");
-      tab.textContent = item.tab || ("Recording " + (i + 1));
-      tab.addEventListener("click", function () { selectMotion(i, true); });
-      tabs.appendChild(tab);
-    });
+    // Build the tabs from the recordings that edits.js does not hide.
+    function renderMotion() {
+      if (!tabs) return;
+      var keep = motionList[motionCurrent] ? motionList[motionCurrent].src : null;
+      tabs.innerHTML = "";
+      motionList = RECORDINGS.filter(function (item) { return !item.hidden; });
+      if (!motionList.length) {
+        motion.hidden = true;
+        if (motionVideo) motionVideo.pause();
+        return;
+      }
+      motion.hidden = false;
+      motionList.forEach(function (item, i) {
+        var tab = document.createElement("button");
+        tab.type = "button";
+        tab.className = "motion-tab";
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", "false");
+        tab.textContent = item.tab || ("Recording " + (i + 1));
+        tab.addEventListener("click", function () { selectMotion(i, true); });
+        tabs.appendChild(tab);
+      });
+      var index = 0;
+      motionList.forEach(function (item, i) { if (item.src === keep) index = i; });
+      selectMotion(index, true);
+    }
+    window.CUTERFISH_REFRESH_GALLERY = renderMotion;
+    renderMotion();
 
     var motionPrev = motion.querySelector(".motion-btn.prev");
     var motionNext = motion.querySelector(".motion-btn.next");
@@ -600,9 +726,9 @@
     var openMotion = motion.querySelector(".motion-open");
     if (openMotion) {
       openMotion.addEventListener("click", function () {
-        var item = RECORDINGS[motionCurrent];
+        var item = motionList[motionCurrent];
         if (!item) return;
-        ensureLightbox().open(RECORDINGS.map(function (rec) {
+        ensureLightbox().open(motionList.map(function (rec) {
           return {
             src: "screenshots/" + rec.src,
             poster: rec.poster ? "screenshots/" + rec.poster : "",
@@ -614,7 +740,7 @@
       });
     }
 
-    if (typeof IntersectionObserver === "function" && motionVideo) {
+    if (typeof IntersectionObserver === "function" && motionStage) {
       var motionObserver = new IntersectionObserver(function (records) {
         records.forEach(function (record) {
           motionVisible = record.isIntersecting;
@@ -622,7 +748,7 @@
           else playMotion();
         });
       }, { threshold: 0.25 });
-      motionObserver.observe(motionVideo);
+      motionObserver.observe(motionStage);
     }
 
     document.addEventListener("visibilitychange", function () {
@@ -630,8 +756,6 @@
       if (document.hidden) motionVideo.pause();
       else playMotion();
     });
-
-    selectMotion(0, true);
   }
 
   /* ---------- Footer year ---------- */

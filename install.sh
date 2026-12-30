@@ -8,7 +8,7 @@
 #   ./install.sh --list          show every feature and what is installed
 #   ./install.sh --all           install every feature
 #   ./install.sh --features glass-theme,firefox-glass
-#   ./install.sh --remove cutefish-aeri
+#   ./install.sh --remove aeri
 #
 # Run it as your normal user; it calls sudo when a feature needs root.
 # Help: ./install.sh --help
@@ -232,8 +232,17 @@ declare -A SELECTED
 select_all()     { local id; for id in "${ORDER[@]}"; do SELECTED[$id]=1; done; }
 select_default() { local id; for id in "${ORDER[@]}"; do if [[ ${DEFAULT[$id]} == yes ]]; then SELECTED[$id]=1; fi; done; }
 
+normalize_feature_id() {
+    case $1 in
+        cutefish-aeri) printf '%s' aeri ;;
+        cutefish-greeter) printf '%s' greeter ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
 add_with_depends() {
     local id=$1 dep
+    id=$(normalize_feature_id "$id")
     feature_exists "$id" || die "Unknown feature: $id (see --list)."
     [[ -n ${SELECTED[$id]:-} ]] && return 0
     SELECTED[$id]=1
@@ -300,6 +309,7 @@ fi
 if [[ $ACTION == remove ]]; then
     (( ${#REMOVE[@]} > 0 )) || die "--remove needs at least one feature."
     for id in "${REMOVE[@]}"; do
+        id=$(normalize_feature_id "$id")
         feature_exists "$id" || die "Unknown feature: $id (see --list)."
         dir="$(feature_dir "$id")"
         if [[ ! -f $dir/remove.sh ]]; then
@@ -347,7 +357,8 @@ export CUTERFISH_INSTALL_GREETER
 # Resolve (and if needed download) the pre-built Debian 13 packages before
 # the plan, so every feature script gets the same folder.
 if (( CUTERFISH_PREBUILT )) && [[ " ${SELECTED_ORDER[*]} " == *" desktop "* || \
-      " ${SELECTED_ORDER[*]} " == *" spotlight "* || " ${SELECTED_ORDER[*]} " == *" cutefish-aeri "* ]]; then
+      " ${SELECTED_ORDER[*]} " == *" spotlight "* || " ${SELECTED_ORDER[*]} " == *" aeri "* || \
+      " ${SELECTED_ORDER[*]} " == *" drop "* ]]; then
     if (( ! CUTERFISH_DRY_RUN )); then
         CUTERFISH_PREBUILT_DIR=$(prebuilt_ensure) || exit 1
         export CUTERFISH_PREBUILT_DIR

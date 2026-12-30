@@ -353,14 +353,14 @@
               <div class="feature-body">
                 <div class="feature-top">
                   <h4>Aeri &mdash; YouTube Music</h4>
-                  <span class="feature-id">cutefish-aeri</span>
+                  <span class="feature-id">aeri</span>
                 </div>
                 <p class="feature-desc">A fast, native YouTube Music player with the Cutefish look, built on ytm-rs in Rust and egui. No Electron.</p>
                 <ul class="feature-points">
                   <li>Dark and light themes that follow Cutefish; tinted floating sidebar in rail or expanded form, with playlists inside the sidebar.</li>
                   <li>Square sidebar highlight, sidebar toggle right under the close button, rounded cards and a pill player bar.</li>
                   <li>Now playing with Lyrics / Up next, playlists, albums, artists, liked songs and history.</li>
-                  <li>Around 130&nbsp;MB of memory while playing. Installed by <code>cutefish-aeri</code> (default) from a pre-built package on Debian 13; source at <a href="https://github.com/6erk/cutefish-aeri" target="_blank" rel="noopener">6erk/cutefish-aeri</a>.</li>
+                  <li>Around 130&nbsp;MB of memory while playing. Installed by <code>aeri</code> (default) from a pre-built package on Debian 13; source at <a href="https://github.com/6erk/cutefish-aeri" target="_blank" rel="noopener">6erk/cutefish-aeri</a>.</li>
                 </ul>
               </div>
             </article>
@@ -454,7 +454,7 @@
               <div class="feature-body">
                 <div class="feature-top">
                   <h4>Cutefish login screen (SDDM)</h4>
-                  <span class="feature-id">cutefish-greeter</span>
+                  <span class="feature-id">greeter</span>
                 </div>
                 <p class="feature-desc">A MacShell-style Cutefish login screen for SDDM, drawn in QML with real glass over the user&rsquo;s wallpaper.</p>
                 <ul class="feature-points">
@@ -471,7 +471,7 @@
               <div class="feature-body">
                 <div class="feature-top">
                   <h4>Login Manager settings</h4>
-                  <span class="feature-id">cutefish-greeter</span>
+                  <span class="feature-id">greeter</span>
                 </div>
                 <p class="feature-desc">The Login Manager page in Cutefish Settings edits the login screen and shows a live, 1:1 preview of how it will look.</p>
                 <ul class="feature-points">
@@ -648,8 +648,8 @@ cd cuterfish
                 <pre class="code"><code>./install.sh --list                  <span class="c"># what is installed</span>
 ./install.sh --default               <span class="c"># the recommended set</span>
 ./install.sh --all                   <span class="c"># everything</span>
-./install.sh --features spotlight,cutefish-aeri
-./install.sh --remove cutefish-aeri  <span class="c"># remove again</span>
+./install.sh --features spotlight,aeri
+./install.sh --remove aeri  <span class="c"># remove again</span>
 ./install.sh --dry-run --all         <span class="c"># print the plan only</span></code></pre>
               </div>
               <div class="step">
@@ -659,7 +659,7 @@ cd cuterfish
             </div>
             <div class="callout">
               <svg><use href="#i-download"/></svg>
-              <span><strong>Debian 13: no build needed.</strong> The installer downloads the Cuterfish Debian 13 package set and installs it with <code>apt</code>, including the compositor, apps, Spotlight, theme, greeter and Aeri. On other systems the same picker builds from source. Build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>.</span>
+              <span><strong>Debian 13: no build needed.</strong> The installer downloads the Cuterfish Debian 13 package set and installs it with <code>apt</code>, including the compositor, apps, Spotlight, theme, greeter, Aeri, Drop and Apple emojis. On other systems the same picker builds from source. Build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>.</span>
             </div>
           </div>
 
@@ -671,15 +671,17 @@ cd cuterfish
               <li><code>spotlight</code><span>The Meta+Space search overlay: apps, windows, files, calculator and units, actions, clipboard history, emoji.</span><em class="def">default</em></li>
               <li><code>glass-theme</code><span>The glass look for Cutefish, GTK 3/4 and Qt/KDE apps, window buttons and dialogs.</span><em class="def">default</em></li>
               <li><code>firefox-glass</code><span>Firefox Glass in every profile: userChrome.css, userContent.css and user.js.</span><em class="def">default</em></li>
-              <li><code>cutefish-greeter</code><span>SDDM with the Cutefish login theme, cutefish-greeter-sync and the Login Manager settings.</span><em class="def">default</em></li>
+              <li><code>greeter</code><span>SDDM with the Cutefish login theme, cutefish-greeter-sync and the Login Manager settings.</span><em class="def">default</em></li>
               <li><code>app-removal-helper</code><span>The uninstall helper and its sudoers rule for Launchpad Delete and Bulk Delete.</span><em class="def">default</em></li>
               <li><code>update-guard</code><span>cuterfish-guard with pacman hook, apt hook and systemd timer; restores features after updates.</span><em class="def">default</em></li>
               <li><code>macos-cursors</code><span>Bundled MacOS-Like-Dark and MacOS-Like-Light cursors; sets MacOS-Like-Dark as the Cutefish cursor.</span><em class="def">default</em></li>
-              <li><code>cutefish-aeri</code><span>Aeri, the native YouTube Music player in the Cutefish look; pre-built package on Debian 13.</span><em class="def">default</em></li>
+              <li><code>apple-emojis-ttf</code><span>Apple Color Emoji from samuelngs/apple-emoji-ttf, installed system-wide and preferred by fontconfig.</span><em class="def">default</em></li>
+              <li><code>aeri</code><span>Aeri, the native YouTube Music player in the Cutefish look; pre-built package on Debian 13.</span><em class="def">default</em></li>
+              <li><code>drop</code><span>Drop, the local file transfer app (LocalSend fork) with the Cutefish look; pre-built package on Debian 13.</span><em class="def">default</em></li>
             </ul>
             <div class="callout">
               <svg><use href="#i-info"/></svg>
-              <span><strong>Drop</strong> is built from its own repository, <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>, and is part of the Cuterfish desktop experience. Its source and releases live there.</span>
+              <span><strong>Drop</strong> is part of the installer now: <code>./install.sh --features drop</code>. Its source lives at <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>; Debian 13 installs the pre-built package.</span>
             </div>
           </div>
         </div>
@@ -734,6 +736,7 @@ cd cuterfish
   </footer>
 
   <script src="screenshots/manifest.js"></script>
+  <script src="edits.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

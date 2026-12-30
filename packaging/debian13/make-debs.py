@@ -164,6 +164,12 @@ PACKAGES = {
         [],
         "Aeri (ytm-rs with the Cutefish theme): a native YouTube Music player in Rust and egui.",
     ),
+    "cutefish-drop": (
+        "cutefish-drop",
+        "Drop - local file transfer app for Cutefish",
+        [],
+        "Drop, a LocalSend fork with the Cutefish look, the name Drop and the round orbit-ring logo: send files and messages to nearby devices over the local network.",
+    ),
 }
 
 META_FULL = [

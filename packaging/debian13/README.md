@@ -34,7 +34,7 @@ Packages (all version `1.0.0`, architecture `amd64`):
 `cutefish-settings`, `cutefish-system-monitor`, `cutefish-text-editor`,
 `cutefish-video-player`, `cutefish-calendar`, `cutefish-calculator`,
 `cutefish-clock`, `cutefish-disk-utility`, `cutefish-preview`,
-`cutefish-compositor`, `cutefish-aeri`, plus the metapackages
+`cutefish-compositor`, `cutefish-aeri`, `cutefish-drop`, plus the metapackages
 `cutefish-desktop` (all of the desktop) and `cutefish-desktop-minimal` (the
 core desktop).
 
@@ -51,13 +51,16 @@ with network access, for example a VM:
    `build-packages.sh`; include `cargo`, `libasound2-dev`, `libgtk-3-dev`,
    `libwebkit2gtk-4.1-dev`, `libxdo-dev`, `libdbus-1-dev` for Aeri).
 2. Put the Cuterfish overlay in `~/cf/overlay` (the
-   `features/desktop/overlay/` folder of the cuterfish repository) and the Aeri
-   source in `~/cf/src/cutefish-aeri`.
+   `features/desktop/overlay/` folder of the cuterfish repository), the Aeri
+   source in `~/cf/src/cutefish-aeri` and the Drop source in
+   `~/cf/src/cutefish-drop`. Drop needs Flutter 3.41.9 (`~/flutter` or
+   `FLUTTER_ROOT`) and Rust; its build deps are `clang`, `cmake`, `ninja-build`,
+   `pkg-config`, `libgtk-3-dev` and `liblzma-dev`.
 3. Run `fetch-sources.sh`: it fetches the pinned Cutefish 1.0 revisions, applies
    the overlay, and fetches the pinned Skia and PDFium sources.
 4. Run `build-packages.sh`: it builds libghostty-vt and LZFSE, builds every
    project in dependency order, stages each project with `DESTDIR`, builds Aeri
-   with cargo, and runs `make-debs.py`, which creates the `.deb` files with
+   with cargo, builds Drop with Flutter and cargo, and runs `make-debs.py`, which creates the `.deb` files with
    their shared-library dependencies, plus `Packages` and `SHA256SUMS`.
 
 To rebuild only the compositor after an overlay update:

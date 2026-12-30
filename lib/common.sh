@@ -148,14 +148,14 @@ feature_dir() {
 # screen and helpers, then the apps. Features not listed here follow by name.
 feature_order() {
     local id dir
-    for id in desktop spotlight glass-theme firefox-glass cutefish-greeter app-removal-helper \
-              update-guard macos-cursors cutefish-aeri; do
+    for id in desktop spotlight glass-theme firefox-glass greeter macos-cursors \
+              apple-emojis-ttf app-removal-helper update-guard aeri drop; do
         [[ -f $CUTERFISH_ROOT/features/$id/feature.conf ]] && printf '%s\n' "$id"
     done
     for dir in "$CUTERFISH_ROOT"/features/*/; do
         [[ -f $dir/feature.conf ]] || continue
         id=$(basename "$dir")
-        case " desktop spotlight glass-theme firefox-glass cutefish-greeter app-removal-helper update-guard macos-cursors cutefish-aeri " in
+        case " desktop spotlight glass-theme firefox-glass greeter macos-cursors apple-emojis-ttf app-removal-helper update-guard aeri drop " in
             *" $id "*) ;;
             *) printf '%s\n' "$id" ;;
         esac
@@ -183,9 +183,14 @@ feature_meta() {
 
 # Is the feature recorded as installed?
 feature_installed() {
-    local id=$1
+    local id=$1 legacy=
+    case $id in
+        aeri) legacy=cutefish-aeri ;;
+        greeter) legacy=cutefish-greeter ;;
+    esac
     [[ -f $CUTERFISH_STATE_DIR/features.state ]] || return 1
-    grep -q "^$id	" "$CUTERFISH_STATE_DIR/features.state" 2>/dev/null
+    grep -q "^$id	" "$CUTERFISH_STATE_DIR/features.state" 2>/dev/null && return 0
+    [[ -n $legacy ]] && grep -q "^$legacy	" "$CUTERFISH_STATE_DIR/features.state" 2>/dev/null
 }
 
 feature_mark_installed() {
@@ -195,7 +200,7 @@ feature_mark_installed() {
     tmp="$CUTERFISH_STATE_DIR/features.state.tmp.$$"
     {
         if [[ -f $CUTERFISH_STATE_DIR/features.state ]]; then
-            grep -v "^$id	" "$CUTERFISH_STATE_DIR/features.state" || true
+            grep -v -e "^$id	" -e "^cutefish-$id	" "$CUTERFISH_STATE_DIR/features.state" || true
         fi
         printf '%s\t%s\n' "$id" "$date"
     } > "$tmp" && mv -f "$tmp" "$CUTERFISH_STATE_DIR/features.state"
@@ -311,6 +316,7 @@ prebuilt_debs() {
         full)    pkgs=("${PREBUILT_FULL_PKGS[@]}") ;;
         minimal) pkgs=("${PREBUILT_MINIMAL_PKGS[@]}") ;;
         aeri)    pkgs=(cutefish-aeri) ;;
+        drop)    pkgs=(cutefish-drop) ;;
         *)       die "Unknown pre-built package set: $mode" ;;
     esac
     for base in "${pkgs[@]}"; do

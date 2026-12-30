@@ -39,10 +39,10 @@ Run the installer as your normal user. It calls `sudo` when a feature needs root
 ```bash
 ./install.sh --list                          # every feature, what it needs, what is installed
 ./install.sh --dry-run --all                 # print the plan, change nothing
-./install.sh --features macos-cursors,cutefish-aeri
+./install.sh --features macos-cursors,aeri
 ./install.sh --all
 ./install.sh --default
-./install.sh --remove cutefish-aeri          # features that ship a remove.sh
+./install.sh --remove aeri          # features that ship a remove.sh
 ./install.sh --help
 ```
 
@@ -50,7 +50,7 @@ Log out and back in (or reboot) after an install, so the desktop, the theme and 
 
 ### Debian 13 pre-built packages
 
-On **Debian 13 (trixie, x86_64)** the installer uses pre-built packages from the project release and installs them with `apt`. Nothing is compiled from source: the desktop, compositor with Spotlight, Settings, Files, Terminal, the Cutefish apps and Aeri are all installed as packages. Other distributions (or a manual source install) build Cutefish 1.0 from source with the same installer.
+On **Debian 13 (trixie, x86_64)** the installer uses pre-built packages from the project release and installs them with `apt`. Nothing is compiled from source: the desktop, compositor with Spotlight, Settings, Files, Terminal, the Cutefish apps, Aeri and Drop are all installed as packages. Other distributions (or a manual source install) build Cutefish 1.0 from source with the same installer.
 
 ## Features
 
@@ -100,11 +100,13 @@ On **Debian 13 (trixie, x86_64)** the installer uses pre-built packages from the
 | `spotlight` | Desktop | yes | The Spotlight search overlay on one glass card: apps, windows, files, calculator and units, actions, clipboard history and emoji. Included in the pre-built Debian 13 desktop package. |
 | `glass-theme` | Theme | yes | The Cutefish glass look for Cutefish apps, GTK 3 and 4 apps, Qt/KDE apps (Kvantum), the window buttons and Firefox. |
 | `firefox-glass` | Theme | yes | The Firefox Glass layout in every Firefox profile. |
-| `cutefish-greeter` | Login | yes | SDDM with the Cutefish login theme in the MacShell style, `cutefish-greeter-sync`, the 1:1 live preview helper, and SDDM as the display manager. |
+| `greeter` | Login | yes | SDDM with the Cutefish login theme in the MacShell style, `cutefish-greeter-sync`, the 1:1 live preview helper, and SDDM as the display manager. |
 | `app-removal-helper` | Desktop | yes | `/usr/local/bin/cutefish-uninstall-app` and its narrow sudoers rule for the Launchpad's Delete App actions. |
 | `update-guard` | Maintenance | yes | `cuterfish-guard` with the pacman hook, apt hook and systemd timer. |
 | `macos-cursors` | Theme | yes | The bundled MacOS-Like-Dark and MacOS-Like-Light cursor themes; sets the Cutefish cursor to MacOS-Like-Dark. |
-| `cutefish-aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look. Pre-built package on Debian 13; built from source elsewhere. |
+| `apple-emojis-ttf` | Theme | yes | Apple Color Emoji from samuelngs/apple-emoji-ttf, installed system-wide with a fontconfig rule so apps render emoji with the Apple font. |
+| `aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look. Pre-built package on Debian 13; built from source elsewhere. |
+| `drop` | Apps | yes | Drop: the local file transfer app (a LocalSend fork with the Cutefish look). Pre-built package on Debian 13; built from source with Flutter elsewhere. |
 
 Each feature script also runs on its own:
 
@@ -158,8 +160,12 @@ Spotlight lives in the compositor's sources under `src/shell/spotlight/` and is 
 
 ### Apps
 
-- **Aeri** - source at [6erk/cutefish-aeri](https://github.com/6erk/cutefish-aeri), a fork of ytm-rs. On Debian 13 the feature installs the pre-built package. On other systems it uses a local checkout (`../cutefish-aeri` or `$CUTEFISH_AERI_SRC`) or clones the repository, builds with `cargo build --release` and installs `/usr/local/bin/cutefish-aeri` with its menu entry and icon.
-- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo.
+- **Aeri** - source at [6erk/cutefish-aeri](https://github.com/6erk/cutefish-aeri), a fork of ytm-rs. On Debian 13 the feature (`aeri`) installs the pre-built package. On other systems it uses a local checkout (`../cutefish-aeri` or `$CUTEFISH_AERI_SRC`) or clones the repository, builds with `cargo build --release` and installs `/usr/local/bin/cutefish-aeri` with its menu entry and icon.
+- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `./install.sh --features drop`. On Debian 13 the feature installs the pre-built `cutefish-drop` package. On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the Flutter Linux release bundle with Flutter 3.41.9 and Rust, and installs `/usr/lib/cutefish-drop`, `/usr/bin/cutefish-drop`, the menu entry and the icon.
+
+### Keyboard shortcuts
+
+Window manager shortcuts: `Super+Left` and `Super+Right` switch to the previous or next workspace, `Super+Up` toggles the overview, `Super+Tab` also toggles the overview, `Super+Space` opens Spotlight, `Super+L` locks the screen, `Super+Down` minimizes the window and `Alt+BracketLeft` / `Alt+BracketRight` snaps the window left or right.
 
 ### Update guard
 
