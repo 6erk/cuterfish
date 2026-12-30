@@ -1,0 +1,999 @@
+/* Cutefish look for GTK 3 apps.
+   The palette is the Cutefish one (cutefish-toolkit src/ui/theme.cpp): 40 px glass
+   header bar, 14 px rounded windows and round plate window controls, 8-12 px
+   controls, the Cutefish blue accent in light and dark mode. All colours come
+   from named colours (theme_bg_color, cf_*, ...), so light mode, dark mode and
+   the accent colour of the Appearance settings reach every rule. */
+
+/* ---------------------------------------------------------------- windows */
+
+window.background {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}
+
+window.csd,
+window.csd > decoration,
+window.csd > decoration:backdrop {
+  border-radius: 14px;
+}
+
+window.csd > box.vertical > headerbar:first-child,
+window.csd > headerbar:first-child,
+window.csd > box.vertical > .titlebar:first-child {
+  border-radius: 14px 14px 0 0;
+}
+
+dialog .background,
+messagedialog .background,
+window.dialog .background,
+window.background > box.vertical.dialog-vbox {
+  background-color: @theme_bg_color;
+  color: @theme_fg_color;
+}
+
+/* ------------------------------------------------------------- header bar */
+
+headerbar,
+headerbar.titlebar,
+.titlebar:not(headerbar) {
+  min-height: 40px;
+  padding: 0 9px;
+  border: none;
+  border-bottom: 1px solid @cf_header_border;
+  border-radius: 14px 14px 0 0;
+  color: @cf_header_fg;
+  background-color: @cf_header_bg;
+  background-image: linear-gradient(to bottom, @cf_header_tint_top, @cf_header_tint_bottom);
+  box-shadow: none;
+  text-shadow: none;
+}
+
+headerbar:backdrop,
+.titlebar:backdrop {
+  color: @cf_header_fg;
+  background-color: @cf_header_bg;
+  background-image: linear-gradient(to bottom, @cf_header_tint_top, @cf_header_tint_bottom);
+  box-shadow: none;
+}
+
+headerbar .title,
+headerbar title,
+headerbar label,
+.titlebar .title,
+.titlebar label {
+  color: @cf_header_fg;
+  font-weight: 600;
+  text-shadow: none;
+}
+
+headerbar .subtitle,
+.titlebar .subtitle {
+  color: @cf_disabled_fg;
+  font-size: smaller;
+}
+
+headerbar separator,
+.titlebar separator {
+  background-color: alpha(@cf_header_fg, 0.12);
+  min-width: 1px;
+  min-height: 1px;
+}
+
+headerbar windowcontrols,
+.titlebar windowcontrols {
+  margin: 0 2px;
+}
+
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize),
+headerbar menubutton > button,
+headerbar splitbutton > button,
+headerbar dropdown > button,
+.titlebar:not(headerbar) button:not(.titlebutton) {
+  min-height: 24px;
+  margin: 6px 4px;
+  padding: 3px 10px;
+  border: 1px solid @cf_border;
+  border-radius: 10px;
+  background-image: none;
+  background-color: alpha(@theme_bg_color, 0.55);
+  box-shadow: none;
+  color: @cf_header_fg;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):hover,
+headerbar menubutton > button:hover,
+headerbar splitbutton > button:hover,
+headerbar dropdown > button:hover {
+  background-color: alpha(@cf_header_fg, 0.10);
+  border-color: alpha(@theme_selected_bg_color, 0.40);
+}
+
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):active,
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):checked,
+headerbar menubutton > button:active,
+headerbar menubutton > button:checked,
+headerbar dropdown > button:active,
+headerbar dropdown > button:checked {
+  background-color: alpha(@cf_header_fg, 0.16);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.12);
+}
+
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):disabled {
+  color: @cf_disabled_fg;
+  background-color: alpha(@theme_bg_color, 0.30);
+}
+
+headerbar entry,
+headerbar spinbutton,
+headerbar searchentry,
+.titlebar entry {
+  border-color: @cf_border;
+  background-color: alpha(@theme_base_color, 0.70);
+  color: @theme_text_color;
+  box-shadow: none;
+}
+
+headerbar entry:focus,
+headerbar searchentry:focus {
+  border-color: @theme_selected_bg_color;
+  box-shadow: 0 0 0 1px alpha(@theme_selected_bg_color, 0.45);
+}
+
+/* Round plate window controls: dark glass circle, glyph from the theme. */
+window headerbar button.titlebutton.titlebutton,
+window headerbar button.titlebutton.titlebutton.close,
+window headerbar button.titlebutton.titlebutton.minimize,
+window headerbar button.titlebutton.titlebutton.maximize,
+window .titlebar:not(headerbar) button.titlebutton.titlebutton,
+window toolbar button.titlebutton.titlebutton,
+window headerbar button.titlebutton.titlebutton:backdrop {
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0 3px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  color: @cf_plate_glyph;
+  -gtk-icon-shadow: none;
+  text-shadow: none;
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line, 0 1.32px 4.4px @cf_plate_shadow;
+  background-color: transparent;
+  background-image:
+    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom, @cf_plate_lift 0%, rgba(255,255,255,0) 42%),
+    linear-gradient(to bottom,
+      @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
+      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
+      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
+      rgba(255,255,255,0) 11%, rgba(255,255,255,0) 100%),
+    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
+}
+
+window headerbar button.titlebutton.titlebutton:hover,
+window headerbar button.titlebutton.titlebutton.close:hover,
+window headerbar button.titlebutton.titlebutton.minimize:hover,
+window headerbar button.titlebutton.titlebutton.maximize:hover,
+window .titlebar:not(headerbar) button.titlebutton.titlebutton:hover {
+  color: @cf_plate_glyph;
+  background-image:
+    linear-gradient(to bottom, alpha(@theme_fg_color, 0.10), alpha(@theme_fg_color, 0.10)),
+    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom, @cf_plate_lift 0%, rgba(255,255,255,0) 42%),
+    linear-gradient(to bottom,
+      @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
+      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
+      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
+      rgba(255,255,255,0) 11%, rgba(255,255,255,0) 100%),
+    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line, inset 0 0 0 999px alpha(#ffffff, 0.06);
+}
+
+window headerbar button.titlebutton.titlebutton:active,
+window headerbar button.titlebutton.titlebutton.close:active,
+window headerbar button.titlebutton.titlebutton.minimize:active,
+window headerbar button.titlebutton.titlebutton.maximize:active,
+window .titlebar:not(headerbar) button.titlebutton.titlebutton:active {
+  color: @cf_plate_glyph;
+  background-image:
+    linear-gradient(to bottom, alpha(#000000, 0.18), alpha(#000000, 0.18)),
+    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom, @cf_plate_lift 0%, rgba(255,255,255,0) 42%),
+    linear-gradient(to bottom,
+      @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
+      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
+      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
+      rgba(255,255,255,0) 11%, rgba(255,255,255,0) 100%),
+    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
+}
+
+window headerbar button.titlebutton.titlebutton:backdrop,
+window headerbar button.titlebutton.titlebutton.close:backdrop,
+window headerbar button.titlebutton.titlebutton.minimize:backdrop,
+window headerbar button.titlebutton.titlebutton.maximize:backdrop {
+  color: @cf_plate_glyph_backdrop;
+}
+
+/* ----------------------------------------------------------------- buttons */
+
+button {
+  min-height: 24px;
+  padding: 4px 12px;
+  border: 1px solid @cf_border;
+  border-radius: 8px;
+  background-image: none;
+  background-color: @cf_card_bg;
+  color: @theme_fg_color;
+  box-shadow: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+button:hover {
+  background-color: alpha(@theme_fg_color, 0.07);
+}
+
+button:active,
+button:checked,
+button:checked:hover {
+  background-color: alpha(@theme_fg_color, 0.14);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.10);
+}
+
+button:disabled {
+  background-color: @insensitive_bg_color;
+  border-color: alpha(@cf_border, 0.6);
+  color: @cf_disabled_fg;
+}
+
+button.flat,
+button.image-button.flat,
+button.text-button.flat {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+button.flat:hover,
+button.image-button:hover {
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+button.flat:active,
+button.flat:checked {
+  background-color: alpha(@theme_fg_color, 0.14);
+  box-shadow: none;
+}
+
+button.suggested-action,
+button.suggested-action:hover {
+  background-color: @theme_selected_bg_color;
+  border-color: transparent;
+  color: @theme_selected_fg_color;
+}
+
+button.suggested-action:hover {
+  background-image: linear-gradient(alpha(#ffffff, 0.12), alpha(#ffffff, 0.12));
+}
+
+button.suggested-action:active {
+  background-image: linear-gradient(alpha(#000000, 0.12), alpha(#000000, 0.12));
+}
+
+button.destructive-action {
+  background-color: #ff5c6d;
+  border-color: transparent;
+  color: #ffffff;
+}
+
+button.destructive-action:hover {
+  background-image: linear-gradient(alpha(#ffffff, 0.12), alpha(#ffffff, 0.12));
+}
+
+button.circular {
+  border-radius: 999px;
+  padding: 4px;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.linked > button,
+.linked > combobox > box > button,
+.linked > entry,
+.linked > spinbutton {
+  border-radius: 0;
+}
+
+.linked > button:first-child,
+.linked > combobox:first-child > box > button,
+.linked > entry:first-child,
+.linked > spinbutton:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.linked > button:last-child,
+.linked > combobox:last-child > box > button,
+.linked > entry:last-child,
+.linked > spinbutton:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.linked > button:only-child,
+.linked > combobox:only-child > box > button {
+  border-radius: 8px;
+}
+
+button.sidebar-button {
+  border: none;
+  background-color: transparent;
+  border-radius: 8px;
+  padding: 4px;
+}
+
+button.sidebar-button:hover {
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+button.sidebar-button:checked {
+  background-color: alpha(@theme_fg_color, 0.14);
+}
+
+/* ------------------------------------------------------- entries and text */
+
+entry {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid @cf_border;
+  border-radius: 10px;
+  background-image: none;
+  background-color: @theme_base_color;
+  color: @theme_text_color;
+  box-shadow: none;
+  caret-color: @theme_fg_color;
+}
+
+entry:hover {
+  border-color: alpha(@theme_fg_color, 0.25);
+}
+
+entry:focus,
+entry:focus-within {
+  border-color: @theme_selected_bg_color;
+  box-shadow: 0 0 0 1px alpha(@theme_selected_bg_color, 0.45);
+}
+
+entry:disabled {
+  background-color: @insensitive_bg_color;
+  color: @cf_disabled_fg;
+}
+
+entry selection,
+label selection,
+textview text selection,
+textview view selection {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+entry image {
+  color: @cf_disabled_fg;
+}
+
+entry progress {
+  border-radius: 10px;
+  background-color: alpha(@theme_selected_bg_color, 0.25);
+}
+
+entry.error {
+  border-color: #ff5c6d;
+  color: #ff5c6d;
+}
+
+entry.warning {
+  border-color: #fea042;
+}
+
+spinbutton {
+  border-radius: 10px;
+}
+
+spinbutton button {
+  min-height: 22px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: none;
+  background-color: transparent;
+}
+
+spinbutton button:hover {
+  background-color: alpha(@theme_fg_color, 0.08);
+}
+
+textview {
+  background-color: @theme_base_color;
+  color: @theme_text_color;
+}
+
+textview text {
+  background-color: @theme_base_color;
+  color: @theme_text_color;
+}
+
+textview border {
+  background-color: @theme_bg_color;
+  color: @cf_disabled_fg;
+}
+
+/* ------------------------------------------------------------ combinations */
+
+combobox button.combo,
+combobox > box > button.combo {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid @cf_border;
+  border-radius: 10px;
+  background-image: none;
+  background-color: @cf_card_bg;
+  color: @theme_fg_color;
+}
+
+combobox button.combo:hover {
+  background-color: alpha(@theme_fg_color, 0.07);
+}
+
+combobox arrow {
+  min-width: 16px;
+  min-height: 16px;
+  color: @cf_disabled_fg;
+}
+
+/* --------------------------------------------------------- checks and radios */
+
+checkbutton,
+radiobutton {
+  color: @theme_fg_color;
+}
+
+checkbutton check,
+radiobutton radio {
+  min-width: 16px;
+  min-height: 16px;
+  border: 1px solid alpha(@theme_fg_color, 0.30);
+  background-image: none;
+  background-color: @theme_base_color;
+  color: @theme_selected_fg_color;
+  box-shadow: none;
+}
+
+checkbutton check {
+  border-radius: 4px;
+}
+
+radiobutton radio {
+  border-radius: 999px;
+}
+
+checkbutton check:hover,
+radiobutton radio:hover {
+  border-color: @theme_selected_bg_color;
+}
+
+checkbutton check:checked,
+checkbutton check:indeterminate,
+radiobutton radio:checked {
+  background-color: @theme_selected_bg_color;
+  border-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+checkbutton check:disabled,
+radiobutton radio:disabled {
+  background-color: @insensitive_bg_color;
+  border-color: alpha(@cf_border, 0.6);
+}
+
+/* ---------------------------------------------------------- switches */
+
+switch {
+  min-width: 38px;
+  min-height: 22px;
+  padding: 0;
+  border: 1px solid alpha(@theme_fg_color, 0.10);
+  border-radius: 999px;
+  background-image: none;
+  background-color: alpha(@theme_fg_color, 0.22);
+  color: transparent;
+  font-size: 0;
+  box-shadow: none;
+}
+
+switch:hover {
+  background-color: alpha(@theme_fg_color, 0.28);
+}
+
+switch:checked {
+  background-color: @theme_selected_bg_color;
+  border-color: transparent;
+}
+
+switch slider {
+  min-width: 18px;
+  min-height: 18px;
+  margin: 2px;
+  border: none;
+  border-radius: 999px;
+  background-image: none;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.28);
+}
+
+switch:checked slider {
+  background-color: #ffffff;
+}
+
+/* --------------------------------------------------------- scales, progress */
+
+scale trough {
+  min-height: 4px;
+  min-width: 4px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@theme_fg_color, 0.18);
+  box-shadow: none;
+}
+
+scale trough highlight,
+scale highlight {
+  border-radius: 999px;
+  background-color: @theme_selected_bg_color;
+  background-image: none;
+}
+
+scale slider {
+  min-width: 16px;
+  min-height: 16px;
+  margin: -6px;
+  border: 2px solid @theme_selected_bg_color;
+  border-radius: 999px;
+  background-color: #ffffff;
+  background-image: none;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+
+scale slider:hover {
+  box-shadow: 0 0 0 4px alpha(@theme_selected_bg_color, 0.22);
+}
+
+progressbar trough {
+  min-height: 6px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@theme_fg_color, 0.14);
+  box-shadow: none;
+}
+
+progressbar progress {
+  min-height: 6px;
+  border: none;
+  border-radius: 999px;
+  background-color: @theme_selected_bg_color;
+  background-image: none;
+}
+
+levelbar block,
+levelbar .block {
+  border-radius: 4px;
+  border: none;
+  background-color: alpha(@theme_fg_color, 0.16);
+}
+
+levelbar .block.filled,
+levelbar .block.high {
+  background-color: @theme_selected_bg_color;
+}
+
+/* -------------------------------------------------------------- notebook */
+
+notebook {
+  background-color: @theme_bg_color;
+}
+
+notebook > header {
+  background-color: @theme_bg_color;
+  border-color: @cf_border;
+}
+
+notebook > header tab {
+  min-height: 26px;
+  padding: 4px 12px;
+  color: @cf_disabled_fg;
+  border: none;
+  border-radius: 8px;
+  background-color: transparent;
+}
+
+notebook > header tab:hover {
+  color: @theme_fg_color;
+  background-color: alpha(@theme_fg_color, 0.06);
+}
+
+notebook > header tab:checked {
+  color: @theme_fg_color;
+  background-color: @cf_card_bg;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.10);
+}
+
+notebook > stack:not(:only-child) {
+  background-color: @theme_bg_color;
+}
+
+/* ----------------------------------------------------------- views and lists */
+
+treeview.view,
+iconview,
+.view {
+  background-color: @theme_base_color;
+  color: @theme_text_color;
+}
+
+treeview.view:selected,
+iconview:selected,
+.view:selected,
+gridview > child:selected {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+treeview.view:hover:not(:selected) {
+  background-color: alpha(@theme_fg_color, 0.05);
+}
+
+treeview header button {
+  min-height: 26px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid @cf_border;
+  background-color: @cf_header_bg;
+  background-image: none;
+  color: @cf_header_fg;
+  font-weight: 600;
+}
+
+treeview.view.expander {
+  color: @cf_disabled_fg;
+}
+
+/* Sidebars: file managers and settings list their places on a soft panel. */
+placessidebar,
+stacksidebar,
+.sidebar,
+placesview .frame,
+placessidebar list,
+stacksidebar list,
+.sidebar list {
+  background-color: @cf_sidebar_bg;
+  color: @cf_sidebar_fg;
+}
+
+placessidebar row,
+stacksidebar row,
+.sidebar row {
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: @cf_sidebar_fg;
+}
+
+placessidebar row:hover,
+stacksidebar row:hover,
+.sidebar row:hover {
+  background-color: alpha(@theme_fg_color, 0.07);
+}
+
+placessidebar row:selected,
+stacksidebar row:selected,
+.sidebar row:selected {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+placessidebar row image,
+stacksidebar row image,
+.sidebar row image {
+  color: inherit;
+}
+
+placessidebar row:selected image,
+stacksidebar row:selected image {
+  color: @theme_selected_fg_color;
+}
+
+/* ----------------------------------------------------------- menus, popovers */
+
+popover.background {
+  padding: 0;
+  border: 1px solid @cf_border;
+  border-radius: 12px;
+  background-color: @cf_card_bg;
+  color: @theme_fg_color;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+}
+
+popover.background > list,
+popover.background > box,
+popover.background > stack,
+popover.background scrolledwindow {
+  background-color: @cf_card_bg;
+  color: @theme_fg_color;
+  border-radius: 12px;
+}
+
+popover separator {
+  background-color: @cf_border;
+}
+
+popover modelbutton,
+popover list row,
+popover menuitem {
+  min-height: 26px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: @theme_fg_color;
+}
+
+popover modelbutton:hover,
+popover list row:hover,
+popover menuitem:hover {
+  background-color: alpha(@theme_selected_bg_color, 0.18);
+  color: @theme_fg_color;
+}
+
+popover modelbutton:selected,
+popover list row:selected,
+popover menuitem:selected {
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+popover modelbutton:disabled {
+  color: @cf_disabled_fg;
+}
+
+menu,
+.menu,
+.context-menu {
+  margin: 4px;
+  padding: 4px;
+  border: 1px solid @cf_border;
+  border-radius: 10px;
+  background-color: @cf_card_bg;
+  color: @theme_fg_color;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+}
+
+menu menuitem,
+.menu menuitem {
+  min-height: 24px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: @theme_fg_color;
+}
+
+menu menuitem:hover,
+.menu menuitem:hover {
+  background-color: alpha(@theme_selected_bg_color, 0.20);
+  color: @theme_fg_color;
+}
+
+menu menuitem:disabled,
+.menu menuitem:disabled {
+  color: @cf_disabled_fg;
+}
+
+menu menuitem arrow,
+.menu menuitem arrow {
+  min-width: 16px;
+  min-height: 16px;
+}
+
+menu separator,
+.menu separator {
+  margin: 4px 6px;
+  background-color: @cf_border;
+}
+
+/* ---------------------------------------------------------------- tooltips */
+
+tooltip,
+tooltip.background {
+  padding: 4px 8px;
+  border: 1px solid alpha(@cf_header_fg, 0.08);
+  border-radius: 8px;
+  background-color: @cf_tooltip_bg;
+  background-image: none;
+  color: @cf_tooltip_fg;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+}
+
+tooltip *,
+tooltip label {
+  color: @cf_tooltip_fg;
+  text-shadow: none;
+}
+
+/* --------------------------------------------------------------- scrollbars */
+
+scrollbar {
+  background-color: transparent;
+  border: none;
+  transition: none;
+}
+
+scrollbar trough {
+  margin: 2px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@theme_fg_color, 0.06);
+}
+
+scrollbar slider {
+  min-width: 6px;
+  min-height: 6px;
+  margin: 2px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@theme_fg_color, 0.28);
+}
+
+scrollbar slider:hover {
+  background-color: alpha(@theme_fg_color, 0.45);
+}
+
+scrollbar slider:active {
+  background-color: @theme_selected_bg_color;
+}
+
+scrollbar.horizontal slider {
+  min-width: 32px;
+  min-height: 6px;
+}
+
+scrollbar.vertical slider {
+  min-width: 6px;
+  min-height: 32px;
+}
+
+scrolledwindow overshoot,
+scrolledwindow undershoot {
+  background: none;
+}
+
+/* ----------------------------------------------------- cards, frames, infobars */
+
+frame > border,
+.frame {
+  border: 1px solid @cf_border;
+  border-radius: 12px;
+  background-color: @cf_card_bg;
+}
+
+frame > label {
+  color: @cf_disabled_fg;
+}
+
+.card {
+  border: 1px solid @cf_border;
+  border-radius: 12px;
+  background-color: @cf_card_bg;
+  color: @cf_card_fg;
+}
+
+infobar,
+infobar.info {
+  border: none;
+  border-radius: 10px;
+  background-color: alpha(@theme_selected_bg_color, 0.16);
+  color: @theme_fg_color;
+}
+
+infobar.warning {
+  background-color: alpha(#fea042, 0.20);
+}
+
+infobar.error {
+  background-color: alpha(#ff5c6d, 0.20);
+}
+
+infobar button {
+  border-radius: 8px;
+}
+
+separator {
+  background-color: @cf_border;
+  min-width: 1px;
+  min-height: 1px;
+}
+
+paned > separator {
+  min-width: 1px;
+  min-height: 1px;
+  background-color: @cf_border;
+  background-image: none;
+}
+
+/* ----------------------------------------------------------- misc widgets */
+
+calendar {
+  border: 1px solid @cf_border;
+  border-radius: 12px;
+  background-color: @cf_card_bg;
+  color: @theme_fg_color;
+}
+
+calendar:selected {
+  border-radius: 8px;
+  background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+calendar.header {
+  border: none;
+  background-color: transparent;
+}
+
+expander title {
+  padding: 4px;
+}
+
+expander title arrow {
+  color: @cf_disabled_fg;
+}
+
+toolbar {
+  padding: 4px;
+  background-color: @theme_bg_color;
+  border-color: @cf_border;
+}
+
+.search-bar {
+  padding: 4px 6px;
+  background-color: @theme_bg_color;
+  border-bottom: 1px solid @cf_border;
+}
+
+.statusbar {
+  padding: 2px 8px;
+  color: @cf_disabled_fg;
+}
+
+actionbar {
+  padding: 6px;
+  border-top: 1px solid @cf_border;
+  background-color: @theme_bg_color;
+}
+
+assistant .sidebar {
+  background-color: @cf_sidebar_bg;
+  border-right: 1px solid @cf_border;
+}
+
+toast,
+.app-notification {
+  border: 1px solid @cf_border;
+  border-radius: 12px;
+  background-color: @cf_card_bg;
+  color: @theme_fg_color;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+}
+
+spinner {
+  color: @theme_selected_bg_color;
+}
+
+*:link,
+button.link {
+  color: @theme_selected_bg_color;
+}

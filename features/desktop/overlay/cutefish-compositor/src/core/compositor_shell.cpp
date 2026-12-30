@@ -1369,8 +1369,11 @@ bool CompositorShell::initDisplay()
     };
 #endif
     m_displayRuntime->backgroundReady = [this] { return !m_wallpaper || m_wallpaper->isReady(); };
+    // Display-off for idleness: shield the desktop now, but keep the session
+    // until the user comes back; waking with input then ends it for the login
+    // screen (handoverOnWake below).
     m_displayRuntime->lockRequested = [this] {
-        m_sessionController.requestLock();
+        m_sessionController.requestDisplayOffLock();
         m_secureScene.finishTransition();
     };
     // Display off for idleness: when someone comes back, the session ends and the

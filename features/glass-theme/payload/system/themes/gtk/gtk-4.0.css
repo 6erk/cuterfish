@@ -1,48 +1,141 @@
-/* Cutefish glass for GTK 4 and libadwaita. Loaded after the Cutefish services
-   rules. Colours come from the theme's named colours, so the same rules work
-   in light and dark; the dark blocks switch the glass to the Cutefish dark
-   plate and the darker header. */
+/* Cutefish look for GTK 4 and libadwaita apps.
+   Every colour is a named colour (window_bg_color, view_bg_color, card_*,
+   popover_*, accent_*, cf_plate_*, ...). The Cutefish palette is written by
+   cutefish-services to ~/.config/cutefish/gtk-colors.css and imported by
+   ~/.config/gtk-4.0/gtk.css before this file, so light mode, dark mode and
+   the accent colour of the Appearance settings reach every rule. */
 
-/* Cutefish Adwaita wrappers for GTK 4 (this file is also copied into the
-   themes/Adwaita{,-dark} dirs for plain GTK 4 apps that look themes up). */
+/* ---------------------------------------------------------------- windows */
+
+window.background {
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+}
+
 window.csd,
-window.csd > decoration,
-window.csd > contents {
+window.csd > contents,
+window.solid-csd {
   border-radius: 14px;
 }
+
+window.csd > contents > box > headerbar:first-child,
+window.csd > box > headerbar:first-child,
+window.csd > contents > headerbar:first-child {
+  border-radius: 14px 14px 0 0;
+}
+
+window.dialog,
+window.dialog > contents,
+dialog > contents {
+  background-color: @dialog_bg_color;
+  color: @dialog_fg_color;
+}
+
+/* ------------------------------------------------------------- header bar */
 
 headerbar {
   min-height: 40px;
   padding: 0 6px;
   border-radius: 14px 14px 0 0;
-  color: @theme_fg_color;
+  border: none;
+  color: @headerbar_fg_color;
+  background-color: @headerbar_bg_color;
+  background-image: linear-gradient(to bottom, @cf_header_tint_top, @cf_header_tint_bottom);
+  box-shadow: inset 0 -1px 0 @headerbar_border_color;
+  text-shadow: none;
+}
+
+headerbar:backdrop {
+  color: @headerbar_fg_color;
+  background-color: @headerbar_backdrop_color;
+  background-image: linear-gradient(to bottom, @cf_header_tint_top, @cf_header_tint_bottom);
+  box-shadow: inset 0 -1px 0 @headerbar_border_color;
 }
 
 headerbar .title,
 headerbar windowtitle,
+headerbar windowtitle > .title,
 headerbar label.title {
-  color: @theme_fg_color;
-}
-
-/* Extra header buttons: glass pills for sidebar toggles, search and menus. */
-headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize),
-headerbar menubutton > button,
-headerbar splitbutton > button,
-headerbar dropdown > button {
-  min-height: 26px;
-  padding: 2px 9px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  color: @headerbar_fg_color;
+  font-weight: 600;
   text-shadow: none;
 }
 
-/* Window controls: 22 px circles, 6 px apart, as in the Cutefish apps
-   (toolkit src/ui/window_controls.cpp). This restyles only the buttons that
-   the app already has in its own header; no title bar is added. */
-windowcontrols {
+headerbar .subtitle,
+headerbar windowtitle > .subtitle {
+  color: alpha(@headerbar_fg_color, 0.55);
+  font-size: smaller;
+}
+
+headerbar separator:not(.sidebar) {
+  background-color: alpha(@headerbar_fg_color, 0.12);
+  min-width: 1px;
+  min-height: 1px;
+}
+
+headerbar windowcontrols,
+headerbar windowcontrols.start,
+headerbar windowcontrols.end {
+  margin: 0 2px;
   border-spacing: 6px;
 }
 
+/* Header buttons (search, menus, sidebar toggles, path bar): Cutefish pills. */
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):not(.flat),
+headerbar menubutton > button,
+headerbar splitbutton > button,
+headerbar dropdown > button {
+  min-height: 24px;
+  margin: 6px 4px;
+  padding: 3px 10px;
+  border: 1px solid @card_shade_color;
+  border-radius: 10px;
+  background-image: none;
+  background-color: alpha(@window_bg_color, 0.55);
+  box-shadow: none;
+  color: @headerbar_fg_color;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):not(.flat):hover,
+headerbar menubutton > button:hover,
+headerbar splitbutton > button:hover,
+headerbar dropdown > button:hover {
+  background-color: alpha(@headerbar_fg_color, 0.10);
+  border-color: alpha(@accent_bg_color, 0.40);
+}
+
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):not(.flat):active,
+headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):not(.flat):checked,
+headerbar menubutton > button:active,
+headerbar menubutton > button:checked,
+headerbar dropdown > button:active,
+headerbar dropdown > button:checked {
+  background-color: alpha(@headerbar_fg_color, 0.16);
+  box-shadow: inset 0 1px 2px alpha(#000000, 0.12);
+}
+
+headerbar button:disabled {
+  color: alpha(@headerbar_fg_color, 0.45);
+}
+
+headerbar entry,
+headerbar spinbutton,
+headerbar searchentry {
+  border-radius: 10px;
+  background-color: alpha(@view_bg_color, 0.75);
+  color: @view_fg_color;
+  box-shadow: inset 0 0 0 1px @card_shade_color;
+}
+
+headerbar entry:focus-within,
+headerbar searchentry:focus-within {
+  box-shadow: inset 0 0 0 1px @accent_bg_color;
+}
+
+/* Round plate window controls, as in the Cutefish apps (toolkit
+   src/ui/window_controls.cpp): dark glass circle, glyph from the theme. */
 windowcontrols > button,
 headerbar windowcontrols > button,
 windowcontrols > button.close,
@@ -51,14 +144,26 @@ windowcontrols > button.maximize,
 headerbar windowcontrols > button.close,
 headerbar windowcontrols > button.minimize,
 headerbar windowcontrols > button.maximize {
-  min-width: 22px;
-  min-height: 22px;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   margin: 0;
   border: none;
   border-radius: 999px;
+  color: @cf_plate_glyph;
+  -gtk-icon-shadow: none;
+  text-shadow: none;
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line, 0 1.32px 4.4px @cf_plate_shadow;
   background-color: transparent;
-  color: @theme_fg_color;
+  background-image:
+    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, alpha(#ffffff, 0) 70%),
+    linear-gradient(to bottom, @cf_plate_lift 0%, alpha(#ffffff, 0) 42%),
+    linear-gradient(to bottom,
+      @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
+      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
+      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
+      alpha(#ffffff, 0) 11%, alpha(#ffffff, 0) 100%),
+    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
 }
 
 windowcontrols > button > image,
@@ -74,293 +179,436 @@ headerbar windowcontrols > button > image {
   background-image: none;
   box-shadow: none;
   color: inherit;
-  -gtk-icon-shadow: none;
-}
-
-/* ── Light glass (default) ─────────────────────────────────────────────── */
-
-headerbar {
-  background-color: @theme_bg_color;
-  background-image: linear-gradient(to bottom, alpha(@theme_fg_color, 0.045), alpha(@theme_fg_color, 0.10));
-  box-shadow: inset 0 -1px 0 alpha(@theme_fg_color, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.50);
-}
-
-headerbar:backdrop {
-  background-image: linear-gradient(to bottom, alpha(@theme_fg_color, 0.035), alpha(@theme_fg_color, 0.085));
-}
-
-headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize),
-headerbar menubutton > button,
-headerbar splitbutton > button,
-headerbar dropdown > button {
-  border-color: rgba(0, 0, 0, 0.09);
-  background-color: transparent;
-  background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.34));
-  box-shadow: 0 1px 2px rgba(27, 31, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  color: @theme_fg_color;
-}
-
-headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):hover,
-headerbar menubutton > button:hover,
-headerbar splitbutton > button:hover {
-  background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.48));
-  border-color: alpha(@theme_selected_bg_color, 0.45);
-}
-
-headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):active,
-headerbar button:checked,
-headerbar menubutton > button:active {
-  background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.02));
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-
-/* Light plate (window_controls.cpp, paintPlateBody): clear glass with a
-   short horizontal sheen (white 0.04 - 0.20 - 0.04), a lift towards the
-   bottom (white 0 - 0.32) and white rim light along the inside of the top
-   and bottom edges (1.0 - 0.5 - 0.25 at the top, 0.30 - 0.60 - 1.0 at the
-   bottom), a half-pixel dark rim and a faint shadow. */
-windowcontrols > button,
-headerbar windowcontrols > button,
-windowcontrols > button.close,
-windowcontrols > button.minimize,
-windowcontrols > button.maximize,
-headerbar windowcontrols > button.close,
-headerbar windowcontrols > button.minimize,
-headerbar windowcontrols > button.maximize {
-  background-image:
-    linear-gradient(to bottom,
-      rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 1) 3.5%,
-      rgba(255, 255, 255, 0.5) 7%, rgba(255, 255, 255, 0.25) 12%,
-      rgba(255, 255, 255, 0) 25%, rgba(255, 255, 255, 0) 85%,
-      rgba(255, 255, 255, 0.3) 93%, rgba(255, 255, 255, 0.6) 95.5%,
-      rgba(255, 255, 255, 1) 97%, rgba(255, 255, 255, 1) 100%),
-    linear-gradient(to bottom,
-      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.32) 75%),
-    linear-gradient(to right,
-      rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.20) 50%,
-      rgba(255, 255, 255, 0.04) 100%);
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.30), 0 1.32px 4.4px rgba(0, 0, 0, 0.04);
-  color: rgba(12, 12, 12, 0.82);
 }
 
 windowcontrols > button:hover,
 headerbar windowcontrols > button:hover,
 windowcontrols > button.close:hover,
 windowcontrols > button.minimize:hover,
-windowcontrols > button.maximize:hover,
-headerbar windowcontrols > button.close:hover,
-headerbar windowcontrols > button.minimize:hover,
-headerbar windowcontrols > button.maximize:hover {
+windowcontrols > button.maximize:hover {
+  color: @cf_plate_glyph;
   background-image:
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.04)),
+    linear-gradient(to bottom, alpha(@window_fg_color, 0.10), alpha(@window_fg_color, 0.10)),
+    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, alpha(#ffffff, 0) 70%),
+    linear-gradient(to bottom, @cf_plate_lift 0%, alpha(#ffffff, 0) 42%),
     linear-gradient(to bottom,
-      rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 1) 3.5%,
-      rgba(255, 255, 255, 0.5) 7%, rgba(255, 255, 255, 0.25) 12%,
-      rgba(255, 255, 255, 0) 25%, rgba(255, 255, 255, 0) 85%,
-      rgba(255, 255, 255, 0.3) 93%, rgba(255, 255, 255, 0.6) 95.5%,
-      rgba(255, 255, 255, 1) 97%, rgba(255, 255, 255, 1) 100%),
-    linear-gradient(to bottom,
-      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.32) 75%),
-    linear-gradient(to right,
-      rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.20) 50%,
-      rgba(255, 255, 255, 0.04) 100%);
-  color: rgba(12, 12, 12, 1);
+      @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
+      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
+      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
+      alpha(#ffffff, 0) 11%, alpha(#ffffff, 0) 100%),
+    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
 }
 
 windowcontrols > button:active,
 headerbar windowcontrols > button:active,
 windowcontrols > button.close:active,
 windowcontrols > button.minimize:active,
-windowcontrols > button.maximize:active,
-headerbar windowcontrols > button.close:active,
-headerbar windowcontrols > button.minimize:active,
-headerbar windowcontrols > button.maximize:active {
+windowcontrols > button.maximize:active {
+  color: @cf_plate_glyph;
   background-image:
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.08)),
+    linear-gradient(to bottom, alpha(#000000, 0.18), alpha(#000000, 0.18)),
+    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, alpha(#ffffff, 0) 70%),
+    linear-gradient(to bottom, @cf_plate_lift 0%, alpha(#ffffff, 0) 42%),
     linear-gradient(to bottom,
-      rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 1) 3.5%,
-      rgba(255, 255, 255, 0.5) 7%, rgba(255, 255, 255, 0.25) 12%,
-      rgba(255, 255, 255, 0) 25%, rgba(255, 255, 255, 0) 85%,
-      rgba(255, 255, 255, 0.3) 93%, rgba(255, 255, 255, 0.6) 95.5%,
-      rgba(255, 255, 255, 1) 97%, rgba(255, 255, 255, 1) 100%),
-    linear-gradient(to bottom,
-      rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.32) 75%),
-    linear-gradient(to right,
-      rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.20) 50%,
-      rgba(255, 255, 255, 0.04) 100%);
-  color: rgba(12, 12, 12, 1);
+      @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
+      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
+      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
+      alpha(#ffffff, 0) 11%, alpha(#ffffff, 0) 100%),
+    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
 }
 
 windowcontrols > button:backdrop,
 headerbar windowcontrols > button:backdrop,
 windowcontrols > button:backdrop > image,
 headerbar windowcontrols > button:backdrop > image {
-  color: rgba(12, 12, 12, 0.50);
+  color: @cf_plate_glyph_backdrop;
 }
 
-/* ── Dark glass ────────────────────────────────────────────────────────── */
+/* ----------------------------------------------------------------- buttons */
 
-@media (prefers-color-scheme: dark) {
-  headerbar {
-    background-color: shade(@theme_bg_color, 0.80);
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.018), rgba(255, 255, 255, 0.045));
-    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  }
-
-  headerbar:backdrop {
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.010), rgba(255, 255, 255, 0.030));
-  }
-
-  headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize),
-  headerbar menubutton > button,
-  headerbar splitbutton > button,
-  headerbar dropdown > button {
-    border-color: rgba(255, 255, 255, 0.10);
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  }
-
-  headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):hover,
-  headerbar menubutton > button:hover,
-  headerbar splitbutton > button:hover {
-    background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
-    border-color: alpha(@theme_selected_bg_color, 0.55);
-  }
-
-  /* Dark plate (window_controls.cpp, paintDarkEdge over an opaque header):
-     clear glass with no base fill, a short horizontal sheen (white 0.010 -
-     0.050 - 0.010) and a lift towards the bottom (white 0 - 0.08), added
-     white edge light inside the top and bottom edges only (about 58/255
-     along the top and 82/255 along the bottom at the edge, gone 8 pt in;
-     here alpha-composited white over the dark header) and a half-pixel
-     dark line only on the sides. No outer shadow. */
-  windowcontrols > button,
-  headerbar windowcontrols > button,
-  windowcontrols > button.close,
-  windowcontrols > button.minimize,
-  windowcontrols > button.maximize,
-  headerbar windowcontrols > button.close,
-  headerbar windowcontrols > button.minimize,
-  headerbar windowcontrols > button.maximize {
-    background-image:
-      linear-gradient(to bottom,
-        rgba(255, 255, 255, 0.276) 0%, rgba(255, 255, 255, 0.181) 3.4%,
-        rgba(255, 255, 255, 0.067) 5.7%, rgba(255, 255, 255, 0.052) 8%,
-        rgba(255, 255, 255, 0.038) 10.2%, rgba(255, 255, 255, 0.033) 12.5%,
-        rgba(255, 255, 255, 0.026) 14.8%, rgba(255, 255, 255, 0.021) 17%,
-        rgba(255, 255, 255, 0.014) 19.3%, rgba(255, 255, 255, 0.014) 23.9%,
-        rgba(255, 255, 255, 0.010) 28.4%, rgba(255, 255, 255, 0.005) 33%,
-        rgba(255, 255, 255, 0) 36.4%, rgba(255, 255, 255, 0) 63.6%,
-        rgba(255, 255, 255, 0.005) 71.6%, rgba(255, 255, 255, 0.010) 76.1%,
-        rgba(255, 255, 255, 0.015) 80.7%, rgba(255, 255, 255, 0.021) 85.2%,
-        rgba(255, 255, 255, 0.026) 87.5%, rgba(255, 255, 255, 0.036) 89.8%,
-        rgba(255, 255, 255, 0.046) 92%, rgba(255, 255, 255, 0.056) 94.3%,
-        rgba(255, 255, 255, 0.210) 96.6%, rgba(255, 255, 255, 0.421) 98.9%,
-        rgba(255, 255, 255, 0.421) 100%),
-      linear-gradient(to bottom,
-        rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.08) 75%),
-      linear-gradient(to right,
-        rgba(255, 255, 255, 0.010) 0%, rgba(255, 255, 255, 0.050) 50%,
-        rgba(255, 255, 255, 0.010) 100%);
-    box-shadow: inset 0.5px 0 0 rgba(0, 0, 0, 0.33), inset -0.5px 0 0 rgba(0, 0, 0, 0.33);
-    color: alpha(@theme_fg_color, 0.80);
-  }
-
-  windowcontrols > button:hover,
-  headerbar windowcontrols > button:hover,
-  windowcontrols > button.close:hover,
-  windowcontrols > button.minimize:hover,
-  windowcontrols > button.maximize:hover,
-  headerbar windowcontrols > button.close:hover,
-  headerbar windowcontrols > button.minimize:hover,
-  headerbar windowcontrols > button.maximize:hover {
-    /* Hover / pressed: a 4% / 8% white overlay inside the plate, over the
-       side lines; the plate layers stay as they are. */
-    box-shadow:
-      inset 0.5px 0 0 rgba(0, 0, 0, 0.33),
-      inset -0.5px 0 0 rgba(0, 0, 0, 0.33),
-      inset 0 0 0 999px rgba(255, 255, 255, 0.04);
-    color: @theme_fg_color;
-  }
-
-  windowcontrols > button:active,
-  headerbar windowcontrols > button:active,
-  windowcontrols > button.close:active,
-  windowcontrols > button.minimize:active,
-  windowcontrols > button.maximize:active,
-  headerbar windowcontrols > button.close:active,
-  headerbar windowcontrols > button.minimize:active,
-  headerbar windowcontrols > button.maximize:active {
-    box-shadow:
-      inset 0.5px 0 0 rgba(0, 0, 0, 0.33),
-      inset -0.5px 0 0 rgba(0, 0, 0, 0.33),
-      inset 0 0 0 999px rgba(255, 255, 255, 0.08);
-    color: @theme_fg_color;
-  }
-
-  windowcontrols > button:backdrop,
-  headerbar windowcontrols > button:backdrop,
-  windowcontrols > button:backdrop > image,
-  headerbar windowcontrols > button:backdrop > image {
-    color: alpha(@theme_fg_color, 0.45);
-  }
+button {
+  border-radius: 8px;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
 }
 
-/* Sidebars, lists and cards in the Cutefish palette. */
+button.suggested-action {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  border-color: transparent;
+}
+
+button.destructive-action {
+  background-color: @destructive_bg_color;
+  color: @destructive_fg_color;
+  border-color: transparent;
+}
+
+button.circular {
+  border-radius: 999px;
+}
+
+button.pill {
+  border-radius: 999px;
+}
+
+/* ------------------------------------------------------- entries and text */
+
+entry,
+text,
+spinbutton,
+searchentry {
+  border-radius: 10px;
+}
+
+entry {
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+  box-shadow: inset 0 0 0 1px @card_shade_color;
+}
+
+entry:focus-within {
+  box-shadow: inset 0 0 0 1px @accent_bg_color, 0 0 0 1px alpha(@accent_bg_color, 0.35);
+}
+
+entry:disabled {
+  background-color: alpha(@view_bg_color, 0.5);
+  color: alpha(@view_fg_color, 0.45);
+}
+
+entry > text > placeholder {
+  color: alpha(@view_fg_color, 0.45);
+}
+
+selection,
+label selection,
+text selection,
+textview > text > selection {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+/* --------------------------------------------------------- switches, checks */
+
+switch:checked {
+  background-color: @accent_bg_color;
+}
+
+switch > slider {
+  box-shadow: 0 1px 2px alpha(#000000, 0.28);
+}
+
+check:checked,
+radio:checked {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+scale > trough > highlight {
+  background-color: @accent_bg_color;
+}
+
+scale > trough > slider {
+  border-color: @accent_bg_color;
+  background-color: #ffffff;
+}
+
+progressbar > trough > progress {
+  background-color: @accent_bg_color;
+}
+
+/* ----------------------------------------------------------- views and lists */
+
+.view,
+treeview.view,
+gridview,
+flowbox,
+columnview,
+listview {
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+}
+
+gridview > child:selected,
+flowbox > flowboxchild:selected {
+  border-radius: 12px;
+  background-color: alpha(@accent_bg_color, 0.28);
+  color: @view_fg_color;
+}
+
+gridview > child:hover:not(:selected),
+flowbox > flowboxchild:hover:not(:selected) {
+  border-radius: 12px;
+  background-color: alpha(@view_fg_color, 0.05);
+}
+
+treeview.view:selected,
+columnview > listview > row:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+treeview.view header button {
+  border-radius: 0;
+  background-color: @headerbar_bg_color;
+  color: @headerbar_fg_color;
+}
+
+/* -------------------------------------------------------- sidebars and cards */
+
 .navigation-sidebar,
 .sidebar,
-stacksidebar list {
-  background-color: alpha(shade(@theme_bg_color, 0.96), 0.78);
+stacksidebar list,
+placessidebar list {
+  background-color: @sidebar_bg_color;
+  color: @sidebar_fg_color;
 }
 
 .navigation-sidebar > row,
-stacksidebar row {
+stacksidebar row,
+.sidebar row {
   border-radius: 8px;
   margin: 1px 6px;
   padding: 6px 8px;
+  color: @sidebar_fg_color;
+}
+
+.navigation-sidebar > row:hover,
+stacksidebar row:hover,
+.sidebar row:hover {
+  background-color: alpha(@sidebar_fg_color, 0.07);
 }
 
 .navigation-sidebar > row:selected,
-stacksidebar row:selected {
-  background-image: linear-gradient(to bottom, alpha(@theme_selected_bg_color, 0.20),
-                                             alpha(@theme_selected_bg_color, 0.12));
-  color: @theme_fg_color;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+stacksidebar row:selected,
+.sidebar row:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+.navigation-sidebar > row:selected image,
+stacksidebar row:selected image,
+.sidebar row:selected image {
+  color: @accent_fg_color;
 }
 
 .card,
 list.boxed-list,
 frame > border {
   border-radius: 12px;
+  border-color: @card_shade_color;
+  background-color: @card_bg_color;
+  color: @card_fg_color;
+}
+
+list.boxed-list > row:not(:last-child) {
+  border-bottom: 1px solid @card_shade_color;
+}
+
+/* ----------------------------------------------------------- menus, popovers */
+
+popover > contents,
+popover > arrow {
+  background-color: @popover_bg_color;
+  color: @popover_fg_color;
 }
 
 popover > contents {
-  background-color: alpha(shade(@theme_bg_color, 1.04), 0.97);
-  border: 1px solid alpha(@theme_fg_color, 0.12);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(20, 28, 46, 0.16), 0 1px 2px rgba(20, 28, 46, 0.08);
   padding: 6px;
+  border: 1px solid @popover_shade_color;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px alpha(#000000, 0.28);
 }
 
-entry,
-text,
-spinbutton {
+popover > contents > list,
+popover > contents > box,
+popover > contents scrolledwindow {
+  background-color: transparent;
+  color: @popover_fg_color;
+}
+
+popover separator {
+  background-color: @popover_shade_color;
+}
+
+popover button.flat,
+popover modelbutton {
+  min-height: 26px;
+  padding: 4px 10px;
   border-radius: 8px;
+  color: @popover_fg_color;
 }
 
-selection,
-*:selected {
-  background-color: @theme_selected_bg_color;
-  color: @theme_selected_fg_color;
+popover button.flat:hover,
+popover modelbutton:hover {
+  background-color: alpha(@accent_bg_color, 0.18);
+  color: @popover_fg_color;
 }
 
-scrollbar slider {
+popover button.flat:selected,
+popover modelbutton:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+popover row {
+  min-height: 26px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: @popover_fg_color;
+}
+
+popover row:hover {
+  background-color: alpha(@popover_fg_color, 0.07);
+}
+
+popover row:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+menu,
+.menu {
+  padding: 4px;
+  border: 1px solid @popover_shade_color;
+  border-radius: 10px;
+  background-color: @popover_bg_color;
+  color: @popover_fg_color;
+}
+
+menu menuitem {
+  min-height: 24px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: @popover_fg_color;
+}
+
+menu menuitem:hover {
+  background-color: alpha(@accent_bg_color, 0.20);
+  color: @popover_fg_color;
+}
+
+menu menuitem:disabled {
+  color: alpha(@popover_fg_color, 0.45);
+}
+
+menu separator {
+  margin: 4px 6px;
+  background-color: @popover_shade_color;
+}
+
+/* ---------------------------------------------------------------- tooltips */
+
+tooltip,
+tooltip.background {
+  padding: 4px 8px;
+  border: 1px solid alpha(@headerbar_fg_color, 0.08);
+  border-radius: 8px;
+  background-color: @cf_tooltip_bg;
+  background-image: none;
+  color: @cf_tooltip_fg;
+  box-shadow: 0 4px 12px alpha(#000000, 0.25);
+}
+
+tooltip *,
+tooltip label {
+  color: @cf_tooltip_fg;
+  text-shadow: none;
+}
+
+/* --------------------------------------------------------------- scrollbars */
+
+scrollbar {
+  background-color: transparent;
+  border: none;
+}
+
+scrollbar > range > trough {
+  margin: 2px;
+  border: none;
   border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.06);
+}
+
+scrollbar > range > trough > slider {
   min-width: 6px;
   min-height: 6px;
-  background-color: alpha(@theme_fg_color, 0.24);
+  margin: 2px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.28);
 }
 
-scrollbar slider:hover {
-  background-color: alpha(@theme_fg_color, 0.38);
+scrollbar > range > trough > slider:hover {
+  background-color: alpha(@window_fg_color, 0.45);
+}
+
+scrollbar > range > trough > slider:active {
+  background-color: @accent_bg_color;
+}
+
+/* ----------------------------------------------------- misc libadwaita views */
+
+toolbarview > .top-bar,
+toolbarview > .bottom-bar {
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+}
+
+toolbarview > .top-bar {
+  border-bottom: 1px solid @headerbar_border_color;
+}
+
+toolbarview > .bottom-bar {
+  border-top: 1px solid @headerbar_border_color;
+}
+
+viewswitcher {
+  background-color: alpha(@window_fg_color, 0.06);
+  border-radius: 10px;
+  padding: 2px;
+}
+
+viewswitcher > button {
+  min-height: 24px;
+  border-radius: 8px;
+  padding: 2px 10px;
+  color: @window_fg_color;
+}
+
+viewswitcher > button:checked {
+  background-color: @card_bg_color;
+  color: @window_fg_color;
+  box-shadow: 0 1px 2px alpha(#000000, 0.12);
+}
+
+tabbar tab,
+notebook > header tab {
+  border-radius: 8px;
+  color: alpha(@window_fg_color, 0.65);
+}
+
+tabbar tab:selected,
+notebook > header tab:checked {
+  background-color: @card_bg_color;
+  color: @window_fg_color;
+}
+
+infobar > revealer > box {
+  border-radius: 10px;
+  background-color: alpha(@accent_bg_color, 0.16);
+  color: @window_fg_color;
+}
+
+toast {
+  border: 1px solid @popover_shade_color;
+  border-radius: 12px;
+  background-color: @card_bg_color;
+  color: @card_fg_color;
+  box-shadow: 0 8px 24px alpha(#000000, 0.28);
+}
+
+statusbar,
+.statusbar {
+  color: alpha(@window_fg_color, 0.60);
 }

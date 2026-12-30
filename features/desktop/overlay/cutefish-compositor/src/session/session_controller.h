@@ -61,6 +61,12 @@ public:
 
     bool requestLock();
 
+    // Locks for a display that is being turned off for idleness: the built-in
+    // shield goes up so a wake never shows the desktop, but the session stays
+    // until the user actually comes back. Waking the displays with input then
+    // hands the seat to the login screen (DisplayRuntime::handoverOnWake).
+    bool requestDisplayOffLock();
+
     // A way out of the built-in lock screen: when set, a lock request asks the
     // handover first and only shows the Cutefish lock screen when it returns
     // false. CompositorShell sets it to end the session so greetd starts the

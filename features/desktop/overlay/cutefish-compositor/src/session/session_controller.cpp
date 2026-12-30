@@ -109,6 +109,14 @@ bool SessionController::requestLock()
     return requestBuiltinLock();
 }
 
+bool SessionController::requestDisplayOffLock()
+{
+    // Not requestLock(): in a greeter-handover build that would end the
+    // session as soon as the screen turns off, so the login screen would come
+    // up at once instead of when the user wakes the display.
+    return requestBuiltinLock();
+}
+
 bool SessionController::requestBuiltinLock()
 {
     if (isBlocked())

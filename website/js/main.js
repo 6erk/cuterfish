@@ -540,13 +540,11 @@
   /* ---------- "In motion" recording gallery ---------- */
 
   var motion = document.querySelector(".motion");
-  if (motion) {
+  if (motion && RECORDINGS.length) {
     var tabs = motion.querySelector(".motion-tabs");
-    var motionStage = motion.querySelector(".motion-stage");
     var motionVideo = motion.querySelector(".motion-video");
     var motionCaption = motion.querySelector(".motion-caption");
     var motionCount = motion.querySelector(".motion-count");
-    var motionList = [];
     var motionCurrent = 0;
     var motionVisible = true;
 
@@ -562,12 +560,11 @@
     }
 
     function selectMotion(index, autoplay) {
-      if (!tabs || !motionVideo || !motionList.length) return;
-      motionCurrent = ((index % motionList.length) + motionList.length) % motionList.length;
-      var item = motionList[motionCurrent];
+      if (!tabs || !motionVideo) return;
+      motionCurrent = (index + RECORDINGS.length) % RECORDINGS.length;
+      var item = RECORDINGS[motionCurrent];
       Array.prototype.forEach.call(tabs.children, function (tab, i) {
         var on = i === motionCurrent;
-        tab.textContent = motionList[i].tab || ("Recording " + (i + 1));
         tab.classList.toggle("is-active", on);
         tab.setAttribute("aria-selected", on ? "true" : "false");
         tab.tabIndex = on ? 0 : -1;
@@ -580,9 +577,20 @@
         motionCaption.textContent = item.caption || "";
         motionCaption.hidden = !item.caption;
       }
-      if (motionCount) motionCount.textContent = (motionCurrent + 1) + " / " + motionList.length;
+      if (motionCount) motionCount.textContent = (motionCurrent + 1) + " / " + RECORDINGS.length;
       if (autoplay && !reduceMotion && motionVisible && !document.hidden) playMotion();
     }
+
+    RECORDINGS.forEach(function (item, i) {
+      var tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "motion-tab";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", "false");
+      tab.textContent = item.tab || ("Recording " + (i + 1));
+      tab.addEventListener("click", function () { selectMotion(i, true); });
+      tabs.appendChild(tab);
+    });
 
     var motionPrev = motion.querySelector(".motion-btn.prev");
     var motionNext = motion.querySelector(".motion-btn.next");
@@ -592,9 +600,9 @@
     var openMotion = motion.querySelector(".motion-open");
     if (openMotion) {
       openMotion.addEventListener("click", function () {
-        var item = motionList[motionCurrent];
+        var item = RECORDINGS[motionCurrent];
         if (!item) return;
-        ensureLightbox().open(motionList.map(function (rec) {
+        ensureLightbox().open(RECORDINGS.map(function (rec) {
           return {
             src: "screenshots/" + rec.src,
             poster: rec.poster ? "screenshots/" + rec.poster : "",
@@ -606,32 +614,7 @@
       });
     }
 
-    // Build the tabs from the recordings that are not hidden (the website editor can change this).
-    function renderMotion() {
-      if (!tabs) return;
-      var keep = motionList[motionCurrent] ? motionList[motionCurrent].src : null;
-      tabs.innerHTML = "";
-      motionList = RECORDINGS.filter(function (item) { return !item.hidden; });
-      if (!motionList.length) { motion.hidden = true; if (motionVideo) motionVideo.pause(); return; }
-      motion.hidden = false;
-      motionList.forEach(function (item, i) {
-        var tab = document.createElement("button");
-        tab.type = "button";
-        tab.className = "motion-tab";
-        tab.setAttribute("role", "tab");
-        tab.setAttribute("aria-selected", "false");
-        tab.textContent = item.tab || ("Recording " + (i + 1));
-        tab.addEventListener("click", function () { selectMotion(i, true); });
-        tabs.appendChild(tab);
-      });
-      var index = 0;
-      motionList.forEach(function (item, i) { if (item.src === keep) index = i; });
-      selectMotion(index, true);
-    }
-    window.CUTERFISH_REFRESH_GALLERY = renderMotion;
-    renderMotion();
-
-    if (typeof IntersectionObserver === "function" && motionStage) {
+    if (typeof IntersectionObserver === "function" && motionVideo) {
       var motionObserver = new IntersectionObserver(function (records) {
         records.forEach(function (record) {
           motionVisible = record.isIntersecting;
@@ -639,7 +622,7 @@
           else playMotion();
         });
       }, { threshold: 0.25 });
-      motionObserver.observe(motionStage);
+      motionObserver.observe(motionVideo);
     }
 
     document.addEventListener("visibilitychange", function () {
@@ -647,6 +630,8 @@
       if (document.hidden) motionVideo.pause();
       else playMotion();
     });
+
+    selectMotion(0, true);
   }
 
   /* ---------- Footer year ---------- */

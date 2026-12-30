@@ -374,6 +374,42 @@ def apply_xcursor(cursor):
     return False
 
 
+def apply_xscreen_saver():
+    """Keep the greeter's X server from blanking itself. Xorg's own screen
+    saver and DPMS turn the login screen off after 10 minutes, and on this
+    X11 greeter a mouse move or key press does not bring the screen back
+    (it stays black until restart). The desktop session has its own idle
+    display-off with a working wake; the login screen stays on instead."""
+    display = os.environ.get("DISPLAY", "")
+    if not display:
+        return False
+    xset = shutil.which("xset")
+    if not xset:
+        return False
+    auths = []
+    env_auth = os.environ.get("XAUTHORITY", "")
+    if env_auth:
+        auths.append(env_auth)
+    try:
+        auths += sorted(glob.glob("/run/sddm/xauth_*"), key=os.path.getmtime, reverse=True)
+    except OSError:
+        pass
+    auths.append("")
+    for auth in auths:
+        env = dict(os.environ)
+        if auth:
+            env["XAUTHORITY"] = auth
+        else:
+            env.pop("XAUTHORITY", None)
+        try:
+            proc = subprocess.run([xset, "s", "off", "-dpms"], capture_output=True, timeout=5, env=env)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if proc.returncode == 0:
+            return True
+    return False
+
+
 def make_bundle():
     wifi, eth = network_status()
     bat = battery_status()
@@ -460,6 +496,7 @@ def main(argv=None):
         if os.geteuid() == 0:
             patch_sddm_config(SDDM_CONFIG, cursor)
         apply_xcursor(cursor)
+        apply_xscreen_saver()
     return 0
 
 

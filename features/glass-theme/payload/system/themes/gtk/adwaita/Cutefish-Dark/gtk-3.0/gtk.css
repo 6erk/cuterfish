@@ -1,0 +1,8 @@
+/* Cutefish dark GTK 3 wrapper. Cutefish's appearance service names the GTK
+   theme "Cutefish-Dark" in dark mode. GTK has no built-in theme with that
+   name, so without this wrapper it would fall back to light Adwaita. This
+   wrapper loads GTK's built-in dark Adwaita plus the Cutefish dark palette and
+   the Cutefish look for every GTK 3 app, native or Flatpak. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+@import url("cutefish-dark.css");
+@import url("cutefish-3.css");

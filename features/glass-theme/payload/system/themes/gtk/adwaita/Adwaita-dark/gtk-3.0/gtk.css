@@ -1,7 +1,7 @@
-/* Cutefish Adwaita-dark wrapper. Cutefish's appearance service names the GTK
-   theme "Adwaita-dark" in dark mode. GTK has no built-in theme with that
-   name, so without this wrapper it falls back to light Adwaita. This wrapper
-   resolves "Adwaita-dark" to GTK's built-in dark Adwaita plus the Cutefish
-   dark glass chrome for every GTK 3 app, native or Flatpak. */
+/* Cutefish Adwaita-dark wrapper. Kept as an alias for older configurations
+   that name the GTK theme "Adwaita-dark"; the appearance service now names it
+   "Cutefish-Dark". This wrapper resolves "Adwaita-dark" to GTK's built-in dark
+   Adwaita plus the Cutefish dark palette and look for every GTK 3 app. */
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
 @import url("cutefish-dark.css");
+@import url("cutefish-3.css");

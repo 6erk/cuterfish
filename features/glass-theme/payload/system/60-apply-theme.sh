@@ -85,16 +85,12 @@ ini_set "$shell_conf" Dock IconSize 54
 ini_set "$shell_conf" Dock MinimizedArea true
 
 # ---------------------------------------------------------------------------
-# 4. GTK: keep GTK's own theme neutral and the Cutefish button order. The GTK
-#    glass CSS and the system-wide files are installed by
-#    65-apply-all-app-buttons.sh at the end.
+# 4. GTK: Cutefish services writes the GTK theme, the generated palette and
+#    the button order at login. The GTK 3/4 rules and the system-wide files are
+#    installed by 65-apply-all-app-buttons.sh at the end.
 # ---------------------------------------------------------------------------
-# Keep GTK's own theme neutral; Cutefish services rewrites these keys at login.
-# The user CSS above stays loaded after Cutefish's own import.
 if command -v gsettings >/dev/null 2>&1; then
     export GSETTINGS_BACKEND=keyfile
-    gsettings set org.gnome.desktop.interface gtk-theme Adwaita >/dev/null 2>&1 || true
-    gsettings set org.gnome.desktop.interface color-scheme default >/dev/null 2>&1 || true
     if [[ -d /usr/share/icons/Cutefish ]]; then
         gsettings set org.gnome.desktop.interface icon-theme Cutefish >/dev/null 2>&1 || true
     fi
@@ -102,27 +98,64 @@ if command -v gsettings >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------------------
-# 5. Qt and KDE: Kvantum CutefishGlass theme + matching KDE colours.
+# 5. Qt and KDE: Kvantum CutefishGlass (light) and CutefishGlassDark (dark)
+#    themes + matching KDE colours for the current dark mode and accent.
 # ---------------------------------------------------------------------------
-kv_base=/usr/share/Kvantum/KvMojaveLight
-if [[ -f "$kv_base/KvMojaveLight.svg" && -f "$kv_base/KvMojaveLight.kvconfig" ]]; then
-    info "Building and installing the CutefishGlass Kvantum theme"
-    stage=$(mktemp -d)
-    if python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --base "$kv_base" --out "$stage/CutefishGlass"; then
-        as_root rm -rf /usr/share/Kvantum/CutefishGlass
-        as_root install -d /usr/share/Kvantum/CutefishGlass
-        as_root cp -a "$stage/CutefishGlass/." /usr/share/Kvantum/CutefishGlass/
+info "Building and installing the CutefishGlass and CutefishGlassDark Kvantum themes"
+stage=$(mktemp -d)
+for variant in light dark; do
+    if [[ $variant == dark ]]; then
+        kv_base=/usr/share/Kvantum/KvMojave
+        kv_base_name=KvMojave
+        kv_theme=CutefishGlassDark
     else
-        warn "Could not build the CutefishGlass Kvantum theme."
+        kv_base=/usr/share/Kvantum/KvMojaveLight
+        kv_base_name=KvMojaveLight
+        kv_theme=CutefishGlass
     fi
-    rm -rf "$stage"
-else
-    warn "Kvantum base theme is missing: $kv_base. Skipping the Kvantum part; install the Kvantum theme package and rerun."
-fi
+    if [[ -f "$kv_base/$kv_base_name.svg" && -f "$kv_base/$kv_base_name.kvconfig" ]]; then
+        if python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --variant "$variant" \
+                --base "$kv_base" --out "$stage/$kv_theme"; then
+            as_root rm -rf "/usr/share/Kvantum/$kv_theme"
+            as_root install -d "/usr/share/Kvantum/$kv_theme"
+            as_root cp -a "$stage/$kv_theme/." "/usr/share/Kvantum/$kv_theme/"
+        else
+            warn "Could not build the $kv_theme Kvantum theme."
+        fi
+    else
+        warn "Kvantum base theme is missing: $kv_base. Skipping $kv_theme; install the Kvantum theme package and rerun."
+    fi
+done
+rm -rf "$stage"
+
+# Read the current appearance so the Qt settings follow dark mode and accent.
+ini_value() {
+    local file=$1 section=$2 key=$3
+    [[ -f $file ]] || return 0
+    awk -F= -v section="[$section]" -v key="$key" '
+        /^\[/ { in_section = ($0 == section); next }
+        in_section && $1 == key { sub(/^[^=]*=/, ""); print; exit }
+    ' "$file"
+}
+dark_mode=$(ini_value "$services_conf" Appearance DarkMode)
+accent_index=$(ini_value "$services_conf" Appearance AccentColor)
+case ${accent_index:-0} in
+    1) accent_rgb="255,92,109" ;;
+    2) accent_rgb="53,191,86" ;;
+    3) accent_rgb="130,102,255" ;;
+    4) accent_rgb="202,100,172" ;;
+    5) accent_rgb="254,160,66" ;;
+    6) accent_rgb="79,89,107" ;;
+    *) accent_rgb="26,118,255" ;;
+esac
+kv_theme=CutefishGlass
+[[ ${dark_mode:-false} == true ]] && kv_theme=CutefishGlassDark
+[[ -f "/usr/share/Kvantum/$kv_theme/$kv_theme.kvconfig" ]] || kv_theme=CutefishGlass
+color_scheme=$kv_theme
 
 kv_user_conf="$TARGET_HOME/.config/Kvantum/kvantum.kvconfig"
 mkdir -p "$(dirname "$kv_user_conf")"
-ini_set "$kv_user_conf" General theme CutefishGlass
+ini_set "$kv_user_conf" General theme "$kv_theme"
 
 for qtct in qt6ct qt5ct; do
     conf="$TARGET_HOME/.config/$qtct/$qtct.conf"
@@ -135,31 +168,49 @@ done
 kdeglobals="$TARGET_HOME/.config/kdeglobals"
 mkdir -p "$(dirname "$kdeglobals")"
 ini_set "$kdeglobals" KDE widgetStyle kvantum
-ini_set "$kdeglobals" KDE ColorScheme CutefishGlass
+ini_set "$kdeglobals" KDE ColorScheme "$color_scheme"
 ini_set "$kdeglobals" Icons Theme Cutefish
 if pkg_installed inter-font || pkg_installed fonts-inter; then
     ini_set "$kdeglobals" General font "Inter,10,-1,5,50,0,0,0,0,0"
     ini_set "$kdeglobals" General fixed "Noto Mono,10,-1,5,50,0,0,0,0,0"
 fi
-ini_set "$kdeglobals" Colors:Window BackgroundNormal "238,243,250"
-ini_set "$kdeglobals" Colors:Window ForegroundNormal "27,31,42"
-ini_set "$kdeglobals" Colors:Window BackgroundInactive "233,238,246"
-ini_set "$kdeglobals" Colors:Window ForegroundInactive "75,85,101"
-ini_set "$kdeglobals" Colors:Window BackgroundAlternate "230,237,247"
-ini_set "$kdeglobals" Colors:Button BackgroundNormal "238,243,250"
-ini_set "$kdeglobals" Colors:Button ForegroundNormal "27,31,42"
-ini_set "$kdeglobals" Colors:Button BackgroundInactive "233,238,246"
-ini_set "$kdeglobals" Colors:Button ForegroundInactive "75,85,101"
-ini_set "$kdeglobals" Colors:Selection BackgroundNormal "47,124,246"
+if [[ ${dark_mode:-false} == true ]]; then
+    ini_set "$kdeglobals" Colors:Window BackgroundNormal "28,28,29"
+    ini_set "$kdeglobals" Colors:Window ForegroundNormal "255,255,255"
+    ini_set "$kdeglobals" Colors:Window BackgroundInactive "24,24,25"
+    ini_set "$kdeglobals" Colors:Window ForegroundInactive "160,160,165"
+    ini_set "$kdeglobals" Colors:Window BackgroundAlternate "60,60,61"
+    ini_set "$kdeglobals" Colors:Button BackgroundNormal "44,44,45"
+    ini_set "$kdeglobals" Colors:Button ForegroundNormal "255,255,255"
+    ini_set "$kdeglobals" Colors:Button BackgroundInactive "36,36,37"
+    ini_set "$kdeglobals" Colors:Button ForegroundInactive "160,160,165"
+    ini_set "$kdeglobals" Colors:Tooltip BackgroundNormal "44,44,45"
+    ini_set "$kdeglobals" Colors:Tooltip ForegroundNormal "255,255,255"
+    ini_set "$kdeglobals" WM activeBackground "28,28,29"
+    ini_set "$kdeglobals" WM activeForeground "255,255,255"
+    ini_set "$kdeglobals" WM inactiveBackground "24,24,25"
+    ini_set "$kdeglobals" WM inactiveForeground "160,160,165"
+else
+    ini_set "$kdeglobals" Colors:Window BackgroundNormal "245,246,250"
+    ini_set "$kdeglobals" Colors:Window ForegroundNormal "50,50,56"
+    ini_set "$kdeglobals" Colors:Window BackgroundInactive "240,242,247"
+    ini_set "$kdeglobals" Colors:Window ForegroundInactive "100,100,110"
+    ini_set "$kdeglobals" Colors:Window BackgroundAlternate "242,244,245"
+    ini_set "$kdeglobals" Colors:Button BackgroundNormal "255,255,255"
+    ini_set "$kdeglobals" Colors:Button ForegroundNormal "50,50,56"
+    ini_set "$kdeglobals" Colors:Button BackgroundInactive "240,242,247"
+    ini_set "$kdeglobals" Colors:Button ForegroundInactive "100,100,110"
+    ini_set "$kdeglobals" Colors:Tooltip BackgroundNormal "44,44,45"
+    ini_set "$kdeglobals" Colors:Tooltip ForegroundNormal "255,255,255"
+    ini_set "$kdeglobals" WM activeBackground "245,246,250"
+    ini_set "$kdeglobals" WM activeForeground "50,50,56"
+    ini_set "$kdeglobals" WM inactiveBackground "242,244,245"
+    ini_set "$kdeglobals" WM inactiveForeground "100,100,110"
+fi
+ini_set "$kdeglobals" Colors:Selection BackgroundNormal "$accent_rgb"
 ini_set "$kdeglobals" Colors:Selection ForegroundNormal "255,255,255"
-ini_set "$kdeglobals" Colors:Selection BackgroundInactive "122,167,247"
+ini_set "$kdeglobals" Colors:Selection BackgroundInactive "$accent_rgb"
 ini_set "$kdeglobals" Colors:Selection ForegroundInactive "255,255,255"
-ini_set "$kdeglobals" Colors:Tooltip BackgroundNormal "27,31,42"
-ini_set "$kdeglobals" Colors:Tooltip ForegroundNormal "255,255,255"
-ini_set "$kdeglobals" WM activeBackground "238,243,250"
-ini_set "$kdeglobals" WM activeForeground "27,31,42"
-ini_set "$kdeglobals" WM inactiveBackground "233,238,246"
-ini_set "$kdeglobals" WM inactiveForeground "102,112,133"
 
 # ---------------------------------------------------------------------------
 # 6. All apps and future apps: environment, GTK 3/4 CSS, Qt defaults, Firefox

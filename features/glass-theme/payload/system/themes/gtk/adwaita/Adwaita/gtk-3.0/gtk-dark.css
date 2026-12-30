@@ -1,4 +1,3 @@
-/* Cutefish Adwaita dark variant: used when an app asks for Adwaita with the
-   dark variant (gtk-application-prefer-dark-theme or GTK_THEME=Adwaita:dark). */
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
 @import url("cutefish-dark.css");
+@import url("cutefish-3.css");

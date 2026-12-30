@@ -1,6 +1,5 @@
-/* Cutefish Adwaita (light) wrapper. GTK's built-in Adwaita with the Cutefish
-   light glass chrome. Cutefish's appearance service names the GTK theme
-   "Adwaita" in light mode; this wrapper makes that name resolve to the full
-   Cutefish look for every GTK 3 app, native or Flatpak. */
+/* Cutefish Adwaita wrapper. Apps that ask for "Adwaita" by name get the
+   built-in light Adwaita plus the Cutefish light palette and look. */
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
 @import url("cutefish-light.css");
+@import url("cutefish-3.css");

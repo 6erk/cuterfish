@@ -270,6 +270,8 @@ void ThemeManager::setAccentColor(int accentColor)
 
     m_accentColor = accentColor;
     write("AccentColor", m_accentColor);
+    // GTK and Kvantum apps take the accent colour from the generated palette.
+    updateGtk3Config();
 
     emitSignal("accentColorChanged", int32_t(m_accentColor));
 }
@@ -421,6 +423,7 @@ void ThemeManager::updateGtk3Config()
     gtk.fontRgba = font.rgba;
 
     gtk.darkMode = isDarkMode();
+    gtk.accentColor = m_accentColor;
     gtk.iconTheme = m_iconTheme.empty() ? std::string("Cutefish") : m_iconTheme;
     gtk.cursorTheme = m_cursorTheme;
     gtk.cursorSize = m_cursorSize;

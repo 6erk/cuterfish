@@ -188,29 +188,43 @@ install -m 644 "$stage/user-environment.d.conf" "$env_conf_user"
 info "Installing GTK 3/4 and libadwaita window-button styling"
 
 as_root install -d /usr/share/cutefish-enhancements/gtk/icons
-as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/gtk-3.0.css" /usr/share/cutefish-enhancements/gtk/gtk-3.0.css
+# The full Cutefish look for GTK 3 (cutefish-3.css, also installed under the
+# stable gtk-3.0.css name that /etc/gtk-3.0/gtk.css imports), GTK 4 / libadwaita
+# (gtk-4.0.css) and the default light/dark palettes.
+as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/cutefish-3.css" /usr/share/cutefish-enhancements/gtk/cutefish-3.css
+as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/cutefish-3.css" /usr/share/cutefish-enhancements/gtk/gtk-3.0.css
 as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/gtk-4.0.css" /usr/share/cutefish-enhancements/gtk/gtk-4.0.css
 as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/cutefish-light.css" /usr/share/cutefish-enhancements/gtk/cutefish-light.css
 as_root install -m 644 "$SYSTEM_THEMES_DIR/gtk/cutefish-dark.css" /usr/share/cutefish-enhancements/gtk/cutefish-dark.css
 
+# The live palette with the user's accent colour. cutefish-services rewrites it
+# at login and when dark mode or the accent changes; install a default now so
+# the user stylesheets never import a missing file.
+palette_file="$TARGET_HOME/.config/cutefish/gtk-colors.css"
+if [[ ! -f $palette_file ]]; then
+    mkdir -p "$(dirname "$palette_file")"
+    install -m 644 "$SYSTEM_THEMES_DIR/gtk/cutefish-light.css" "$palette_file"
+fi
+
 # Cutefish GTK 3 theme wrappers: GTK 3 apps pick their theme by name.
 # Cutefish's appearance service names it "Cutefish-Light" in light mode and
-# "Adwaita-dark" in dark mode. GTK 3 resolves the name "Adwaita" itself to its
-# built-in light theme and ignores a theme folder with that name, and it has
-# no built-in "Adwaita-dark" (that name fell back to light Adwaita). These
-# wrappers give both names the built-in Adwaita plus the Cutefish glass chrome
-# (cutefish-light.css or cutefish-dark.css, next to the wrapper). Installed
-# for all users and in the user's own theme folder, which Flatpak apps can see
-# too. The Adwaita folder stays for apps that ask for Adwaita directly.
-for theme in Cutefish-Light Adwaita Adwaita-dark; do
+# "Cutefish-Dark" in dark mode. GTK 3 resolves the name "Adwaita" itself to
+# its built-in light theme and ignores a theme folder with that name, and it
+# has no built-in "Cutefish-Dark" or "Adwaita-dark" (those names fell back to
+# light Adwaita). These wrappers give the names the built-in Adwaita plus the
+# Cutefish palette (cutefish-light.css or cutefish-dark.css) and the Cutefish
+# look (cutefish-3.css, next to the wrapper). Installed for all users and in
+# the user's own theme folder, which Flatpak apps can see too. The Adwaita and
+# Adwaita-dark folders stay for apps and configurations that name them.
+for theme in Cutefish-Light Cutefish-Dark Adwaita Adwaita-dark; do
     wrapper_dir="$SYSTEM_THEMES_DIR/gtk/adwaita/$theme/gtk-3.0"
     for root in /usr/share/themes "$TARGET_HOME/.local/share/themes"; do
         theme_dir="$root/$theme/gtk-3.0"
-        for f in cutefish-light.css cutefish-dark.css gtk.css gtk-dark.css; do
+        for f in cutefish-light.css cutefish-dark.css cutefish-3.css gtk.css gtk-dark.css; do
             src="$wrapper_dir/$f"
-            if [[ $f == cutefish-* ]]; then
-                src="$SYSTEM_THEMES_DIR/gtk/$f"
-            fi
+            case $f in
+                cutefish-*) src="$SYSTEM_THEMES_DIR/gtk/$f" ;;
+            esac
             [[ -f $src ]] || continue
             target="$theme_dir/$f"
             backup_any "$target"
@@ -279,35 +293,83 @@ css_block() {
     } > "$out"
 }
 
-# Inline user CSS: works for native, Flatpak and Snap GTK apps, and for every
-# GTK app installed later.
+# The Cutefish rules live inline in the user CSS so native, Flatpak and Snap
+# GTK apps all get them. The stylesheets use named colours, so the palette is
+# imported first (cutefish-services rewrites it when dark mode or the accent
+# changes; rewriting the user file then makes running apps reload it).
+gtk4_header='/* Cutefish GTK 4 managed stylesheet: imports then the Cutefish rules. */'
+
+gtk_css_content() {
+    local ver=$1
+    if [[ $ver == 3.0 ]]; then
+        printf '%s\n' "$SYSTEM_THEMES_DIR/gtk/cutefish-3.css"
+    else
+        printf '%s\n' "$SYSTEM_THEMES_DIR/gtk/gtk-4.0.css"
+    fi
+}
+
+write_user_css() {
+    local ver=$1 css palette_import
+    css="$TARGET_HOME/.config/gtk-$ver/gtk.css"
+    palette_import="file://$TARGET_HOME/.config/cutefish/gtk-colors.css"
+    backup_any "$css"
+    mkdir -p "$(dirname "$css")"
+    local block="$stage/gtk-$ver-block.css"
+    css_block "$(gtk_css_content "$ver")" "$block"
+    if [[ $ver == 4.0 && -f $css ]] && ! grep -qF "$gtk4_header" "$css"; then
+        # A foreign stylesheet (an old theme dump made of thousands of @define-color
+        # rules) would override the Cutefish palette. The backup keeps a copy.
+        rm -f "$css"
+    fi
+    if [[ $ver == 4.0 ]]; then
+        replace_managed_block "$css" "$cs_start" "$cs_end" "$block"
+        if ! grep -qF "$gtk4_header" "$css"; then
+            sed -i "1i\\$gtk4_header" "$css"
+        fi
+    else
+        replace_managed_block "$css" "$cs_start" "$cs_end" "$block"
+    fi
+    ensure_css_import "$css" "file:///usr/share/cutefish-services/gtk/gtk-$ver.css"
+    ensure_css_import "$css" "$palette_import"
+}
+
 for ver in 3.0 4.0; do
-    user_css="$TARGET_HOME/.config/gtk-$ver/gtk.css"
-    backup_any "$user_css"
-    css_block "$SYSTEM_THEMES_DIR/gtk/gtk-$ver.css" "$stage/gtk-$ver-block.css"
-    mkdir -p "$(dirname "$user_css")"
-    replace_managed_block "$user_css" "$cs_start" "$cs_end" "$stage/gtk-$ver-block.css"
+    write_user_css "$ver"
 done
 
-# Same block in /etc/skel so a new user account starts with it.
+# Same block in /etc/skel so a new user account starts with it. The palette
+# import is added at login by cutefish-services, which knows the user's home.
 if [[ -d /etc/skel ]]; then
     for ver in 3.0 4.0; do
         skel_css=/etc/skel/.config/gtk-$ver/gtk.css
         backup_any "$skel_css"
-        css_block "$SYSTEM_THEMES_DIR/gtk/gtk-$ver.css" "$stage/skel-gtk-$ver-block.css"
+        css_block "$(gtk_css_content "$ver")" "$stage/skel-gtk-$ver-block.css"
         skel_tmp="$stage/skel-gtk-$ver.css"
-        if [[ -f $skel_css ]]; then cp "$skel_css" "$skel_tmp"; else : > "$skel_tmp"; fi
+        if [[ $ver == 4.0 && -f $skel_css ]] && ! grep -qF "$gtk4_header" "$skel_css"; then
+            : > "$skel_tmp"
+        elif [[ -f $skel_css ]]; then
+            cp "$skel_css" "$skel_tmp"
+        else
+            : > "$skel_tmp"
+        fi
         replace_managed_block "$skel_tmp" "$cs_start" "$cs_end" "$stage/skel-gtk-$ver-block.css"
+        if [[ $ver == 4.0 ]] && ! grep -qF "$gtk4_header" "$skel_tmp"; then
+            sed -i "1i\\$gtk4_header" "$skel_tmp"
+        fi
+        ensure_css_import "$skel_tmp" "file:///usr/share/cutefish-services/gtk/gtk-$ver.css"
         as_root install -Dm644 "$skel_tmp" "$skel_css"
     done
 fi
 
-# System-wide GTK CSS imports for all accounts, where GTK reads them.
+# System-wide GTK CSS for all accounts, where GTK reads it: the default light
+# palette first, then the Cutefish rules. A user's own gtk.css (the block
+# above, with the live palette) is loaded after it and wins.
 for ver in 3.0 4.0; do
     sys_css=/etc/gtk-$ver/gtk.css
     backup_any "$sys_css"
     sys_tmp="$stage/sys-gtk-$ver.css"
     if [[ -f $sys_css ]]; then cp "$sys_css" "$sys_tmp"; else : > "$sys_tmp"; fi
+    ensure_css_import "$sys_tmp" "file:///usr/share/cutefish-enhancements/gtk/cutefish-light.css"
     ensure_css_import "$sys_tmp" "file:///usr/share/cutefish-enhancements/gtk/gtk-$ver.css"
     as_root install -Dm644 "$sys_tmp" "$sys_css"
 done
@@ -355,32 +417,54 @@ if command -v gsettings >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Qt/KDE: Kvantum CutefishGlass as the default for all users and new apps.
+# 4. Qt/KDE: Kvantum CutefishGlass (light) and CutefishGlassDark (dark) as the
+#    Qt default for all users and new apps.
 # ---------------------------------------------------------------------------
-info "Setting Kvantum CutefishGlass as the Qt default for all users"
-kv_theme=/usr/share/Kvantum/CutefishGlass
-kv_base=/usr/share/Kvantum/KvMojaveLight
-if [[ -f "$kv_base/KvMojaveLight.svg" && -f "$kv_base/KvMojaveLight.kvconfig" ]]; then
-    # Rebuild every run, as 60-apply-theme.sh does, so a rerun of this script
-    # alone picks up a changed make-cutefish-glass.py.
-    python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --base "$kv_base" --out "$stage/CutefishGlass" || \
-        die "Could not build the CutefishGlass Kvantum theme."
-    as_root rm -rf "$kv_theme"
-    as_root install -d "$kv_theme"
-    as_root cp -a "$stage/CutefishGlass/." "$kv_theme/"
-elif [[ ! -f "$kv_theme/CutefishGlass.kvconfig" ]]; then
-    warn "Kvantum (KvMojaveLight) is not installed. Run 60-apply-theme.sh first; skipping the Kvantum default."
-fi
+info "Setting Kvantum CutefishGlass/CutefishGlassDark as the Qt default for all users"
+for variant in light dark; do
+    if [[ $variant == dark ]]; then
+        kv_base=/usr/share/Kvantum/KvMojave
+        kv_base_name=KvMojave
+        kv_theme_name=CutefishGlassDark
+    else
+        kv_base=/usr/share/Kvantum/KvMojaveLight
+        kv_base_name=KvMojaveLight
+        kv_theme_name=CutefishGlass
+    fi
+    kv_theme="/usr/share/Kvantum/$kv_theme_name"
+    if [[ -f "$kv_base/$kv_base_name.svg" && -f "$kv_base/$kv_base_name.kvconfig" ]]; then
+        # Rebuild every run, as 60-apply-theme.sh does, so a rerun of this script
+        # alone picks up a changed make-cutefish-glass.py.
+        python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --variant "$variant" \
+            --base "$kv_base" --out "$stage/$kv_theme_name" || \
+            die "Could not build the $kv_theme_name Kvantum theme."
+        as_root rm -rf "$kv_theme"
+        as_root install -d "$kv_theme"
+        as_root cp -a "$stage/$kv_theme_name/." "$kv_theme/"
+    elif [[ ! -f "$kv_theme/$kv_theme_name.kvconfig" ]]; then
+        warn "Kvantum base ($kv_base) is not installed. Run 60-apply-theme.sh first; skipping $kv_theme_name."
+    fi
+done
 
-if [[ -f "$kv_theme/CutefishGlass.kvconfig" ]]; then
+# Pick the theme for the current dark mode setting (light when unset).
+services_conf="$TARGET_HOME/.config/cutefish/services.conf"
+dark_mode=$(awk -F= '
+    /^\[/ { in_section = ($0 == "[Appearance]"); next }
+    in_section && $1 == "DarkMode" { sub(/^[^=]*=/, ""); print; exit }
+' "$services_conf" 2>/dev/null || true)
+kv_theme_name=CutefishGlass
+[[ ${dark_mode:-false} == true ]] && kv_theme_name=CutefishGlassDark
+[[ -f "/usr/share/Kvantum/$kv_theme_name/$kv_theme_name.kvconfig" ]] || kv_theme_name=CutefishGlass
+
+if [[ -f "/usr/share/Kvantum/$kv_theme_name/$kv_theme_name.kvconfig" ]]; then
     sys_kv=/etc/xdg/Kvantum/kvantum.kvconfig
     backup_any "$sys_kv"
     kv_tmp="$stage/kvantum.kvconfig"
     if [[ -f $sys_kv ]]; then cp "$sys_kv" "$kv_tmp"; else : > "$kv_tmp"; fi
-    ini_set "$kv_tmp" General theme CutefishGlass
+    ini_set "$kv_tmp" General theme "$kv_theme_name"
     as_root install -Dm644 "$kv_tmp" "$sys_kv"
 
-    ini_set "$TARGET_HOME/.config/Kvantum/kvantum.kvconfig" General theme CutefishGlass
+    ini_set "$TARGET_HOME/.config/Kvantum/kvantum.kvconfig" General theme "$kv_theme_name"
 
     for qtct in qt6ct qt5ct; do
         sys_qtct=/etc/xdg/$qtct/$qtct.conf

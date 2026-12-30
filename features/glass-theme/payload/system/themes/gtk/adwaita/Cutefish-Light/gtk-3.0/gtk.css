@@ -2,6 +2,7 @@
    theme "Cutefish-Light" in light mode. GTK 3 resolves the name "Adwaita"
    itself to its built-in light theme and ignores a theme folder with that
    name, so this wrapper gives light mode its own name: the built-in Adwaita
-   plus the Cutefish light glass chrome for every GTK 3 app. */
+   plus the Cutefish light palette and the Cutefish look for every GTK 3 app. */
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
 @import url("cutefish-light.css");
+@import url("cutefish-3.css");
