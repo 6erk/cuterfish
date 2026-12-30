@@ -1322,7 +1322,12 @@ section {
 
 .steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
+}
+
+.step {
+  min-width: 0;
 }
 
 .step h4 {
@@ -1339,6 +1344,7 @@ section {
 
 pre.code {
   margin: 0;
+  max-width: 100%;
   padding: 14px 16px;
   border-radius: var(--radius-sm);
   background: var(--code-bg);
