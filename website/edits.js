@@ -1,4 +1,4 @@
-/* Cuterfish website edits. Made with the website editor (Ctrl+Shift+E). */
+/* Cuterfish website edits. */
 
 window.CUTERFISH_EDITS = {
   "text": {

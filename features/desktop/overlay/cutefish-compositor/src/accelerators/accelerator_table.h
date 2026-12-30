@@ -107,6 +107,11 @@ inline constexpr auto kCommandAcceleratorData = std::to_array<AcceleratorData>({
 
         {true, XKB_KEY_Tab, MetaDown, AcceleratorAction::CycleForwardMru},
         {true, XKB_KEY_Tab, MetaDown | ShiftDown, AcceleratorAction::CycleBackwardMru},
+        // The Windows/Super key reaches the compositor as Option (Alt) under this
+        // convention, so Super+arrows are AltDown here.
+        {true, XKB_KEY_Up, AltDown, AcceleratorAction::ToggleOverview},
+        {true, XKB_KEY_Left, AltDown, AcceleratorAction::DesksActivateDeskLeft},
+        {true, XKB_KEY_Right, AltDown, AcceleratorAction::DesksActivateDeskRight},
         {true, XKB_KEY_m, MetaDown, AcceleratorAction::WindowMinimize},
         {true, XKB_KEY_q, MetaDown, AcceleratorAction::QuitApplication},
         {true, XKB_KEY_h, MetaDown, AcceleratorAction::HideApplication},
