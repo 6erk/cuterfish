@@ -263,6 +263,22 @@ void ToplevelEventHandler::settleDrag(WindowResizer *resizer, SnapType snapped,
     if (state->stateType() != m_initialStateType)
         return;
 
+    // A tiled window dropped on another tile swaps with it, or splits that
+    // tile and joins it on the side the pointer is on. Anywhere else it goes
+    // back to its own cell.
+    if (!resizer->isResize() && m_manager->tilingEnabled() && m_manager->isTiledWindow(window)) {
+        const input::Seat *seat = m_manager->seat();
+        const base::PointF location = seat ? seat->pointerLocation() : base::PointF();
+        const WindowManager::TilingDropTarget target =
+                m_manager->tilingDropTargetAt(location, window->id());
+        if (target.zone != WindowManager::TilingDropTarget::Zone::None
+            && m_manager->dropTiledWindow(window, target)) {
+            state->clearRestoreBounds();
+            return;
+        }
+        m_manager->scheduleTiling();
+    }
+
     if (snapped != SnapType::None) {
         if (!state->hasRestoreBounds()) {
             state->setRestoreBounds(initialRestoreBounds.isEmpty() ? resizer->initialBounds()

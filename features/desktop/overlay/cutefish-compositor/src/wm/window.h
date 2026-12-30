@@ -227,6 +227,11 @@ public:
     // `anchor` is in bounds() coordinates.
     void setPresentationScale(double scale, const base::PointF &anchor, bool animate);
 
+    // The tiler drew this window smaller than its bounds so it fits its cell.
+    // 1 for every other window. Input follows the same scale.
+    double tilingScale() const { return m_tilingScale; }
+    void setTilingScale(double scale);
+
     bool isActive() const;
     void activate();
 
@@ -367,6 +372,7 @@ private:
     base::Rect m_surfaceTargetBounds;
     base::Point m_presentationOffset;
     base::Point m_presentationOffsetTarget;
+    double m_tilingScale = 1.0;
     bool m_presentationHidden = false;
     Insets m_clientExteriorInsets;
     Insets m_clientInputInsets;

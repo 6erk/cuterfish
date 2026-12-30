@@ -2,7 +2,7 @@
 
 Extra features for **Cutefish 1.0** on Linux. Every feature lives in `features/<name>/` and can be installed on its own, so you pick what you want: all of them, the defaults, or a hand-picked set.
 
-Cuterfish is not a new desktop. It starts from the Cutefish 1.0 projects and adds the Cuterfish overlay on top: a glass menu bar and panels, a built Control Center with standalone glass widgets, an overview, tiling, dock and Launchpad work, notifications, window controls, the MacShell login and lock screen, the Cutefish glass theme for other apps, the bundled MacOS-Like cursors, and two apps in the same look: **Cutefish Study** and **Aeri** (YouTube Music). Spotlight, the search overlay (Meta+Space), is a Cuterfish original and a separate addon: pick `spotlight` together with `desktop`, or add it later.
+Cuterfish is not a new desktop. It starts from the Cutefish 1.0 projects and adds the Cuterfish overlay on top: a glass menu bar and panels, a built Control Center with standalone glass widgets, an overview, tiling, dock and Launchpad work, notifications, window controls, the MacShell login and lock screen, the Cutefish glass theme for other apps, the bundled MacOS-Like cursors, and the **Aeri** app in the same look (YouTube Music). Spotlight, the search overlay (Meta+Space), is a Cuterfish original and a separate addon: pick `spotlight` together with `desktop`, or add it later.
 
 ## Quick start
 
@@ -17,7 +17,7 @@ Run the installer as your normal user. It calls `sudo` when a feature needs root
 ```bash
 ./install.sh --list                          # every feature, what it needs, what is installed
 ./install.sh --dry-run --all                 # print the plan, change nothing
-./install.sh --features macos-cursors,cutefish-study
+./install.sh --features macos-cursors,cutefish-aeri
 ./install.sh --all
 ./install.sh --default
 ./install.sh --remove cutefish-aeri          # features that ship a remove.sh
@@ -42,14 +42,12 @@ Log out and back in (or reboot) after an install, so the desktop, the theme and 
 | `app-removal-helper` | Desktop | yes | `/usr/local/bin/cutefish-uninstall-app` and its narrow sudoers rule for the Launchpad's Delete App actions. |
 | `update-guard` | Maintenance | yes | `cuterfish-guard` with the pacman hook, apt hook and systemd timer, so system updates and Firefox resets cannot undo the installed features. |
 | `macos-cursors` | Theme | yes | The bundled MacOS-Like-Dark and MacOS-Like-Light cursor themes in `/usr/share/icons`; sets the Cutefish cursor to MacOS-Like-Dark. |
-| `cutefish-study` | Apps | yes | Cutefish Study: notes with LaTeX previews, PDF editor, planner and calculator (Qt 6, dark and light, Cutefish glass look). Built from source. |
 | `cutefish-aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look (Cutefish preset, glass round window buttons, sidebar, dark and light themes that follow Cutefish). Built from source. |
 
 Each feature script also runs on its own:
 
 ```bash
 bash features/macos-cursors/install.sh
-bash features/cutefish-study/install.sh
 ```
 
 ## Layout
@@ -80,7 +78,6 @@ The Spotlight overlay is Cuterfish's own work: upstream Cutefish has no Spotligh
 
 ### Apps
 
-* **Cutefish Study** — source at [6erk/cutefish-study](https://github.com/6erk/cutefish-study). The feature clones it when no local checkout is found next to the library (`../cutefish-study`) or in `$CUTEFISH_STUDY_SRC`, then builds with CMake/Ninja and installs to `/usr/local`.
 * **Aeri** — source at [6erk/cutefish-aeri](https://github.com/6erk/cutefish-aeri), a fork of ytm-rs. The feature clones it when no local checkout is found (`../cutefish-aeri` or `$CUTEFISH_AERI_SRC`), builds with `cargo build --release` and installs `/usr/local/bin/cutefish-aeri` with its menu entry and icon.
 
 ### Update guard

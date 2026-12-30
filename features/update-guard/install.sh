@@ -101,8 +101,6 @@ TIMER
             /usr/share/sddm/themes/cutefish-liquid-glass /etc/sddm.conf.d \
             /usr/share/wayland-sessions/cutefish-wayland.desktop \
             /usr/share/icons/Cutefish \
-            /usr/local/bin/cutefish-study /usr/local/share/applications/cutefish-study.desktop \
-            /usr/share/icons/hicolor/256x256/apps/cutefish-study.png \
             /usr/local/bin/cutefish-aeri /usr/local/share/applications/cutefish-aeri.desktop \
             /usr/share/icons/hicolor/256x256/apps/cutefish-aeri.png \
             /usr/share/icons/MacOS-Like-Dark /usr/share/icons/MacOS-Like-Light

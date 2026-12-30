@@ -463,6 +463,8 @@ add_library(cutefish-wm STATIC
     src/wm/stacking.h
     src/wm/work_area.cpp
     src/wm/work_area.h
+    src/wm/tiling_layout.cpp
+    src/wm/tiling_layout.h
     src/wm/window_observer.h
     src/wm/window_visual_controller.cpp
     src/wm/window_visual_controller.h

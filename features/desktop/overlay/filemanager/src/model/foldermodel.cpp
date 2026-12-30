@@ -1382,7 +1382,7 @@ void FolderModel::openInTerminal()
 
 void FolderModel::sendViaLocalSend()
 {
-    std::vector<std::string> command = {"localsend"};
+    std::vector<std::string> command = {"cutefish-drop"};
     for (const int row : selectedRows()) {
         const FileItemPtr file = item(row);
         if (file && !file->path.empty())
@@ -1744,7 +1744,7 @@ void FolderModel::createActions()
     const std::vector<std::pair<std::string, std::string>> actions = {
         {"open", tr("Open")},
         {"openWith", tr("Open with")},
-        {"sendViaLocalSend", tr("Send via LocalSend")},
+        {"sendViaLocalSend", tr("Send via Cutefish Drop")},
         {"showInFolder", tr("Show in Enclosing Folder")},
         {"compress", tr("Compress")},
         {"cut", tr("Cut")},

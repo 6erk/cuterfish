@@ -533,6 +533,14 @@ void Window::setPresentationScale(double scale, const base::PointF &anchor, bool
         animation->setPresentationScale(scale, anchor, animate);
 }
 
+void Window::setTilingScale(double scale)
+{
+    m_tilingScale = scale;
+    setPresentationScale(scale, base::PointF(), false);
+    if (m_node)
+        m_node->setInputScale(scale);
+}
+
 void Window::setModal(bool modal)
 {
     if (modal == m_modal)

@@ -103,6 +103,11 @@ public:
 
     virtual bool acceptsInput(const base::PointF &) const { return true; }
 
+    // Drawn at this scale about its own top-left corner (a window the tiler
+    // shrank below its minimum size). Pointer input is mapped back through it.
+    double inputScale() const { return m_inputScale; }
+    void setInputScale(double scale) { m_inputScale = scale > 0 ? scale : 1.0; }
+
     bool isEventTargetingBlocked() const { return m_eventTargetingBlocked; }
 
     void setEventTargetingBlocked(bool blocked) { m_eventTargetingBlocked = blocked; }
@@ -169,6 +174,7 @@ private:
     bool m_promotedToOverlay = false;
     bool m_eventTargetingBlocked = false;
     bool m_excludedFromCapture = false;
+    double m_inputScale = 1.0;
     size_t m_childrenBelowParent = 0;
 };
 

@@ -529,17 +529,21 @@ void MenuBarWindow::updateGeometry()
     const Shell::Output *output = m_shell->output({});
     if (!output)
         return;
-    const int height = m_menuBar->height();
-        const bool floating = m_menuBar->isGlassBackgroundShown() && m_menuBar->style() == MenuBar::Style::Floating;
+    const int barHeight = m_menuBar->height();
+    const bool floating = m_menuBar->isGlassBackgroundShown() && m_menuBar->style() == MenuBar::Style::Floating;
     const int margin = floating ? 8 : 0;
     const int top = floating ? 4 : 0;
     // While an item is held the window reaches below the bar, without taking
     // any more room from windows, so the lifted item can float free.
     const int lift = m_draggedBarItem ? kDragLift : 0;
+    const int body = std::max(1, barHeight - top);
     m_window->setOutput(output->name);
     m_window->setGeometry(base::Rect(output->bounds.x() + margin, output->bounds.y() + top,
-                                     output->bounds.width() - 2 * margin, std::max(1, height - top) + lift));
-    m_window->setExclusiveZone(wm::ScreenEdge::Top, height);
+                                     output->bounds.width() - 2 * margin, body + lift));
+    // The zone is the drawn bottom edge of the bar (without the lift): a
+    // floating bar that sits lower moves the zone down with it, so the gap the
+    // tiler keeps below the bar never gets smaller.
+    m_window->setExclusiveZone(wm::ScreenEdge::Top, top + body);
     updateStatusItemLimits();
     updatePlateBlur();
 }

@@ -22,11 +22,13 @@
 #include "base/weak_ptr.h"
 #include "decoration/window_visual_style.h"
 #include "display/display_types.h"
+#include "input/cursor_shape.h"
 #include "input/event_sink.h"
 #include "scene/animation_types.h"
 #include "wm/activation.h"
 #include "wm/placement.h"
 #include "wm/stacking.h"
+#include "wm/tiling_layout.h"
 #include "wm/types.h"
 #include "wm/window_frame.h"
 #include "wm/window_modality_controller.h"
@@ -256,12 +258,30 @@ public:
     DockVisibilityPolicy dockVisibilityPolicy() const { return m_dockVisibilityPolicy; }
     void updateWorkAreas();
 
-    // Real tiling: one normal window fills the area under the menu bar and the
-    // dock yields; more windows share it in a grid. Off only while switched off
-    // from the Control Center.
+    // Real tiling: the normal windows of an output share its work area, inset
+    // by a gap on every side (and a gap below the menu bar), in a layout tree.
+    // Off only while switched off from the Control Center.
     bool tilingEnabled() const { return m_tilingEnabled; }
     void setTilingEnabled(bool enabled);
     bool isTiledWindow(const Window *window) const { return m_tiledWindows.contains(window); }
+
+    // Where a dragged tiled window would land: the centre of another tile
+    // swaps the two windows, an edge splits that tile and puts the dragged
+    // window on that side.
+    struct TilingDropTarget {
+        enum class Zone { None, Center, Left, Right, Top, Bottom };
+        uint64_t windowId = 0;
+        Zone zone = Zone::None;
+    };
+    TilingDropTarget tilingDropTargetAt(const base::PointF &location, uint64_t draggedId) const;
+    bool dropTiledWindow(Window *dragged, const TilingDropTarget &target);
+
+    // Dragging a gap strip between two tiles resizes their split.
+    bool tilingDividerCursorAt(const base::PointF &location, input::CursorShape *shape) const;
+    bool beginTilingResize(const base::PointF &location);
+    bool updateTilingResize(const base::PointF &location);
+    void endTilingResize();
+    bool isTilingResizing() const { return m_tilingResize.active; }
 
     void setSurfaceOwner(compositor::Surface *surface, Window *owner);
     void clearSurfaceOwner(compositor::Surface *surface);
@@ -449,6 +469,27 @@ private:
     // grid keeps this order when the stacking order changes: a press raises its
     // window and a popup menu opens and closes, and neither may swap tiles.
     std::vector<uint64_t> m_tilingOrder;
+    struct OutputTiling {
+        base::Rect output;
+        TilingLayout layout;
+        // True once the user resized a split or moved a tile, so the layout is
+        // kept as it is instead of rebuilt as the balanced default.
+        bool custom = false;
+    };
+    std::vector<OutputTiling> m_tilingLayouts;
+    // Cells of the visible tiled windows and the gap strips between them, from
+    // the last updateTiling(), in output coordinates.
+    std::map<const Window *, base::Rect> m_tilingCells;
+    std::vector<TilingDivider> m_tilingDividers;
+    struct TilingResizeDrag {
+        bool active = false;
+        uint64_t splitId = 0;
+        bool horizontal = false;
+        base::Rect parent;
+        base::Rect output;
+    };
+    TilingResizeDrag m_tilingResize;
+    void applyTilingCell(Window *window, const base::Rect &cell, std::set<const Window *> *scaled);
     std::vector<base::Rect> m_maximizedOutputs;
     std::set<const Window *> m_hiddenDocks;
     std::map<compositor::Surface *, ShellWindowMetadata> m_shellMetadata;

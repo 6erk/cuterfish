@@ -72,15 +72,23 @@ compositor::Surface *findTargetSurfaceInNodes(compositor::Compositor *compositor
 {
     for (auto it = nodes.rbegin(); it != nodes.rend(); ++it) {
         scene::Node *node = *it;
+        // A node drawn scaled down (a tiled window shrunk below its minimum
+        // size) takes input in its own unscaled coordinates.
+        base::PointF nodeLocation = location;
+        if (const double scale = node->inputScale(); scale != 1.0) {
+            const base::Rect geometry = node->absoluteGeometry();
+            const base::PointF origin(geometry.x(), geometry.y());
+            nodeLocation = origin + (location - origin) / scale;
+        }
         if (!node->isEffectivelyVisible() || node->isEventTargetingBlocked()
-            || !node->acceptsInput(location))
+            || !node->acceptsInput(nodeLocation))
             continue;
         if (throughCapture && node->isExcludedFromCapture())
             continue;
         compositor::Surface *surface = compositor->surfaceForNode(node);
         if (!surface) {
             if (compositor::Surface *target = findTargetSurfaceInNodes(
-                        compositor, node->children(), location, surfaceLocation, throughCapture)) {
+                        compositor, node->children(), nodeLocation, surfaceLocation, throughCapture)) {
                 return target;
             }
             continue;
@@ -88,7 +96,7 @@ compositor::Surface *findTargetSurfaceInNodes(compositor::Compositor *compositor
         // Subsurfaces are reached through their parent, never from the container.
         if (surface->parentSurface())
             continue;
-        const base::PointF surfaceRelative = locationInSurface(surface, location);
+        const base::PointF surfaceRelative = locationInSurface(surface, nodeLocation);
         if (compositor::Surface *target =
                     findTargetSurface(surface, surfaceRelative, surfaceLocation)) {
             return target;
