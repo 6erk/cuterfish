@@ -24,7 +24,8 @@ EMOJI_TAG=${CUTEFISH_APPLE_EMOJI_TAG:-macos-26-20260722-484daf4e}
 EMOJI_URL=${CUTEFISH_APPLE_EMOJI_URL:-https://github.com/samuelngs/apple-emoji-ttf/releases/download/$EMOJI_TAG/AppleColorEmoji-Linux.ttf}
 EMOJI_SHA256=${CUTEFISH_APPLE_EMOJI_SHA256:-e37c7af6265ac4a0af6d57bc65e86109a776d9966e8343334557f63da482516f}
 FONT_DEST=/usr/share/fonts/truetype/apple-emoji/AppleColorEmoji.ttf
-CONF_DEST=/etc/fonts/conf.d/60-apple-color-emoji.conf
+CONF_DEST=/etc/fonts/conf.d/65-apple-color-emoji.conf
+OLD_CONF=/etc/fonts/conf.d/60-apple-color-emoji.conf
 
 font=${CUTEFISH_APPLE_EMOJI_FONT:-}
 if [[ -z $font && -f $CUTERFISH_WORKDIR/AppleColorEmoji-Linux.ttf ]]; then
@@ -51,6 +52,7 @@ init_root
 backup_dir=$(make_backup_dir apple-emojis-ttf)
 backup_path "$FONT_DEST" "$backup_dir"
 backup_path "$CONF_DEST" "$backup_dir"
+backup_path "$OLD_CONF" "$backup_dir"
 as_root install -d /usr/share/fonts/truetype/apple-emoji /etc/fonts/conf.d
 tmp_font=$(mktemp)
 cp "$font" "$tmp_font"
@@ -62,22 +64,23 @@ cat > "$tmp_conf" <<'EOF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
-  <!-- Installed by Cuterfish (apple-emojis-ttf): prefer Apple Color Emoji. -->
-  <alias>
-    <family>serif</family>
-    <prefer><family>Apple Color Emoji</family></prefer>
-  </alias>
-  <alias>
-    <family>sans-serif</family>
-    <prefer><family>Apple Color Emoji</family></prefer>
-  </alias>
-  <alias>
-    <family>monospace</family>
-    <prefer><family>Apple Color Emoji</family></prefer>
-  </alias>
+  <!-- Installed by Cuterfish (apple-emojis-ttf): use Apple Color Emoji for emoji only. -->
   <alias>
     <family>emoji</family>
     <prefer><family>Apple Color Emoji</family></prefer>
+  </alias>
+  <!-- Strong fallback only: the text font keeps letters and spaces. -->
+  <alias binding="strong">
+    <family>serif</family>
+    <accept><family>Apple Color Emoji</family></accept>
+  </alias>
+  <alias binding="strong">
+    <family>sans-serif</family>
+    <accept><family>Apple Color Emoji</family></accept>
+  </alias>
+  <alias binding="strong">
+    <family>monospace</family>
+    <accept><family>Apple Color Emoji</family></accept>
   </alias>
   <match target="pattern">
     <test qual="any" name="family"><string>Noto Color Emoji</string></test>
@@ -86,6 +89,7 @@ cat > "$tmp_conf" <<'EOF'
 </fontconfig>
 EOF
 as_root install -Dm644 "$tmp_conf" "$CONF_DEST"
+as_root rm -f "$OLD_CONF"
 rm -f "$tmp_conf"
 
 if command -v fc-cache >/dev/null 2>&1; then
@@ -93,5 +97,6 @@ if command -v fc-cache >/dev/null 2>&1; then
 fi
 if [[ -x /usr/local/bin/cuterfish-guard ]]; then
     as_root /usr/local/bin/cuterfish-guard snapshot "$FONT_DEST" "$CONF_DEST" >/dev/null 2>&1 || true
+    as_root /usr/local/bin/cuterfish-guard forget "$OLD_CONF" >/dev/null 2>&1 || true
 fi
 info "Apple Color Emoji installed: $FONT_DEST (fontconfig rule: $CONF_DEST). New apps use it at once."

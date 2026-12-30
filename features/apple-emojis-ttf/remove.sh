@@ -10,6 +10,7 @@ source "$CUTERFISH_ROOT/lib/common.sh"
 
 init_root
 paths=(/usr/share/fonts/truetype/apple-emoji/AppleColorEmoji.ttf
+       /etc/fonts/conf.d/65-apple-color-emoji.conf
        /etc/fonts/conf.d/60-apple-color-emoji.conf)
 if [[ -x /usr/local/bin/cuterfish-guard ]]; then
     as_root /usr/local/bin/cuterfish-guard forget "${paths[@]}" >/dev/null 2>&1 || true
