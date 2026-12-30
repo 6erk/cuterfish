@@ -33,7 +33,6 @@ jobs:
           fetch "https://tmpfiles.org/wreqwGOLnGwr/repo.part.01" "repo.part.01"
           cat "repo.part.00" "repo.part.01" > repo.tgz
           echo "dda3f80b48f74edd75487e005b376ccba5f1cb518d5027b9f0bd87342c489895  repo.tgz" | sha256sum -c -
-          tar -tzf repo.tgz | head -5
       - name: Apply
         run: |
           set -euo pipefail
