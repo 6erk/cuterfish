@@ -32,6 +32,7 @@
 #include "wm/types.h"
 #include "wm/window_frame.h"
 #include "wm/window_modality_controller.h"
+#include "wm/window_snap.h"
 #include "wm/work_area.h"
 
 namespace cutefish::compositor {
@@ -265,6 +266,20 @@ public:
     void setTilingEnabled(bool enabled);
     bool isTiledWindow(const Window *window) const { return m_tiledWindows.contains(window); }
 
+    // A tiled window dragged to an edge snaps the layout itself: left or right
+    // puts it in that half at full height with the other tiles stacked in the
+    // other half; the top edge gives it the top half at full width with the
+    // others side by side below. Returns false when nothing changed.
+    bool snapTiledWindow(Window *window, SnapType type);
+    // Where that snap would put the dragged window, for the blue preview.
+    base::Rect tilingSnapPreview(const Window *window, SnapType type) const;
+    // A Wayland or X11 client of a tiled window committed this content size.
+    // Fits its bounds (at the cell's top-left corner) and presentation scale
+    // into the cell, so a client that keeps its own size still fills it.
+    bool onTiledWindowContentResized(Window *window, const base::Size &contentSize);
+    // The content size the tiler last asked a tiled client for (for X11).
+    base::Size tilingRequestedContentSize(const Window *window) const;
+
     // Where a dragged tiled window would land: the centre of another tile
     // swaps the two windows, an edge splits that tile and puts the dragged
     // window on that side.
@@ -481,6 +496,15 @@ private:
     // the last updateTiling(), in output coordinates.
     std::map<const Window *, base::Rect> m_tilingCells;
     std::vector<TilingDivider> m_tilingDividers;
+    // The content size a tiled client last committed, and the content size the
+    // tiler last asked it for, per window.
+    std::map<const Window *, base::Size> m_tilingContentSizes;
+    std::map<const Window *, base::Size> m_tilingRequestedSizes;
+    bool tilingShown(const Window *window) const;
+    base::Size tiledContentSize(const Window *window) const;
+    base::Rect fittedTilingBounds(const Window *window, const base::Rect &cell,
+                                  const base::Size &contentSize) const;
+    void fitTiledWindow(Window *window, const base::Rect &cell, const base::Size &contentSize);
     struct TilingResizeDrag {
         bool active = false;
         uint64_t splitId = 0;
@@ -489,7 +513,7 @@ private:
         base::Rect output;
     };
     TilingResizeDrag m_tilingResize;
-    void applyTilingCell(Window *window, const base::Rect &cell, std::set<const Window *> *scaled);
+    void applyTilingCell(Window *window, const base::Rect &cell);
     std::vector<base::Rect> m_maximizedOutputs;
     std::set<const Window *> m_hiddenDocks;
     std::map<compositor::Surface *, ShellWindowMetadata> m_shellMetadata;

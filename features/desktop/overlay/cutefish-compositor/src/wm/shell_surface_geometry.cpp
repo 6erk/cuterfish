@@ -152,6 +152,16 @@ void ShellSurface::updateWindowBoundsFromClient()
         return;
 
     const bool placing = std::exchange(m_clientChoosesNormalSize, false);
+    // A tiled window is laid out by the window manager: a client that keeps its
+    // own size (a minimum size, a fixed aspect) is fitted into its cell instead
+    // of resizing the cell.
+    if (!placing && !m_window->isDragged() && m_manager->isTiledWindow(m_window)) {
+        m_applyingClientBounds = true;
+        const bool fitted = m_manager->onTiledWindowContentResized(m_window, size);
+        m_applyingClientBounds = false;
+        if (fitted)
+            return;
+    }
     if (!placing && size == m_window->contentBounds().size())
         return;
 

@@ -147,11 +147,16 @@ void SnapDragController::updatePreview()
         return;
     }
 
-    const base::Rect bounds = snapBounds(m_snapType, m_manager->workAreaFor(m_window));
+    // A tiled window previews the tile it will get once the grid reshapes.
+    const base::Rect bounds = m_manager->isTiledWindow(m_window)
+            ? m_manager->tilingSnapPreview(m_window, m_snapType)
+            : snapBounds(m_snapType, m_manager->workAreaFor(m_window));
     scene::Node *container =
             m_manager->compositor() ? m_manager->compositor()->surfaceContainer() : nullptr;
-    if (bounds.isEmpty() || !container)
+    if (bounds.isEmpty() || !container) {
+        clearPreview();
         return;
+    }
 
     if (!m_preview) {
         m_preview = static_cast<scene::SnapPreviewNode *>(

@@ -22,7 +22,7 @@ namespace settings {
 
 namespace {
 
-constexpr const char* kGreeterRoot = "/var/lib/macshell-greeter";
+constexpr const char* kGreeterRoot = "/var/lib/cutefish-greeter";
 
 std::string trim(std::string text)
 {

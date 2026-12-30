@@ -93,12 +93,11 @@ TIMER
         done
         printf '%s\n' \
             /usr/local/bin/cuterfish-guard \
-            /usr/local/share/macshell-greeter /usr/local/bin/macshell-greeter \
-            /usr/local/bin/macshell-greeter-sync /etc/greetd/config.toml \
-            /etc/xdg/autostart/macshell-greeter-sync.desktop \
+            /usr/local/bin/cutefish-greeter-sync /usr/share/sddm/themes/cutefish \
+            /usr/share/sddm/scripts/Xsetup \
             /usr/local/bin/cutefish-uninstall-app /etc/sudoers.d/cutefish-uninstall-app \
             /usr/share/cutefish-enhancements /usr/share/Kvantum/CutefishGlass \
-            /usr/share/sddm/themes/cutefish-liquid-glass /etc/sddm.conf.d \
+            /etc/sddm.conf.d \
             /usr/share/wayland-sessions/cutefish-wayland.desktop \
             /usr/share/icons/Cutefish \
             /usr/local/bin/cutefish-aeri /usr/local/share/applications/cutefish-aeri.desktop \

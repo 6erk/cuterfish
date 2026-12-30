@@ -29,6 +29,7 @@ class Node;
 
 namespace cutefish::wm {
 
+class ShellSurface;
 class WindowManager;
 class WindowObserver;
 class WindowState;
@@ -226,11 +227,22 @@ public:
 
     // `anchor` is in bounds() coordinates.
     void setPresentationScale(double scale, const base::PointF &anchor, bool animate);
+    void setPresentationScale(const base::SizeF &scale, const base::PointF &anchor, bool animate);
 
-    // The tiler drew this window smaller than its bounds so it fits its cell.
-    // 1 for every other window. Input follows the same scale.
-    double tilingScale() const { return m_tilingScale; }
-    void setTilingScale(double scale);
+    // The tiler draws this window fitted into its cell. The scale is per axis
+    // (a client that keeps its own size has a different aspect than its cell);
+    // 1 on both axes for every other window. Input follows the same scale.
+    base::SizeF tilingScale() const { return m_tilingScale; }
+    bool hasTilingScale() const
+    {
+        return m_tilingScale.width() != 1.0 || m_tilingScale.height() != 1.0;
+    }
+    void setTilingScale(const base::SizeF &scale);
+    void setTilingScale(double scale) { setTilingScale(base::SizeF(scale, scale)); }
+
+    // The shell surface of a Wayland client, for a tiled configure.
+    ShellSurface *shellSurface() const { return m_shellSurface; }
+    void setShellSurface(ShellSurface *shell) { m_shellSurface = shell; }
 
     bool isActive() const;
     void activate();
@@ -372,7 +384,8 @@ private:
     base::Rect m_surfaceTargetBounds;
     base::Point m_presentationOffset;
     base::Point m_presentationOffsetTarget;
-    double m_tilingScale = 1.0;
+    base::SizeF m_tilingScale {1, 1};
+    ShellSurface *m_shellSurface = nullptr;
     bool m_presentationHidden = false;
     Insets m_clientExteriorInsets;
     Insets m_clientInputInsets;

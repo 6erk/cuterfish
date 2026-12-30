@@ -1,0 +1,14 @@
+[SddmGreeterTheme]
+Name=Cutefish
+Description=Cutefish login screen in the MacShell style: Liquid Glass clock, glass password pill and bottom chips over the wallpaper
+Author=Cutefish contributors
+Copyright=(c) 2026 Cutefish contributors
+License=GPL-3.0
+Type=sddm-theme
+Version=1.0
+Website=https://github.com/6erk/cutefish-sddm-theme
+Screenshot=screenshot.png
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=cutefish
+Theme-API=2.0

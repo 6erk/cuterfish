@@ -592,12 +592,16 @@ void WindowAnimation::render(render::Renderer &renderer) const
     value.opacity *= m_opacity;
     if (m_scaleFrom != m_scaleTo && m_scaleStarted < 0)
         m_scaleStarted = now();
-    if (const double scale = presentationScale(); scale != 1) {
+    if (const base::SizeF scale = presentationScale();
+        scale.width() != 1 || scale.height() != 1) {
         const base::Rect geometry = absoluteGeometry();
         const base::PointF anchor(geometry.x() + std::clamp<double>(m_scaleAnchor.x(), 0, geometry.width()),
                              geometry.y() + std::clamp<double>(m_scaleAnchor.y(), 0, geometry.height()));
-        value.bounds = base::RectF(anchor + (value.bounds.topLeft() - anchor) * scale,
-                              value.bounds.size() * scale);
+        value.bounds = base::RectF(
+                base::PointF(anchor.x() + (value.bounds.x() - anchor.x()) * scale.width(),
+                             anchor.y() + (value.bounds.y() - anchor.y()) * scale.height()),
+                base::SizeF(value.bounds.width() * scale.width(),
+                            value.bounds.height() * scale.height()));
     }
     if (m_presentedAt) {
         const base::Rect geometry = absoluteGeometry();

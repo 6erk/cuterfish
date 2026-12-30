@@ -104,9 +104,14 @@ public:
     virtual bool acceptsInput(const base::PointF &) const { return true; }
 
     // Drawn at this scale about its own top-left corner (a window the tiler
-    // shrank below its minimum size). Pointer input is mapped back through it.
-    double inputScale() const { return m_inputScale; }
-    void setInputScale(double scale) { m_inputScale = scale > 0 ? scale : 1.0; }
+    // fitted into its cell). Pointer input is mapped back through it, per axis.
+    base::SizeF inputScale() const { return m_inputScale; }
+    void setInputScale(const base::SizeF &scale)
+    {
+        m_inputScale = base::SizeF(scale.width() > 0 ? scale.width() : 1.0,
+                                   scale.height() > 0 ? scale.height() : 1.0);
+    }
+    void setInputScale(double scale) { setInputScale(base::SizeF(scale, scale)); }
 
     bool isEventTargetingBlocked() const { return m_eventTargetingBlocked; }
 
@@ -174,7 +179,7 @@ private:
     bool m_promotedToOverlay = false;
     bool m_eventTargetingBlocked = false;
     bool m_excludedFromCapture = false;
-    double m_inputScale = 1.0;
+    base::SizeF m_inputScale {1, 1};
     size_t m_childrenBelowParent = 0;
 };
 

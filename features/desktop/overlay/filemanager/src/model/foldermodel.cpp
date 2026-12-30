@@ -1744,7 +1744,7 @@ void FolderModel::createActions()
     const std::vector<std::pair<std::string, std::string>> actions = {
         {"open", tr("Open")},
         {"openWith", tr("Open with")},
-        {"sendViaLocalSend", tr("Send via Cutefish Drop")},
+        {"sendViaLocalSend", tr("Send via Drop")},
         {"showInFolder", tr("Show in Enclosing Folder")},
         {"compress", tr("Compress")},
         {"cut", tr("Cut")},

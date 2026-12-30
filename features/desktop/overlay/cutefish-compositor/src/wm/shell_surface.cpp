@@ -263,6 +263,23 @@ void ShellSurface::setMaximumSize(const base::Size &size)
     m_pendingMaximumSize = size;
 }
 
+void ShellSurface::setTilingContentSize(const base::Size &size)
+{
+    if (m_tilingContentSize == size)
+        return;
+    m_tilingContentSize = size;
+    if (!m_window || !m_configureCallback)
+        return;
+    if (size.isEmpty()) {
+        // Back to floating: tell the client the size its window has now.
+        if (!m_lastRequestedContentSize.isEmpty())
+            configure();
+        return;
+    }
+    if (size != m_lastRequestedContentSize)
+        configure();
+}
+
 void ShellSurface::setModal(bool modal)
 {
     m_modal = modal;
@@ -725,6 +742,7 @@ void ShellSurface::onWindowDestroying(Window *window)
 {
     if (window != m_window)
         return;
+    window->setShellSurface(nullptr);
     m_window = nullptr;
     window->removeObserver(this);
     resetConfigureState();
@@ -748,9 +766,15 @@ void ShellSurface::configure()
 
     if (m_window) {
         // Zero lets the client pick its own size, as at the initial configure.
+        // A tiled window is asked for the content size of its cell, even while
+        // it is drawn fitted at whatever size the client chose for itself.
+        base::Size requested = m_window->contentBounds().size();
+        if (!m_tilingContentSize.isEmpty() && m_window->state()->isNormal())
+            requested = m_tilingContentSize;
         state.size = m_clientChoosesNormalSize && m_window->state()->isNormal()
                 ? base::Size(0, 0)
-                : m_window->contentBounds().size();
+                : requested;
+        m_lastRequestedContentSize = state.size;
         m_configuredContentBounds = m_window->contentBounds();
         state.stateType = m_window->presentedStateType();
         state.restoreStateType = m_window->state()->restoreStateType();
@@ -839,6 +863,7 @@ void ShellSurface::mapToplevel()
     init.modal = m_modal;
     init.output = isPositionManaged() ? m_initialOutput : base::Rect();
     m_window = m_manager->createWindow(m_surface, init);
+    m_window->setShellSurface(this);
     if (!m_fullscreenOutputName.empty())
         m_manager->setWindowOutput(m_window, m_fullscreenOutputName);
     const std::shared_ptr<ShellSurface *> self = m_self;
@@ -924,6 +949,8 @@ void ShellSurface::resetConfigureState()
     m_configuredContentBounds = base::Rect();
     m_boundsTransitionOldContentSize = base::Size();
     m_clientChoosesNormalSize = false;
+    m_tilingContentSize = base::Size();
+    m_lastRequestedContentSize = base::Size();
     stopAwaitingContent();
 }
 

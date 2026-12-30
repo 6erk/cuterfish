@@ -13,8 +13,8 @@
 
 namespace cutefish::auth {
 
-// The MacGreeter login screen profile of a user, as the Login Manager page in
-// Settings reads and writes it: name, picture, wallpaper, 24-hour clock,
+// The login screen profile of a user, as the Login Manager page in Settings
+// reads and writes it: name, picture, wallpaper, 24-hour clock,
 // language and the clock font, weight, material, intensity, tint and date.
 struct GreeterProfile
 {
@@ -34,7 +34,7 @@ struct GreeterProfile
 
 inline std::string greeterProfilePath(const std::string &user)
 {
-    return "/var/lib/macshell-greeter/users/" + user + "/profile.json";
+    return "/var/lib/cutefish-greeter/users/" + user + "/profile.json";
 }
 
 // An invalid profile when the user has none (or it cannot be read): the caller
@@ -44,7 +44,13 @@ inline GreeterProfile readGreeterProfile(const std::string &user)
     GreeterProfile profile;
     if (user.empty() || user == "." || user == ".." || user.find('/') != std::string::npos)
         return profile;
-    const std::optional<std::string> text = base::file::read(greeterProfilePath(user));
+    std::optional<std::string> text = base::file::read(greeterProfilePath(user));
+    if (!text) {
+        // Profiles saved by the older MacShell login screen stay readable.
+        const std::string legacy = "/var/lib/macshell-greeter/users/" + user + "/profile.json";
+        if (legacy != greeterProfilePath(user))
+            text = base::file::read(legacy);
+    }
     if (!text)
         return profile;
     const std::optional<base::json::Value> parsed = base::json::Value::parse(*text);

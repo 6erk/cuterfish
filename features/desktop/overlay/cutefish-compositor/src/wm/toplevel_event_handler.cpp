@@ -269,6 +269,12 @@ void ToplevelEventHandler::settleDrag(WindowResizer *resizer, SnapType snapped,
     if (!resizer->isResize() && m_manager->tilingEnabled() && m_manager->isTiledWindow(window)) {
         const input::Seat *seat = m_manager->seat();
         const base::PointF location = seat ? seat->pointerLocation() : base::PointF();
+        // The blue snap indicator wins when it is showing: a drag to a screen
+        // edge reshapes the grid instead of only dropping onto a tile.
+        if (snapped != SnapType::None && m_manager->snapTiledWindow(window, snapped)) {
+            state->clearRestoreBounds();
+            return;
+        }
         const WindowManager::TilingDropTarget target =
                 m_manager->tilingDropTargetAt(location, window->id());
         if (target.zone != WindowManager::TilingDropTarget::Zone::None

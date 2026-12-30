@@ -41,7 +41,7 @@ ensure_payload_exec() {
     local dir=$1
     [[ -d $dir ]] || return 0
     find "$dir" -type f \( -name '*.sh' -o -name 'cutefish-*' -o -name 'cuterfish-*' -o \
-        -name 'macshell-greeter*' -o -name 'apply-*' \) -exec chmod +x {} + 2>/dev/null || true
+        -name 'cutefish-greeter*' -o -name 'apply-*' \) -exec chmod +x {} + 2>/dev/null || true
 }
 
 info()  { printf '==> %s\n' "$*"; }
@@ -144,14 +144,14 @@ feature_dir() {
 # screen and helpers, then the apps. Features not listed here follow by name.
 feature_order() {
     local id dir
-    for id in desktop spotlight glass-theme firefox-glass macshell-greeter app-removal-helper \
+    for id in desktop spotlight glass-theme firefox-glass cutefish-greeter app-removal-helper \
               update-guard macos-cursors cutefish-aeri; do
         [[ -f $CUTERFISH_ROOT/features/$id/feature.conf ]] && printf '%s\n' "$id"
     done
     for dir in "$CUTERFISH_ROOT"/features/*/; do
         [[ -f $dir/feature.conf ]] || continue
         id=$(basename "$dir")
-        case " desktop spotlight glass-theme firefox-glass macshell-greeter app-removal-helper update-guard macos-cursors cutefish-aeri " in
+        case " desktop spotlight glass-theme firefox-glass cutefish-greeter app-removal-helper update-guard macos-cursors cutefish-aeri " in
             *" $id "*) ;;
             *) printf '%s\n' "$id" ;;
         esac

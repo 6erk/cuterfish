@@ -52,11 +52,9 @@ Build and install:
   --full                Desktop feature: build all Cutefish apps (default).
   --minimal             Desktop feature: core desktop only.
   --no-xwayland         Desktop feature: build the compositor without XWayland.
-  --no-greeter          Do not set the desktop up for the MacShell login screen
-                        (the compositor keeps Cutefish's own lock screen).
+  --no-greeter          Obsolete (the SDDM login screen needs no special build).
   --keep-cutefish-greeter
-                        Keep Cutefish's own greeter and lock screen even when
-                        the MacShell login screen is selected.
+                        Obsolete; the session keeps Cutefish's own lock screen.
   --skip-deps           Do not install packages; use what is already installed.
   -y, --yes             Do not ask; pass the non-interactive flag to packages.
   -h, --help            Show this help.
@@ -312,12 +310,9 @@ done
 CUTERFISH_INSTALLED_FEATURES=${SELECTED_ORDER[*]}
 export CUTERFISH_INSTALLED_FEATURES
 
-# The desktop builds its compositor for the MacShell login screen when that
-# login screen is part of this run (and the user did not keep the Cutefish one).
+# The Cutefish login screen uses SDDM, which leaves the session's own lock
+# screen in place; the compositor is no longer built for the MacShell handover.
 CUTERFISH_INSTALL_GREETER=0
-if [[ " $CUTERFISH_INSTALLED_FEATURES " == *" macshell-greeter "* && $CUTERFISH_KEEP_CUTEFISH_GREETER == 0 ]]; then
-    CUTERFISH_INSTALL_GREETER=1
-fi
 export CUTERFISH_INSTALL_GREETER
 
 printf '\n\033[1mCuterfish plan\033[0m\n'

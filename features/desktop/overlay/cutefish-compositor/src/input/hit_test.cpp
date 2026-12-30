@@ -72,13 +72,15 @@ compositor::Surface *findTargetSurfaceInNodes(compositor::Compositor *compositor
 {
     for (auto it = nodes.rbegin(); it != nodes.rend(); ++it) {
         scene::Node *node = *it;
-        // A node drawn scaled down (a tiled window shrunk below its minimum
-        // size) takes input in its own unscaled coordinates.
+        // A node drawn scaled (a tiled window fitted into its cell) takes input
+        // in its own unscaled coordinates, per axis.
         base::PointF nodeLocation = location;
-        if (const double scale = node->inputScale(); scale != 1.0) {
+        if (const base::SizeF scale = node->inputScale();
+            scale.width() != 1.0 || scale.height() != 1.0) {
             const base::Rect geometry = node->absoluteGeometry();
             const base::PointF origin(geometry.x(), geometry.y());
-            nodeLocation = origin + (location - origin) / scale;
+            nodeLocation = base::PointF(origin.x() + (location.x() - origin.x()) / scale.width(),
+                                        origin.y() + (location.y() - origin.y()) / scale.height());
         }
         if (!node->isEffectivelyVisible() || node->isEventTargetingBlocked()
             || !node->acceptsInput(nodeLocation))

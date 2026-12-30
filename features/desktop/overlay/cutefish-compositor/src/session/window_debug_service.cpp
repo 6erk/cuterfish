@@ -77,7 +77,9 @@ Value describe(const wm::Window *window)
     });
     if (const auto *animation = dynamic_cast<const scene::WindowAnimation *>(window->node())) {
         object.insert("opacity", double(animation->opacity()));
-        object.insert("scale", double(animation->targetPresentationScale()));
+        const base::SizeF scale = animation->targetPresentationScale();
+        object.insert("scale", double(scale.width()));
+        object.insert("scaleY", double(scale.height()));
     }
     const wm::Insets exterior = window->clientExteriorInsets();
     object.insert("clientExteriorInsets",

@@ -2,7 +2,7 @@
 
 Extra features for **Cutefish 1.0** on Linux. Every feature lives in `features/<name>/` and can be installed on its own, so you pick what you want: all of them, the defaults, or a hand-picked set.
 
-Cuterfish is not a new desktop. It starts from the Cutefish 1.0 projects and adds the Cuterfish overlay on top: a glass menu bar and panels, a built Control Center with standalone glass widgets, an overview, tiling, dock and Launchpad work, notifications, window controls, the MacShell login and lock screen, the Cutefish glass theme for other apps, the bundled MacOS-Like cursors, and the **Aeri** app in the same look (YouTube Music). Spotlight, the search overlay (Meta+Space), is a Cuterfish original and a separate addon: pick `spotlight` together with `desktop`, or add it later.
+Cuterfish is not a new desktop. It starts from the Cutefish 1.0 projects and adds the Cuterfish overlay on top: a glass menu bar and panels, a built Control Center with standalone glass widgets, an overview, tiling, dock and Launchpad work, notifications, window controls, the Cutefish login screen in the MacShell style (SDDM), the Cutefish glass theme for other apps, the bundled MacOS-Like cursors, and the **Aeri** app in the same look (YouTube Music). Spotlight, the search overlay (Meta+Space), is a Cuterfish original and a separate addon: pick `spotlight` together with `desktop`, or add it later.
 
 ## Quick start
 
@@ -24,7 +24,7 @@ Run the installer as your normal user. It calls `sudo` when a feature needs root
 ./install.sh --help
 ```
 
-Build options for the desktop feature: `--full` (default, all apps), `--minimal` (core desktop), `--no-xwayland`, `--no-greeter` / `--keep-cutefish-greeter` (do not build the compositor for the MacShell login screen), `-d PATH` work directory (default `~/cuterfish-build`), `-j N` jobs, `--repo-base URL`, `--skip-deps`.
+Build options for the desktop feature: `--full` (default, all apps), `--minimal` (core desktop), `--no-xwayland`, `--no-greeter` / `--keep-cutefish-greeter` (obsolete MacShell greeter build flag; the SDDM login screen does not need it), `-d PATH` work directory (default `~/cuterfish-build`), `-j N` jobs, `--repo-base URL`, `--skip-deps`.
 
 State lives in `~/.config/cuterfish/features.state` (one line per installed feature: id, date). Backups go to `~/.local/share/cutefish-enhancements/backups/<stamp>/<feature>/`. The library log of a run is `$WORKDIR/library.log`; the desktop build log is `$WORKDIR/install.log`.
 
@@ -36,9 +36,9 @@ Log out and back in (or reboot) after an install, so the desktop, the theme and 
 | --- | --- | --- | --- |
 | `desktop` | Desktop | yes | Builds and installs Cutefish 1.0 from source with the Cuterfish overlay: toolkit, framework, icons, core, file manager (zoom in the browser and the file dialog, cards view in the file dialog), terminal, portal, settings, panel, all apps, wallpapers and the compositor. Spotlight is not built unless `spotlight` is selected too. |
 | `spotlight` | Desktop | yes | The Spotlight search overlay (apps, windows, files, calculator and units, actions, the shell's clipboard history, emoji) on one glass card. A Cuterfish original, not part of upstream Cutefish. Rebuilds the compositor with it switched on; `remove.sh` switches it off again. |
-| `glass-theme` | Theme | yes | The Cutefish glass look for the Cutefish apps, GTK 3 and 4 apps, Qt/KDE apps (Kvantum), the window buttons and Firefox, plus the SDDM Liquid Glass login theme. |
+| `glass-theme` | Theme | yes | The Cutefish glass look for the Cutefish apps, GTK 3 and 4 apps, Qt/KDE apps (Kvantum), the window buttons and Firefox. |
 | `firefox-glass` | Theme | yes | The Firefox Glass layout (`userChrome.css`, `userContent.css`, `user.js`) in every Firefox profile. |
-| `macshell-greeter` | Login | yes | The MacShell login and lock screen (greetd + sway + quickshell), its sync helper and autostart entry; greetd becomes the display manager. |
+| `cutefish-greeter` | Login | yes | SDDM with the Cutefish login theme in the MacShell style (Liquid Glass clock, glass password pill, user/session/power chips, working transparency), `cutefish-greeter-sync` for the Login Manager settings, and SDDM as the display manager. |
 | `app-removal-helper` | Desktop | yes | `/usr/local/bin/cutefish-uninstall-app` and its narrow sudoers rule for the Launchpad's Delete App actions. |
 | `update-guard` | Maintenance | yes | `cuterfish-guard` with the pacman hook, apt hook and systemd timer, so system updates and Firefox resets cannot undo the installed features. |
 | `macos-cursors` | Theme | yes | The bundled MacOS-Like-Dark and MacOS-Like-Light cursor themes in `/usr/share/icons`; sets the Cutefish cursor to MacOS-Like-Dark. |

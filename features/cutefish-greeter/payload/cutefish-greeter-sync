@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+# cutefish-greeter-sync: bundle the login screen settings into config.js for the
+# Cutefish SDDM theme.
+#
+# The Login Manager page in Cutefish Settings writes /var/lib/cutefish-greeter/users/<user>/profile.json
+# (name, avatar, wallpaper, clock, 24h clock, language). SDDM starts its X11 greeter after running
+# /usr/share/sddm/scripts/Xsetup as root; that script calls this helper so the theme always reads the
+# current settings, the last user and a snapshot of the network/battery status.
+#
+# Environment: CUTEFISH_GREETER_ROOT (default /var/lib/cutefish-greeter)
+#              CUTEFISH_GREETER_OUT  (default /usr/share/sddm/themes/cutefish/config.js)
+#              CUTEFISH_GREETER_PRINT=1 prints the bundle to stdout instead of writing the file.
+
+import glob
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.environ.get("CUTEFISH_GREETER_ROOT", "/var/lib/cutefish-greeter")
+OUT = os.environ.get("CUTEFISH_GREETER_OUT", "/usr/share/sddm/themes/cutefish/config.js")
+
+DEFAULT_CLOCK = {"f": "rounded", "w": 680, "m": "glass", "i": 0.6, "d": "long", "c": "#FFFFFF"}
+
+
+def read_text(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def read_users():
+    users = []
+    for path in sorted(glob.glob(os.path.join(ROOT, "users", "*", "profile.json"))):
+        user = os.path.basename(os.path.dirname(path))
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        entry = {"user": user}
+        entry["name"] = str(data.get("name") or user)
+        avatar = str(data.get("avatar") or "")
+        entry["avatar"] = avatar if avatar else ""
+        wallpaper = str(data.get("wallpaper") or "")
+        if not wallpaper:
+            for ext in ("png", "jpg", "jpeg", "webp"):
+                candidate = os.path.join(os.path.dirname(path), "wallpaper." + ext)
+                if os.path.isfile(candidate):
+                    wallpaper = candidate
+                    break
+        entry["wallpaper"] = wallpaper
+        entry["use24h"] = data.get("use24h", True) is not False
+        entry["language"] = str(data.get("language") or "auto")
+        clock = data.get("clock")
+        merged = dict(DEFAULT_CLOCK)
+        if isinstance(clock, dict):
+            for key in merged:
+                if key in clock:
+                    merged[key] = clock[key]
+        entry["clock"] = merged
+        users.append(entry)
+    return users
+
+
+def last_user():
+    user = read_text(os.path.join(ROOT, "state", "last-user"))
+    if user:
+        return user
+    # SDDM remembers its own last user in /var/lib/sddm/state.conf
+    section = ""
+    for line in read_text("/var/lib/sddm/state.conf").splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip()
+        elif section == "Last" and line.startswith("User="):
+            return line.split("=", 1)[1].strip()
+    return ""
+
+
+def last_session():
+    return read_text(os.path.join(ROOT, "state", "last-session"))
+
+
+def wireless_interfaces():
+    names = []
+    for path in sorted(glob.glob("/sys/class/net/*")):
+        if os.path.isdir(os.path.join(path, "wireless")) or os.path.isdir(os.path.join(path, "phy80211")):
+            names.append(os.path.basename(path))
+    return names
+
+
+def network_from_sysfs():
+    """Works as root without a session bus (Xsetup runs before the user logs in)."""
+    wifi = -1
+    wireless = wireless_interfaces()
+    if wireless:
+        wifi = 0
+        for iface in wireless:
+            if read_text("/sys/class/net/%s/operstate" % iface) == "up":
+                wifi = 1
+                break
+        if wifi > 0:
+            for line in read_text("/proc/net/wireless").splitlines():
+                if ":" not in line:
+                    continue
+                name, _, rest = line.partition(":")
+                if name.strip() not in wireless:
+                    continue
+                parts = rest.split()
+                if len(parts) >= 2:
+                    try:
+                        quality = float(parts[1])
+                        wifi = max(1, min(100, int(round(quality * 100.0 / 70.0))))
+                    except ValueError:
+                        wifi = 50
+                    break
+    eth = False
+    for path in sorted(glob.glob("/sys/class/net/*")):
+        name = os.path.basename(path)
+        if name == "lo" or name in wireless:
+            continue
+        if read_text(os.path.join(path, "type")) == "1" and read_text(os.path.join(path, "carrier")) == "1":
+            eth = True
+            break
+    return wifi, eth
+
+
+def network_status():
+    wifi = None
+    eth = False
+    try:
+        radio = subprocess.run(["nmcli", "radio", "wifi"], capture_output=True, text=True, timeout=2).stdout.strip()
+        if radio in ("enabled", "disabled"):
+            wifi = 0 if radio == "enabled" else -1
+            if radio == "enabled":
+                out = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SIGNAL", "dev", "wifi"],
+                                     capture_output=True, text=True, timeout=2).stdout
+                for line in out.splitlines():
+                    parts = line.split(":")
+                    if len(parts) >= 2 and parts[0] == "yes":
+                        try:
+                            wifi = int(parts[1])
+                        except ValueError:
+                            wifi = 0
+                        break
+    except (OSError, subprocess.SubprocessError):
+        wifi = None
+    try:
+        out = subprocess.run(["nmcli", "-t", "-f", "TYPE,STATE", "dev"],
+                             capture_output=True, text=True, timeout=2).stdout
+        for line in out.splitlines():
+            if line.strip() == "ethernet:connected":
+                eth = True
+                break
+    except (OSError, subprocess.SubprocessError):
+        pass
+    sys_wifi, sys_eth = network_from_sysfs()
+    if wifi is None or (wifi <= 0 and sys_wifi > 0):
+        wifi = sys_wifi
+    if not eth:
+        eth = sys_eth
+    return wifi, eth
+
+
+def battery_status():
+    present = False
+    pct = 0
+    charging = False
+    for bat in sorted(glob.glob("/sys/class/power_supply/BAT*")):
+        capacity = read_text(os.path.join(bat, "capacity"))
+        if not capacity:
+            continue
+        try:
+            pct = max(0, min(100, int(capacity)))
+        except ValueError:
+            continue
+        present = True
+        status = read_text(os.path.join(bat, "status"))
+        charging = status in ("Charging", "Full")
+        break
+    return {"present": present, "pct": pct, "charging": charging}
+
+
+def make_bundle():
+    wifi, eth = network_status()
+    bat = battery_status()
+    default_wall = ""
+    for ext in ("png", "jpg", "jpeg", "webp"):
+        candidate = os.path.join(ROOT, "default-wallpaper." + ext)
+        if os.path.isfile(candidate):
+            default_wall = candidate
+            break
+    return {
+        "lastUser": last_user(),
+        "lastSession": last_session(),
+        "defaultWallpaper": default_wall,
+        "users": read_users(),
+        "status": {
+            "wifiLevel": wifi,
+            "ethernet": eth,
+            "batteryPresent": bat["present"],
+            "batteryPct": bat["pct"],
+            "charging": bat["charging"],
+        },
+    }
+
+
+def main():
+    bundle = make_bundle()
+    text = ".pragma library\n\n// Generated by cutefish-greeter-sync; do not edit.\nvar GREETER = " + json.dumps(bundle, ensure_ascii=False) + ";\n"
+    if os.environ.get("CUTEFISH_GREETER_PRINT") == "1":
+        sys.stdout.write(text)
+        return 0
+    directory = os.path.dirname(OUT)
+    try:
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".config.js.", dir=directory)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, OUT)
+    except OSError as exc:
+        print("cutefish-greeter-sync: cannot write %s: %s" % (OUT, exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -272,6 +272,27 @@ bool DockLayoutManager::fullscreenCapturesPointer(const base::Rect &output) cons
     return fullscreen && m_manager->windowForSurface(constraint->constrainedSurface()) == fullscreen;
 }
 
+bool DockLayoutManager::popupCoversDock(const Window *dock, const Dock &entry,
+                                        const base::Rect &output) const
+{
+    const base::Rect region = shownRegion(reachedBounds(dock, entry.edge), output, entry.edge);
+    if (region.isEmpty())
+        return false;
+    for (const Window *window : m_manager->windows()) {
+        if (!window->isPopup() || !window->isVisible())
+            continue;
+        // The dock's own menus and tooltips open from it and must not hide it.
+        const Window *root = window;
+        while (root->transientParent() && m_manager->hasWindow(root->transientParent()))
+            root = root->transientParent();
+        if (root == dock)
+            continue;
+        if (window->bounds().intersects(region))
+            return true;
+    }
+    return false;
+}
+
 bool DockLayoutManager::isLaunchpadShowing(const base::Rect &output) const
 {
     const auto &windows = m_manager->windows();
@@ -320,6 +341,11 @@ DockVisibilityState DockLayoutManager::computeVisibility(const Window *dock,
 DockAutoHideState DockLayoutManager::computeAutoHideState(const Window *dock, const Dock &entry,
                                                           const base::Rect &output, bool revealing) const
 {
+    // A context menu or another popup over the dock would be clipped by it, so
+    // the dock gives way whatever its setting and comes back when it closes.
+    if (popupCoversDock(dock, entry, output))
+        return DockAutoHideState::Hidden;
+
     if (entry.visibility != DockVisibilityState::AutoHide)
         return DockAutoHideState::Shown;
 
@@ -429,9 +455,10 @@ void DockLayoutManager::updateDock(Window *dock, Dock &entry)
 
     const bool revealing =
             entry.autoHide == DockAutoHideState::Shown || entry.autoHideTimer.isActive();
+    const bool obstructed = popupCoversDock(dock, entry, output);
     const DockAutoHideState autoHide = computeAutoHideState(dock, entry, output, revealing);
     const bool applying = autoHide != entry.autoHide
-            && (entry.visibility == DockVisibilityState::Visible
+            && (entry.visibility == DockVisibilityState::Visible || obstructed
                 || (!entry.autoHideTimer.isActive() && autoHide == DockAutoHideState::Hidden));
     if (!applying)
         updateReveal(dock, entry);

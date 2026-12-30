@@ -124,16 +124,25 @@ bool takesInputAt(const Window &window, const base::PointF &location)
 }
 
 // Maps an output location into the window's own coordinates: for a tiled
-// window drawn smaller than its bounds (below its minimum size) the inverse of
-// its tiling scale about the bounds' top-left corner, as the input hit test does.
+// window fitted into its cell the inverse of its tiling scale about the
+// bounds' top-left corner, per axis, as the input hit test does.
 base::PointF tilingLocation(const Window &window, const base::PointF &location)
 {
-    const double scale = window.tilingScale();
-    if (scale == 1.0)
+    const base::SizeF scale = window.tilingScale();
+    if (!window.hasTilingScale())
         return location;
     const base::Rect &bounds = window.bounds();
     const base::PointF origin(bounds.x(), bounds.y());
-    return origin + (location - origin) / scale;
+    return base::PointF(origin.x() + (location.x() - origin.x()) / scale.width(),
+                        origin.y() + (location.y() - origin.y()) / scale.height());
+}
+
+base::SizeF tilingFitScale(const base::Rect &cell, const base::Rect &bounds)
+{
+    if (bounds.isEmpty())
+        return base::SizeF(1, 1);
+    return base::SizeF(double(cell.width()) / double(bounds.width()),
+                       double(cell.height()) / double(bounds.height()));
 }
 
 } // namespace
@@ -568,11 +577,16 @@ void WindowManager::setTilingEnabled(bool enabled)
         m_tilingCells.clear();
         m_tilingDividers.clear();
         m_tilingResize = {};
-        // A window the tiler had shrunk returns to its own size.
+        // A window the tiler had fitted returns to its own size.
         for (Window *window : m_stackingOrder) {
-            if (window->tilingScale() != 1.0)
+            if (window->hasTilingScale())
                 window->setTilingScale(1.0);
+            if (ShellSurface *shell = window->shellSurface();
+                shell && !shell->tilingContentSize().isEmpty())
+                shell->setTilingContentSize(base::Size());
         }
+        m_tilingContentSizes.clear();
+        m_tilingRequestedSizes.clear();
     }
     m_tilingEnabled = enabled;
     tilingEnabledChanged();
@@ -620,9 +634,8 @@ void WindowManager::updateTiling()
     // A window keeps its place in the grid order while it is minimized, hidden,
     // fullscreen or on another desk, so it comes back to the same cell. Only the
     // windows on screen right now are laid out.
-    const auto shown = [&gridMember](const Window *window) {
-        return gridMember(window) && window->isVisible() && !window->state()->isMinimized()
-                && window->stateType() != WindowStateType::Fullscreen;
+    const auto shown = [this](const Window *window) {
+        return tilingShown(window);
     };
 
     // The grid order is the order in which the windows entered the grid, never
@@ -682,15 +695,19 @@ void WindowManager::updateTiling()
     m_tilingDividers.clear();
     if (!m_tilingEnabled) {
         for (Window *window : m_stackingOrder) {
-            if (window->tilingScale() != 1.0)
+            if (window->hasTilingScale())
                 window->setTilingScale(1.0);
+            if (ShellSurface *shell = window->shellSurface();
+                shell && !shell->tilingContentSize().isEmpty())
+                shell->setTilingContentSize(base::Size());
         }
+        m_tilingContentSizes.clear();
+        m_tilingRequestedSizes.clear();
         m_tilingLayouts.clear();
         return;
     }
 
     std::vector<OutputTiling> layouts;
-    std::set<const Window *> scaledWindows;
     for (auto &[output, members] : groups) {
         OutputTiling tiling;
         tiling.output = output;
@@ -738,7 +755,7 @@ void WindowManager::updateTiling()
                     Window *window = windowById(cell.windowId);
                     if (!window)
                         continue;
-                    applyTilingCell(window, cell.rect, &scaledWindows);
+                    applyTilingCell(window, cell.rect);
                     m_tilingCells[window] = cell.rect;
                 }
                 for (TilingDivider &divider : dividers) {
@@ -750,38 +767,122 @@ void WindowManager::updateTiling()
         layouts.push_back(std::move(tiling));
     }
     m_tilingLayouts = std::move(layouts);
-    // Windows that left the grid or were hidden take their own size again.
+    // Windows that left the grid or were hidden take their own size again and
+    // go back to their own configure size.
+    std::erase_if(m_tilingContentSizes,
+                  [this](const auto &entry) { return !m_tilingCells.contains(entry.first); });
+    std::erase_if(m_tilingRequestedSizes,
+                  [this](const auto &entry) { return !m_tilingCells.contains(entry.first); });
     for (Window *window : m_stackingOrder) {
-        if (window->tilingScale() != 1.0 && !scaledWindows.contains(window))
+        if (m_tilingCells.contains(window))
+            continue;
+        if (window->hasTilingScale())
             window->setTilingScale(1.0);
+        if (ShellSurface *shell = window->shellSurface();
+            shell && !shell->tilingContentSize().isEmpty())
+            shell->setTilingContentSize(base::Size());
     }
 }
 
-void WindowManager::applyTilingCell(Window *window, const base::Rect &cell,
-                                    std::set<const Window *> *scaled)
+bool WindowManager::tilingShown(const Window *window) const
+{
+    if (!window || window->role() != WindowRole::Normal || window->isPopup()
+        || window->isShellWindow() || window->transientParent() || !window->isResizable())
+        return false;
+    if (!window->isVisible() || window->state()->isMinimized()
+        || window->stateType() == WindowStateType::Fullscreen)
+        return false;
+    return window->stateType() == WindowStateType::Normal
+            || window->stateType() == WindowStateType::Maximized
+            || window->stateType() == WindowStateType::PrimarySnapped
+            || window->stateType() == WindowStateType::SecondarySnapped;
+}
+
+base::Size WindowManager::tiledContentSize(const Window *window) const
+{
+    const base::Size size = window->contentBounds().size();
+    return base::Size(std::max(1, size.width()), std::max(1, size.height()));
+}
+
+base::Rect WindowManager::fittedTilingBounds(const Window *window, const base::Rect &cell,
+                                              const base::Size &contentSize) const
+{
+    const Insets frames = window->frameInsets();
+    const base::Size natural = frames.outset(contentSize);
+    if (natural.width() <= 0 || natural.height() <= 0)
+        return cell;
+    if (natural == cell.size())
+        return cell;
+    // A client that keeps its own size is drawn from the cell's top-left corner
+    // and scaled, per axis, to cover the whole cell exactly.
+    return base::Rect(cell.x(), cell.y(), natural.width(), natural.height());
+}
+
+void WindowManager::fitTiledWindow(Window *window, const base::Rect &cell,
+                                   const base::Size &contentSize)
+{
+    const base::Rect target = fittedTilingBounds(window, cell, contentSize);
+    if (window->bounds() != target)
+        window->setBounds(target);
+    const base::SizeF scale = tilingFitScale(cell, target);
+    if (window->tilingScale() != scale)
+        window->setTilingScale(scale);
+}
+
+bool WindowManager::onTiledWindowContentResized(Window *window, const base::Size &contentSize)
+{
+    if (!window || contentSize.isEmpty())
+        return false;
+    const auto cell = m_tilingCells.find(window);
+    if (cell == m_tilingCells.end())
+        return false;
+    m_tilingContentSizes[window] = contentSize;
+    fitTiledWindow(window, cell->second, contentSize);
+    return true;
+}
+
+void WindowManager::applyTilingCell(Window *window, const base::Rect &cell)
 {
     if (window->stateType() != WindowStateType::Normal)
         window->state()->onEvent(WMEvent(WMEventType::Normal));
 
-    // A window whose minimum size is larger than its cell keeps that minimum
-    // size (its client need not care) and is drawn scaled down inside the cell.
-    const base::Size minimum = window->minimumOuterSize();
-    base::Rect target = cell;
-    double scale = 1.0;
-    if (minimum.width() > cell.width() || minimum.height() > cell.height()) {
-        const int width = std::max(cell.width(), minimum.width());
-        const int height = std::max(cell.height(), minimum.height());
-        target = base::Rect(cell.x(), cell.y(), width, height);
-        scale = std::clamp(std::min(double(cell.width()) / double(width),
-                                    double(cell.height()) / double(height)),
-                           0.05, 1.0);
-        if (scaled)
-            scaled->insert(window);
+    const base::Size desired = window->frameInsets().inset(cell.size());
+    ShellSurface *shell = window->shellSurface();
+    const bool canAsk = desired.width() > 0 && desired.height() > 0;
+    const auto known = m_tilingContentSizes.find(window);
+    const auto asked = m_tilingRequestedSizes.find(window);
+    const bool askedSame = canAsk && asked != m_tilingRequestedSizes.end() && asked->second == desired;
+
+    // Ask the client for the cell's content size first. A Wayland client that
+    // answered an earlier configure keeps its fitted rect meanwhile, so the
+    // cell never shows a half-scaled frame while the new configure is in flight.
+    if (canAsk) {
+        m_tilingRequestedSizes[window] = desired;
+        if (shell && shell->tilingContentSize() != desired)
+            shell->setTilingContentSize(desired);
     }
+
+    const bool hasKnown = known != m_tilingContentSizes.end();
+    if (hasKnown && (askedSame || shell)) {
+        fitTiledWindow(window, cell, known->second);
+        return;
+    }
+    // Until the client answers (and for an X11 client, whose window manager
+    // clamps the ask to its size hints right away) the window takes the whole
+    // cell and is not scaled.
+    const base::Rect target =
+            canAsk ? cell : fittedTilingBounds(window, cell, tiledContentSize(window));
     if (window->bounds() != target)
-        window->requestBounds(target);
+        window->setBounds(target);
+    const base::SizeF scale = tilingFitScale(cell, target);
     if (window->tilingScale() != scale)
         window->setTilingScale(scale);
+}
+
+base::Size WindowManager::tilingRequestedContentSize(const Window *window) const
+{
+    const auto asked = m_tilingRequestedSizes.find(window);
+    return asked != m_tilingRequestedSizes.end() ? asked->second : base::Size();
 }
 
 WindowManager::TilingDropTarget WindowManager::tilingDropTargetAt(const base::PointF &location,
@@ -917,6 +1018,70 @@ bool WindowManager::updateTilingResize(const base::PointF &location)
 void WindowManager::endTilingResize()
 {
     m_tilingResize = {};
+}
+
+bool WindowManager::snapTiledWindow(Window *window, SnapType type)
+{
+    if (!m_tilingEnabled || !window || !isTiledWindow(window))
+        return false;
+    if (type != SnapType::Primary && type != SnapType::Secondary && type != SnapType::Maximize)
+        return false;
+    if (type == SnapType::Maximize && !window->isResizable())
+        return false;
+    const base::Rect output = outputBoundsFor(window);
+    auto target = std::find_if(m_tilingLayouts.begin(), m_tilingLayouts.end(),
+                               [&output](const OutputTiling &tiling) {
+                                   return tiling.output == output;
+                               });
+    if (target == m_tilingLayouts.end())
+        return false;
+
+    // The other visible tiles keep their order and share the other half.
+    std::vector<uint64_t> others;
+    for (uint64_t id : target->layout.ids()) {
+        if (id == window->id())
+            continue;
+        const Window *other = windowById(id);
+        if (other && tilingShown(other))
+            others.push_back(id);
+    }
+    TilingLayout next = type == SnapType::Maximize
+            ? TilingLayout::topRow(window->id(), others)
+            : TilingLayout::sideBySide(window->id(), others, type == SnapType::Primary);
+    target->layout = std::move(next);
+    target->custom = true;
+    if (window->stateType() != WindowStateType::Normal)
+        window->state()->onEvent(WMEvent(WMEventType::Normal));
+    updateTiling();
+    return true;
+}
+
+base::Rect WindowManager::tilingSnapPreview(const Window *window, SnapType type) const
+{
+    if (!window || !isTiledWindow(window))
+        return base::Rect();
+    if (type != SnapType::Primary && type != SnapType::Secondary && type != SnapType::Maximize)
+        return base::Rect();
+    const base::Rect workArea = tilingWorkAreaFor(outputBoundsFor(window));
+    if (workArea.isEmpty())
+        return base::Rect();
+    const base::Rect area = workArea.adjusted(kTilingGap, kTilingGap, -kTilingGap, -kTilingGap);
+    if (area.width() <= 0 || area.height() <= 0)
+        return base::Rect();
+    const int halfWidth = (area.width() - kTilingGap) / 2;
+    const int halfHeight = (area.height() - kTilingGap) / 2;
+    switch (type) {
+    case SnapType::Primary:
+        return base::Rect(area.x(), area.y(), halfWidth, area.height());
+    case SnapType::Secondary:
+        return base::Rect(area.x() + halfWidth + kTilingGap, area.y(),
+                          area.width() - halfWidth - kTilingGap, area.height());
+    case SnapType::Maximize:
+        return base::Rect(area.x(), area.y(), area.width(), halfHeight);
+    case SnapType::None:
+        break;
+    }
+    return base::Rect();
 }
 
 void WindowManager::notifyWorkAreaChanged()
@@ -1174,6 +1339,8 @@ void WindowManager::destroyWindow(Window *window)
     rememberPlacement(window);
     m_windows.erase(it);
     m_windowOutputs.erase(window);
+    m_tilingContentSizes.erase(window);
+    m_tilingRequestedSizes.erase(window);
     m_stackingOrder.erase(std::remove(m_stackingOrder.begin(), m_stackingOrder.end(), window),
                           m_stackingOrder.end());
 
@@ -1938,7 +2105,7 @@ Window *WindowManager::frameAt(const base::PointF &location, FrameArea *area) co
             continue;
 
         WindowFrame *frame = window->frame();
-        const base::PointF local = window->tilingScale() != 1.0 ? tilingLocation(*window, location) : location;
+        const base::PointF local = window->hasTilingScale() ? tilingLocation(*window, location) : location;
         const base::Point drawn = local.toPoint() - window->presentationOffset();
         if (!window->presentationOffset().isOrigin()) {
             if ((frame && frame->inputBounds().contains(drawn))
@@ -1985,14 +2152,14 @@ Window *WindowManager::resizeHandleAt(const base::PointF &location, bool touch, 
 
         // Checked before the window's own area: the handles reach a pixel in.
         // A tiled window drawn scaled down has no server resize handles.
-        const bool inPlace = window->presentationOffset().isOrigin() && window->tilingScale() == 1.0;
+        const bool inPlace = window->presentationOffset().isOrigin() && !window->hasTilingScale();
         const ResizeEdge hit = inPlace ? serverResizeEdgeAt(*window, m_visualStyle, location, touch)
                                        : ResizeEdge::None;
         if (hit != ResizeEdge::None) {
             *edge = hit;
             return window;
         }
-        const base::PointF local = window->tilingScale() != 1.0 ? tilingLocation(*window, location) : location;
+        const base::PointF local = window->hasTilingScale() ? tilingLocation(*window, location) : location;
         const base::Point drawn = local.toPoint() - window->presentationOffset();
         if (WindowFrame *frame = window->frame(); frame && frame->inputBounds().contains(drawn))
             return nullptr;
@@ -2010,7 +2177,7 @@ Window *WindowManager::drawnWindowAt(const base::PointF &location) const
         if (!window->isVisible())
             continue;
 
-        const base::PointF local = window->tilingScale() != 1.0 ? tilingLocation(*window, location) : location;
+        const base::PointF local = window->hasTilingScale() ? tilingLocation(*window, location) : location;
         const base::Point drawn = local.toPoint() - window->presentationOffset();
         if (WindowFrame *frame = window->frame(); frame && frame->inputBounds().contains(drawn))
             return window;
@@ -2058,7 +2225,7 @@ bool WindowManager::onPointerMotion(input::Timestamp timestamp, const base::Poin
 
     if (Window *pressed = windowTrackingFramePress()) {
         setFrameHover(pressed);
-        const base::PointF local = pressed->tilingScale() != 1.0 ? tilingLocation(*pressed, location) : location;
+        const base::PointF local = pressed->hasTilingScale() ? tilingLocation(*pressed, location) : location;
         return pressed->frame()->onPointerMotion(timestamp, local);
     }
 
@@ -2093,7 +2260,7 @@ bool WindowManager::onPointerMotion(input::Timestamp timestamp, const base::Poin
 
     Window *window = frameAt(location);
     const base::PointF frameLocation =
-            window && window->tilingScale() != 1.0 ? tilingLocation(*window, location) : location;
+            window && window->hasTilingScale() ? tilingLocation(*window, location) : location;
     if (m_seat)
         m_seat->setCompositorCursorShape(window ? window->frame()->cursorShapeAt(frameLocation)
                                                 : input::CursorShape::Default);
@@ -2139,7 +2306,7 @@ bool WindowManager::handlePointerButton(input::Timestamp timestamp, const base::
         return pressed ? true : m_eventHandler->onPointerButtonReleased();
 
     if (Window *tracking = windowTrackingFramePress()) {
-        const base::PointF local = tracking->tilingScale() != 1.0 ? tilingLocation(*tracking, location) : location;
+        const base::PointF local = tracking->hasTilingScale() ? tilingLocation(*tracking, location) : location;
         return tracking->frame()->onPointerButton(timestamp, local, pressed);
     }
 
@@ -2201,7 +2368,7 @@ bool WindowManager::handlePointerButton(input::Timestamp timestamp, const base::
         if (m_seat)
             m_seat->clearPointerFocus();
         setFrameHover(window);
-        const base::PointF local = window->tilingScale() != 1.0 ? tilingLocation(*window, location) : location;
+        const base::PointF local = window->hasTilingScale() ? tilingLocation(*window, location) : location;
         window->frame()->onPointerButton(timestamp, local, true);
         return true;
     }

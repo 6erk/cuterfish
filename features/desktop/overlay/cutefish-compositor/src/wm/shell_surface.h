@@ -158,6 +158,13 @@ public:
     void setMinimumSize(const base::Size &size);
     void setMaximumSize(const base::Size &size);
 
+    // The content size the tiler asks for. While set (and the window is
+    // normal), every configure carries this size instead of the window bounds,
+    // so a window fitted into a cell is never resized back to its cell.
+    // Empty clears it and configures the window's own size again.
+    void setTilingContentSize(const base::Size &size);
+    const base::Size &tilingContentSize() const { return m_tilingContentSize; }
+
     // Returns false for a cycle. An unmapped parent counts as none, as xdg-shell requires.
     bool setTransientParent(ShellSurface *parent);
 
@@ -334,6 +341,8 @@ private:
     bool m_modal = false;
     base::Rect m_configuredContentBounds;
     base::Size m_boundsTransitionOldContentSize;
+    base::Size m_tilingContentSize;
+    base::Size m_lastRequestedContentSize;
 
     bool m_applyingClientBounds = false;
 

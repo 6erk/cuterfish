@@ -503,6 +503,12 @@ void WindowAnimation::setOpacity(float opacity)
 
 void WindowAnimation::setPresentationScale(double scale, const base::PointF &anchor, bool animate)
 {
+    setPresentationScale(base::SizeF(scale, scale), anchor, animate);
+}
+
+void WindowAnimation::setPresentationScale(const base::SizeF &scale, const base::PointF &anchor,
+                                           bool animate)
+{
     m_scaleFrom = animate ? presentationScale() : scale;
     m_scaleTo = scale;
     m_scaleStarted = -1;
@@ -512,12 +518,17 @@ void WindowAnimation::setPresentationScale(double scale, const base::PointF &anc
     changed();
 }
 
-double WindowAnimation::presentationScale() const
+base::SizeF WindowAnimation::presentationScale() const
 {
     if (m_scaleFrom == m_scaleTo || m_scaleStarted < 0)
         return m_scaleFrom;
     const double t = (now() - m_scaleStarted) / (kScaleDurationMs * motion::durationScale());
-    return t >= 1 ? m_scaleTo : m_scaleFrom + (m_scaleTo - m_scaleFrom) * easeOut(t, 3);
+    if (t >= 1)
+        return m_scaleTo;
+    const double progress = easeOut(t, 3);
+    return base::SizeF(m_scaleFrom.width() + (m_scaleTo.width() - m_scaleFrom.width()) * progress,
+                       m_scaleFrom.height()
+                               + (m_scaleTo.height() - m_scaleFrom.height()) * progress);
 }
 
 void WindowAnimation::close()

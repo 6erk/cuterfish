@@ -63,7 +63,7 @@ namespace settings {
 namespace {
 
 constexpr double kColorFieldWidth = 110;
-constexpr const char* kGreeterRoot = "/var/lib/macshell-greeter";
+constexpr const char* kGreeterRoot = "/var/lib/cutefish-greeter";
 
 constexpr std::array<const char*, 3> kFontCodes = {"rounded", "serif", "inter"};
 constexpr std::array<const char*, 2> kMaterialCodes = {"solid", "glass"};
@@ -269,7 +269,7 @@ double previewHeightForWidth(double width)
     return std::clamp(std::round(width * 0.76), 236.0, 330.0);
 }
 
-// The login screen as the greeter draws it (MacGreeter's LockScreen.qml),
+// The login screen as the greeter draws it (cutefish-sddm-theme Main.qml),
 // in miniature: the wallpaper, the date and the clock with the chosen font,
 // weight, material, glass amount and tint, then the avatar, the name, the
 // password field and the Sleep / Restart / Shut Down chips along the bottom.
@@ -524,7 +524,7 @@ private:
     std::array<RectF, 3> m_chipRects {};
 };
 
-// The clock tint colours MacShell offers, as round swatches with a ring on
+// The clock tint colours the login screen offers, as round swatches with a ring on
 // the chosen one.
 class TintSwatches : public View
 {
@@ -754,7 +754,7 @@ public:
                 tr("Pictures and wallpapers are copied into the login screen's folder so it can show them."));
 
         clock->addChild<Footnote>(
-                tr("These settings shape the MacShell login screen. They take effect the next time the login "
+                tr("These settings shape the Cutefish login screen. They take effect the next time the login "
                    "screen appears."));
 
         m_changed = m_appearance.changed.connect([this] { updateWallpapers(); });

@@ -103,10 +103,8 @@ bool TouchpadSettings::registerService()
     return true;
 }
 
-// The login screen (macshell-greeter) runs its own small sway session and
-// cannot read the user's settings, so the tap-to-click choice is copied to the
-// greeter's per-user folder, next to profile.json, where sway enables or
-// disables tap-to-click for the touchpad.
+// The login screen cannot read the user's settings, so the tap-to-click choice
+// is copied to the greeter's per-user folder, next to profile.json.
 void TouchpadSettings::syncGreeterTouchpad()
 {
     if (!m_syncGreeter)
@@ -115,10 +113,15 @@ void TouchpadSettings::syncGreeterTouchpad()
     const char *user = pw && pw->pw_name ? pw->pw_name : std::getenv("USER");
     if (!user || !*user)
         return;
-    const std::string dir = std::string("/var/lib/macshell-greeter/users/") + user;
+    std::string dir = std::string("/var/lib/cutefish-greeter/users/") + user;
     std::error_code ec;
-    if (!std::filesystem::is_directory(dir, ec))
-        return;
+    if (!std::filesystem::is_directory(dir, ec)) {
+        // Profiles saved by the older MacShell login screen.
+        const std::string legacy = std::string("/var/lib/macshell-greeter/users/") + user;
+        if (!std::filesystem::is_directory(legacy, ec))
+            return;
+        dir = legacy;
+    }
     const std::string file = dir + "/touchpad";
     const std::string temporary = file + ".new";
     {

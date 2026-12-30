@@ -1806,6 +1806,16 @@ void Xwm::synchronize(X11Window &w)
             present(*child);
     }
     base::Rect rect = w.window->contentBounds();
+    // A tiled window asks the X server for its cell's content size; the
+    // constrained answer (its own size hints) is fitted into the cell below.
+    const bool tiled = m_manager->isTiledWindow(w.window)
+            && w.window->stateType() == wm::WindowStateType::Normal && !w.window->isDragged()
+            && !w.window->isResizing();
+    if (tiled) {
+        const base::Size asked = m_manager->tilingRequestedContentSize(w.window);
+        if (!asked.isEmpty())
+            rect.setSize(asked);
+    }
     // Size hints are in X11 pixels, so the increments are applied there; a
     // character cell is not a whole number of logical units at every scale.
     base::Size xSize = w.extents.outset(sizeToX(rect.size()));
@@ -1899,6 +1909,10 @@ void Xwm::synchronize(X11Window &w)
     property(w.id, "WM_STATE", atom("WM_STATE"), {iconic ? 3u : 1u, 0}, w.writtenWmState);
     xcb_flush(m_connection);
     w.syncing = false;
+    // A tiled window keeps its cell: an X11 client that clamped the configure
+    // to its own size hints is fitted into the cell instead of resizing it.
+    if (tiled)
+        m_manager->onTiledWindowContentResized(w.window, rect.size());
 }
 
 void Xwm::focus(X11Window &w, bool active)

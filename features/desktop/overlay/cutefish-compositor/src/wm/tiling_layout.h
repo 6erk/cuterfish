@@ -57,6 +57,15 @@ public:
     // windows that are left and spanning the full width.
     static TilingLayout defaultFor(const std::vector<uint64_t>& order);
 
+    // A snap shape: `pinned` takes one half of the area at full height (left or
+    // right) and `others` are stacked in equal rows in the other half. With no
+    // others the pinned window has the whole area.
+    static TilingLayout sideBySide(uint64_t pinned, const std::vector<uint64_t>& others,
+                                   bool pinnedFirst);
+    // `pinned` takes the top half at full width; `others` share the bottom half
+    // in equal columns. With no others the pinned window has the whole area.
+    static TilingLayout topRow(uint64_t pinned, const std::vector<uint64_t>& others);
+
     bool empty() const;
     size_t size() const;
     bool contains(uint64_t windowId) const;
@@ -108,6 +117,8 @@ private:
     static bool removeId(std::unique_ptr<Node>& node, uint64_t windowId);
     static void chooseLeaf(Node& node, const base::Rect& rect, int gap, Node** best,
                            base::Rect* bestRect, double* bestArea);
+    static std::unique_ptr<Node> makeEqualSplit(const std::vector<uint64_t>& order, bool horizontal,
+                                                uint64_t& nextSplitId);
 
     std::unique_ptr<Node> m_root;
     uint64_t m_nextSplitId = 1;

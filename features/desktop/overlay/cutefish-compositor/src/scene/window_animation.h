@@ -130,10 +130,13 @@ public:
 
     // `anchor` is in the window's own geometry.
     void setPresentationScale(double scale, const base::PointF &anchor, bool animate);
+    // A separate scale per axis: a window fitted into a cell that is not its
+    // own aspect ratio.
+    void setPresentationScale(const base::SizeF &scale, const base::PointF &anchor, bool animate);
 
-    double presentationScale() const;
+    base::SizeF presentationScale() const;
 
-    double targetPresentationScale() const { return m_scaleTo; }
+    base::SizeF targetPresentationScale() const { return m_scaleTo; }
 
     void render(render::Renderer &renderer) const override;
 
@@ -194,7 +197,11 @@ public:
 
 private:
     bool animating() const { return m_running || m_holding || m_firstFrame || m_closing; }
-    bool presentedScaled() const { return m_scaleFrom != 1 || m_scaleTo != 1; }
+    bool presentedScaled() const
+    {
+        return m_scaleFrom.width() != 1 || m_scaleFrom.height() != 1
+                || m_scaleTo.width() != 1 || m_scaleTo.height() != 1;
+    }
     void changed() const;
     Sample current() const;
     double now() const { return m_frameTime >= 0 ? m_frameTime : m_now(); }
@@ -313,8 +320,8 @@ private:
     bool m_boundsContentReady = true;
     float m_startOpacity = 1;
     float m_opacity = 1;
-    mutable double m_scaleFrom = 1;
-    double m_scaleTo = 1;
+    mutable base::SizeF m_scaleFrom {1, 1};
+    base::SizeF m_scaleTo {1, 1};
     mutable double m_scaleStarted = -1;
     base::PointF m_scaleAnchor;
     mutable Sample m_presented {{}, 1, 0};

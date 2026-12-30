@@ -529,11 +529,16 @@ void Window::setOpacity(float opacity)
 
 void Window::setPresentationScale(double scale, const base::PointF &anchor, bool animate)
 {
+    setPresentationScale(base::SizeF(scale, scale), anchor, animate);
+}
+
+void Window::setPresentationScale(const base::SizeF &scale, const base::PointF &anchor, bool animate)
+{
     if (auto *animation = dynamic_cast<scene::WindowAnimation *>(m_node))
         animation->setPresentationScale(scale, anchor, animate);
 }
 
-void Window::setTilingScale(double scale)
+void Window::setTilingScale(const base::SizeF &scale)
 {
     m_tilingScale = scale;
     setPresentationScale(scale, base::PointF(), false);

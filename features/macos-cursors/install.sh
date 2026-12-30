@@ -120,9 +120,11 @@ if [[ -x /usr/bin/gsettings && -n ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
     as_root su -s /bin/sh "$TARGET_USER" -c "gsettings set org.gnome.desktop.interface cursor-size '$size'" 2>/dev/null || true
 fi
 
-# The MacShell login and lock screen keeps its own copy of the cursor theme;
-# refresh it when that login screen is installed.
-if [[ -x /usr/local/bin/macshell-greeter-sync && -d /var/lib/macshell-greeter ]]; then
+# The login screen keeps its own copy of the cursor theme; refresh it when a
+# greeter is installed.
+if [[ -x /usr/local/bin/cutefish-greeter-sync && -d /var/lib/cutefish-greeter ]]; then
+    as_root /usr/local/bin/cutefish-greeter-sync </dev/null >/dev/null 2>&1 || true
+elif [[ -x /usr/local/bin/macshell-greeter-sync && -d /var/lib/macshell-greeter ]]; then
     as_root su -s /bin/sh "$TARGET_USER" -c /usr/local/bin/macshell-greeter-sync </dev/null >/dev/null 2>&1 || true
 fi
 

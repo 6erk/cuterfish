@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+#
+# Feature: Cutefish login screen (SDDM + cutefish-sddm-theme, MacShell style).
+#
+# Installs SDDM and the Cutefish login theme (fork of openkylin/cutefish-sddm-theme,
+# restyled after the MacShell greeter: Liquid Glass clock, glass password pill,
+# bottom chips), the cutefish-greeter-sync helper that bundles the Login Manager
+# settings into the theme at each login screen start, and makes SDDM the display
+# manager instead of greetd/MacShell.
+#
+# Works on its own:  bash features/cutefish-greeter/install.sh
+
+set -Eeuo pipefail
+FEATURE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+CUTERFISH_ROOT=$(cd "$FEATURE_DIR/../.." && pwd -P)
+# shellcheck source=../../lib/common.sh
+source "$CUTERFISH_ROOT/lib/common.sh"
+
+(( CUTERFISH_DRY_RUN )) && { info "dry run: would install the Cutefish login screen (SDDM + cutefish theme)"; exit 0; }
+
+THEME_DIR="$FEATURE_DIR/payload/theme"
+SYNC_SRC="$FEATURE_DIR/payload/cutefish-greeter-sync"
+STATE_ROOT=/var/lib/cutefish-greeter
+THEME_DEST=/usr/share/sddm/themes/cutefish
+CONF_DEST=/etc/sddm.conf.d/99-cutefish.conf
+WORKDIR=$CUTERFISH_WORKDIR
+PKG=$(pkg_manager || true)
+INSTALL_DEPS=1
+(( CUTERFISH_SKIP_DEPS )) && INSTALL_DEPS=0
+
+[[ -f $THEME_DIR/Main.qml ]] || die "Missing theme payload: $THEME_DIR"
+[[ -f $SYNC_SRC ]] || die "Missing sync helper: $SYNC_SRC"
+mkdir -p "$WORKDIR"
+chmod +x "$SYNC_SRC" 2>/dev/null || true
+init_root
+
+install_sddm() {
+    command -v sddm-greeter-qt6 >/dev/null 2>&1 && command -v sddm >/dev/null 2>&1 && return 0
+    if (( ! INSTALL_DEPS )); then
+        warn "SDDM is not installed and dependencies are skipped (--skip-deps)."
+        return 1
+    fi
+    info "Installing the login screen packages (sddm)"
+    case $PKG in
+        pacman) pkg_install sddm xorg-server xorg-xauth || return 1 ;;
+        apt-get) pkg_install sddm xserver-xorg xauth || return 1 ;;
+        dnf) pkg_install sddm xorg-x11-server-Xorg xorg-x11-xauth || return 1 ;;
+        zypper) pkg_install sddm xorg-x11-server xauth || return 1 ;;
+        *) warn "No supported package manager found; install sddm and Xorg by hand."; return 1 ;;
+    esac
+    command -v sddm-greeter-qt6 >/dev/null 2>&1
+}
+
+install_theme() {
+    info "Installing the Cutefish login screen (SDDM theme)"
+    as_root install -Dm755 "$SYNC_SRC" /usr/local/bin/cutefish-greeter-sync
+
+    local stage
+    stage=$(mktemp -d)
+    cp -a "$THEME_DIR/." "$stage/"
+    as_root rm -rf "$THEME_DEST"
+    as_root install -d -m 755 "$THEME_DEST"
+    as_root cp -a "$stage/." "$THEME_DEST/"
+    rm -rf "$stage"
+    as_root chown -R root:root "$THEME_DEST"
+    as_root find "$THEME_DEST" -type d -exec chmod 755 {} +
+    as_root find "$THEME_DEST" -type f -exec chmod 644 {} +
+
+    # Settings root: the Login Manager page (running as the user) saves the
+    # profile, picture and wallpaper of the account here.
+    as_root install -d -m 1777 "$STATE_ROOT" "$STATE_ROOT/users" "$STATE_ROOT/state"
+
+    # Carry over the profiles and last choices of the old MacShell login screen.
+    if [[ -d /var/lib/macshell-greeter/users ]]; then
+        local d u
+        for d in /var/lib/macshell-greeter/users/*/; do
+            [[ -d $d ]] || continue
+            u=$(basename "$d")
+            [[ -e $STATE_ROOT/users/$u ]] && continue
+            as_root cp -a "$d" "$STATE_ROOT/users/$u"
+            if [[ -f $STATE_ROOT/users/$u/profile.json ]]; then
+                as_root sed -i 's#/var/lib/macshell-greeter#/var/lib/cutefish-greeter#g' "$STATE_ROOT/users/$u/profile.json"
+            fi
+        done
+    fi
+    local f
+    for f in last-user last-session; do
+        if [[ -f /var/lib/macshell-greeter/state/$f && ! -f $STATE_ROOT/state/$f ]]; then
+            as_root cp -a "/var/lib/macshell-greeter/state/$f" "$STATE_ROOT/state/$f"
+        fi
+    done
+    as_root find "$STATE_ROOT/users" -name 'profile.json' -exec chmod 644 {} + 2>/dev/null || true
+
+    # SDDM runs Xsetup as root before the X11 greeter starts: bundle the login
+    # screen settings into the theme there.
+    if ! as_root grep -q cutefish-greeter-sync /usr/share/sddm/scripts/Xsetup 2>/dev/null; then
+        cat > "$WORKDIR/cutefish-xsetup.snippet" <<'EOF'
+
+# Cutefish login screen: bundle the login screen settings for the theme
+if [ -x /usr/local/bin/cutefish-greeter-sync ]; then
+    /usr/local/bin/cutefish-greeter-sync || true
+fi
+EOF
+        as_root tee -a /usr/share/sddm/scripts/Xsetup < "$WORKDIR/cutefish-xsetup.snippet" >/dev/null
+        as_root chmod 755 /usr/share/sddm/scripts/Xsetup
+    fi
+
+    as_root install -d -m 755 /etc/sddm.conf.d
+    as_root tee "$CONF_DEST" >/dev/null <<'EOF'
+[General]
+DisplayServer=x11
+
+[Theme]
+Current=cutefish
+EOF
+    as_root chmod 644 "$CONF_DEST"
+
+    # Drop the older Cuterfish SDDM test themes/configs.
+    as_root rm -f /etc/sddm.conf.d/99-cutefish-apple.conf
+    as_root rm -rf /usr/share/sddm/themes/cutefish-apple /usr/share/sddm/themes/cutefish-liquid-glass
+
+    as_root env CUTEFISH_GREETER_OUT="$THEME_DEST/config.js" /usr/local/bin/cutefish-greeter-sync || \
+        warn "Could not generate the login screen settings bundle yet; it is made when the greeter starts."
+
+    # SDDM takes the display-manager link over from greetd (or any other DM).
+    as_root systemctl disable greetd.service >/dev/null 2>&1 || true
+    as_root systemctl enable --force sddm.service >/dev/null 2>&1 || \
+        warn "Could not enable sddm.service; enable it yourself: sudo systemctl enable --force sddm"
+    info "Cutefish login screen installed (SDDM -> cutefish)."
+}
+
+if install_sddm && install_theme; then
+    # The SDDM login screen is the login screen now; the old marker that kept
+    # Cutefish's own greeter in the compositor is no longer needed.
+    as_root rm -f /etc/cutefish/keep-cutefish-greeter
+    if [[ -x /usr/local/bin/cuterfish-guard ]]; then
+        as_root /usr/local/bin/cuterfish-guard forget /etc/cutefish/keep-cutefish-greeter >/dev/null 2>&1 || true
+        as_root /usr/local/bin/cuterfish-guard snapshot "$THEME_DEST" /usr/local/bin/cutefish-greeter-sync \
+            /usr/share/sddm/scripts/Xsetup "$CONF_DEST" >/dev/null 2>&1 || true
+        # config.js is regenerated at every login screen start: keep it out of the guard.
+        as_root /usr/local/bin/cuterfish-guard forget "$THEME_DEST/config.js" >/dev/null 2>&1 || true
+        as_root /usr/local/bin/cuterfish-guard forget /etc/sddm.conf.d/99-cutefish-apple.conf \
+            /usr/share/sddm/themes/cutefish-apple /usr/share/sddm/themes/cutefish-liquid-glass \
+            /usr/local/share/macshell-greeter /usr/local/bin/macshell-greeter \
+            /usr/local/bin/macshell-greeter-sync /etc/xdg/autostart/macshell-greeter-sync.desktop \
+            >/dev/null 2>&1 || true
+    fi
+    info "Cutefish login screen is ready. Reboot to see it instead of the MacShell greeter."
+else
+    die "The Cutefish login screen could not be installed (SDDM is needed)."
+fi

@@ -83,6 +83,49 @@ TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
     return layout;
 }
 
+std::unique_ptr<TilingLayout::Node> TilingLayout::makeEqualSplit(const std::vector<uint64_t>& order,
+                                                               bool horizontal,
+                                                               uint64_t& nextSplitId)
+{
+    std::unique_ptr<Node> node = makeLeaf(order.back());
+    for (size_t i = order.size() - 1; i > 0; --i) {
+        const size_t total = order.size() - i + 1;
+        node = makeSplit(makeLeaf(order[i - 1]), std::move(node), horizontal, 1.0 / double(total),
+                         nextSplitId++);
+    }
+    return node;
+}
+
+TilingLayout TilingLayout::sideBySide(uint64_t pinned, const std::vector<uint64_t>& others,
+                                      bool pinnedFirst)
+{
+    TilingLayout layout;
+    if (others.empty()) {
+        layout.m_root = makeLeaf(pinned);
+        return layout;
+    }
+    std::unique_ptr<Node> pinnedNode = makeLeaf(pinned);
+    std::unique_ptr<Node> othersNode = makeEqualSplit(others, false, layout.m_nextSplitId);
+    const uint64_t splitId = layout.allocateSplitId();
+    layout.m_root = pinnedFirst
+            ? makeSplit(std::move(pinnedNode), std::move(othersNode), true, 0.5, splitId)
+            : makeSplit(std::move(othersNode), std::move(pinnedNode), true, 0.5, splitId);
+    return layout;
+}
+
+TilingLayout TilingLayout::topRow(uint64_t pinned, const std::vector<uint64_t>& others)
+{
+    TilingLayout layout;
+    if (others.empty()) {
+        layout.m_root = makeLeaf(pinned);
+        return layout;
+    }
+    std::unique_ptr<Node> othersNode = makeEqualSplit(others, true, layout.m_nextSplitId);
+    const uint64_t splitId = layout.allocateSplitId();
+    layout.m_root = makeSplit(makeLeaf(pinned), std::move(othersNode), false, 0.5, splitId);
+    return layout;
+}
+
 bool TilingLayout::empty() const
 {
     return !m_root;
