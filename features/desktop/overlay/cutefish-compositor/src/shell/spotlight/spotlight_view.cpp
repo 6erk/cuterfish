@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,6 +22,7 @@
 #include "base/desktop_entry.h"
 #include "base/process.h"
 #include "base/signal.h"
+#include "base/thread_pool.h"
 #include "base/timer.h"
 #include "core/main_loop.h"
 #include "shell/common/app_launcher.h"
@@ -28,12 +31,15 @@
 #include "shell/common/task_manager.h"
 #include "shell/common/task_windows.h"
 #include "shell/clipboard/clipboard_history.h"
+#include "shell/clipboard/clipboard_store.h"
 #include "shell/shell.h"
 #include "shell/spotlight/spotlight_search.h"
+#include "ui/bitmap.h"
 #include "ui/clipboard.h"
 #include "ui/color_mixer.h"
 #include "ui/event.h"
 #include "ui/icon.h"
+#include "ui/image_view.h"
 #include "ui/keys.h"
 #include "ui/label.h"
 #include "ui/painter.h"
@@ -121,6 +127,29 @@ std::string defaultIconFor(const SpotlightResult &result)
     }
 }
 
+static constexpr int kPreviewPixels = 96;
+
+// On a worker: the clipboard entry's image, decoded small for a result row.
+static ui::Bitmap decodeClipboardPreview(const std::string &bodyPath)
+{
+    for (const auto &[type, data] : ClipboardStore::readBody(bodyPath)) {
+        if (type.rfind("image/", 0) == 0 && !data.empty()) {
+            ui::Bitmap bitmap = ui::Bitmap::decode(data, base::Size(kPreviewPixels, kPreviewPixels),
+                                                   ui::Bitmap::Scaling::Fit);
+            if (!bitmap.isNull())
+                return bitmap;
+        }
+    }
+    return {};
+}
+
+static void showPreviewBitmap(ui::ImageView *view, const ui::Bitmap &bitmap)
+{
+    if (!bitmap.isNull())
+        view->setPixels(bitmap.width(), bitmap.height(),
+                        reinterpret_cast<const uint32_t *>(bitmap.constBits()), bitmap.stride(), true);
+}
+
 template<typename... Args>
 void callService(const char *service, const char *path, const char *interface, const char *method,
                  const Args &...arguments)
@@ -181,10 +210,16 @@ struct SpotlightView::Private
     {
         FileThemeIcon *icon = nullptr;
         ui::Icon *glyph = nullptr;
+        ui::ImageView *preview = nullptr;
         ui::Label *title = nullptr;
         ui::Label *subtitle = nullptr;
     };
     std::array<RowWidgets, kListRows> rows {};
+
+    // Clipboard image previews, decoded on a worker and kept by body path.
+    std::map<std::string, ui::Bitmap> previewBitmaps;
+    std::map<std::string, base::Job> previewJobs;
+    std::set<std::string> previewFailed;
 
     struct AppCell
     {
@@ -232,6 +267,7 @@ struct SpotlightView::Private
     void rebuild();
     void renderContent(bool notify);
     void hideContentWidgets();
+    const ui::Bitmap *previewBitmap(const std::string &path);
     void bindRow(int slot, const SpotlightResult &result, bool selected);
     void bindAppCell(int slot, const SpotlightResult &result, bool selected);
     void bindEmojiCell(int slot, const SpotlightResult &result, bool selected);
@@ -293,6 +329,11 @@ SpotlightView::Private::Private(SpotlightView &owner, Shell &shellRef, Clipboard
     for (RowWidgets &row : rows) {
         row.icon = view.addChild<FileThemeIcon>(std::string(), 30);
         row.glyph = view.addChild<ui::Icon>(std::string(), 22);
+        row.preview = view.addChild<ui::ImageView>();
+        row.preview->setFillMode(ui::ImageView::FillMode::PreserveAspectCrop);
+        row.preview->setCornerRadius(7);
+        row.preview->setRendering(ui::ImageView::Rendering::MaskedLayer);
+        row.preview->setVisible(false);
         row.title = view.addChild<ui::Label>();
         row.subtitle = view.addChild<ui::Label>();
         styleLabel(row.title, 500);
@@ -514,7 +555,7 @@ std::string SpotlightView::Private::footerText() const
     if (!armed.empty())
         return "Press Return again to confirm";
     if (mode == Mode::Clipboard)
-        return "↑↓ Move   ↵ Copy   Del Delete   esc Close";
+        return "↑↓ Move   ↵ / Click: Copy   Del Delete   esc Close";
     return "↑↓ Move   ↵ Open   esc Close";
 }
 
@@ -540,6 +581,7 @@ void SpotlightView::Private::hideContentWidgets()
     for (RowWidgets &row : rows) {
         row.icon->setVisible(false);
         row.glyph->setVisible(false);
+        row.preview->setVisible(false);
         row.title->setVisible(false);
         row.subtitle->setVisible(false);
     }
@@ -553,14 +595,42 @@ void SpotlightView::Private::hideContentWidgets()
     footerLabel->setVisible(false);
 }
 
+const ui::Bitmap *SpotlightView::Private::previewBitmap(const std::string &path)
+{
+    if (path.empty() || previewFailed.count(path))
+        return nullptr;
+    if (const auto it = previewBitmaps.find(path); it != previewBitmaps.end())
+        return it->second.isNull() ? nullptr : &it->second;
+    if (previewJobs.count(path))
+        return nullptr;
+    previewJobs[path] = base::runInThread(
+            [path] { return decodeClipboardPreview(path); },
+            [this, path](ui::Bitmap bitmap) {
+                previewJobs.erase(path);
+                if (bitmap.isNull()) {
+                    previewFailed.insert(path);
+                } else {
+                    previewBitmaps[path] = std::move(bitmap);
+                }
+                if (mode == Mode::Clipboard)
+                    renderContent(false);
+            });
+    return nullptr;
+}
+
 void SpotlightView::Private::bindRow(int slot, const SpotlightResult &result, bool selected)
 {
     if (slot < 0 || slot >= kListRows)
         return;
     RowWidgets &row = rows[slot];
     const bool glyph = !result.glyph.empty();
-    row.glyph->setVisible(glyph);
-    row.icon->setVisible(!glyph);
+    const ui::Bitmap *preview = result.previewPath.empty() ? nullptr : previewBitmap(result.previewPath);
+    const bool shown = preview != nullptr;
+    row.preview->setVisible(shown);
+    if (shown)
+        showPreviewBitmap(row.preview, *preview);
+    row.glyph->setVisible(!shown && glyph);
+    row.icon->setVisible(!shown && !glyph);
     if (glyph) {
         row.glyph->setIconName(result.glyph);
         row.glyph->setColor(selected ? selectedTextColor : textColor.withAlpha(0.85));
@@ -834,6 +904,7 @@ std::vector<SpotlightResult> SpotlightView::Private::clipboardResults() const
             result.title = "Image";
             result.subtitle = "Image · Return to copy";
             result.glyph = "image";
+            result.previewPath = clipboard->store().bodyPath(entry.key);
             break;
         case ClipboardEntry::Kind::Files: {
             std::string title = "Files";
@@ -1389,7 +1460,12 @@ void SpotlightView::Private::copyText(const std::string &text)
 {
     if (text.empty())
         return;
-    ui::Clipboard::setText(text);
+    // Through the shell's clipboard history: it owns the seat's selection and
+    // records the copied text, while the embedded toolkit cannot set one.
+    if (clipboard)
+        clipboard->copyText(text);
+    else
+        ui::Clipboard::setText(text);
 }
 
 void SpotlightView::Private::copyClipboardEntry(const std::string &id)
@@ -1492,6 +1568,7 @@ void SpotlightView::layout()
         const double rowY = contentY + slot * kRowHeight;
         row.icon->setGeometry({20 + (32 - 30) / 2, rowY + (kRowHeight - 30) / 2, 30, 30});
         row.glyph->setGeometry({20 + (32 - 22) / 2, rowY + (kRowHeight - 22) / 2, 22, 22});
+        row.preview->setGeometry({20 + (32 - 30) / 2, rowY + (kRowHeight - 30) / 2, 30, 30});
         const double textLeft = kPad + 8 + 32 + 12;
         const double textWidth = std::max(40.0, w - textLeft - 16);
         row.title->setGeometry({textLeft, rowY + 6, textWidth, 22});

@@ -280,6 +280,14 @@ void ShellSurface::setTilingContentSize(const base::Size &size)
         configure();
 }
 
+void ShellSurface::refreshTilingConfigure()
+{
+    if (!m_window || !m_configureCallback || m_tilingContentSize.isEmpty()
+        || !m_window->state()->isNormal())
+        return;
+    configure();
+}
+
 void ShellSurface::setModal(bool modal)
 {
     m_modal = modal;

@@ -130,8 +130,8 @@ public:
 
     // `anchor` is in the window's own geometry.
     void setPresentationScale(double scale, const base::PointF &anchor, bool animate);
-    // A separate scale per axis: a window fitted into a cell that is not its
-    // own aspect ratio.
+    // A scale per axis (the tiler uses the same factor on both axes so a
+    // window fitted into its cell is never stretched on one side).
     void setPresentationScale(const base::SizeF &scale, const base::PointF &anchor, bool animate);
 
     base::SizeF presentationScale() const;

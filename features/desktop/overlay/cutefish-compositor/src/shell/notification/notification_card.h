@@ -84,6 +84,7 @@ public:
 
 protected:
     void pointerPress(const ui::PointerEvent &event) override;
+    void pointerMove(const ui::PointerEvent &event) override;
     void pointerRelease(const ui::PointerEvent &event) override;
     void hoverChanged() override;
     void layout() override;
@@ -119,12 +120,18 @@ private:
     void heightMayHaveChanged();
     void updateBody();
     ui::Color secondaryTextColor() const;
+    ui::RectF thumbnailRect() const;
+    void startImageDrag();
 
     Notification m_notification;
     std::string m_timeText;
     std::string m_moreText;
     bool m_detailed = false;
     bool m_pressed = false;
+    // Pressing on the image preview and moving starts a drag with the image.
+    bool m_dragArmed = false;
+    bool m_dragging = false;
+    ui::PointF m_pressPoint;
     ui::Color m_surface;
     bool m_thumbnailFailed = false;
     bool m_thumbnailReady = false;

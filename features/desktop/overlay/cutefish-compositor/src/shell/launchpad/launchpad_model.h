@@ -69,6 +69,17 @@ public:
     // Empty at the top level.
     std::string folderOf(const std::string &id) const;
     void clearNewInstalled(const std::vector<std::string> &ids);
+    // Delete feedback: hide apps while their removal runs, bring them back
+    // when it fails, and drop them for good when it succeeds.
+    void beginRemoval(const std::vector<std::string> &ids);
+    void cancelRemoval(const std::vector<std::string> &ids);
+    void finishRemoval(const std::vector<std::string> &ids);
+    bool isBeingRemoved(const std::string &id) const
+    {
+        return m_pendingRemoval.count(id) > 0 || m_removedIds.count(id) > 0;
+    }
+    // True while a deletion runs (rows no longer match the full item list).
+    bool hasPendingRemoval() const { return !m_pendingRemoval.empty(); }
     // Not while searching.
     void move(int from, int to);
     // A drag that ends without a drop puts the order back as it was.
@@ -126,6 +137,10 @@ private:
     std::string m_path;
     std::vector<LaunchpadItem> m_items;
     std::vector<Absent> m_absent;
+    // Hidden now (deletion running) and confirmed gone (hidden until the app
+    // catalog catches up and stops listing them).
+    std::set<std::string> m_pendingRemoval;
+    std::set<std::string> m_removedIds;
     SyncedList<LaunchpadItem> m_rows;
     std::string m_searchKey;
     std::set<std::string> m_openedUnknownIds;

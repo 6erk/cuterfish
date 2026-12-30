@@ -258,6 +258,19 @@ void ClipboardHistory::copyKey(const std::string &key)
     });
 }
 
+void ClipboardHistory::copyText(const std::string &text)
+{
+    if (text.empty())
+        return;
+    const ClipboardPayload payload {{"text/plain;charset=utf-8", text}};
+    const std::string key = ClipboardStore::keyFor(payload);
+    m_store.add(payload);
+    ++m_selectSerial;
+    if (!m_monitor.setSelection(payload, key))
+        return;
+    m_store.moveToTop(key);
+}
+
 void ClipboardHistory::remove(int row)
 {
     m_store.remove(m_model.keyAt(row));

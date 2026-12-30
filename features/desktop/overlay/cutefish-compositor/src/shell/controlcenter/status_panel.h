@@ -293,11 +293,12 @@ private:
 
     ui::Label *m_noOutput;
     LevelSlider *m_slider;
-    // A quiet and a loud speaker at the ends of the line a page of separate
-    // modules has for its slider.
+    // A quiet speaker at the low end of the line a page of separate modules
+    // has for its slider, and its loud speaker at the high end, which mutes
+    // and unmutes when clicked (as the Control Center's own module does).
     SvgIcon *m_low = nullptr;
-    SvgIcon *m_high = nullptr;
-    // Mutes and unmutes right beside the loudness slider.
+    IconButton *m_speaker = nullptr;
+    // Mutes and unmutes right beside the loudness slider on the detail page.
     IconButton *m_mute = nullptr;
     ui::Label *m_heading;
     ui::View *m_separator;

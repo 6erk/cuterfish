@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Delete an installed desktop application, whatever its installation source.
 
-Usage: cutefish-uninstall-app [--dry-run] <desktop-id|path-to.desktop>
+Usage: cutefish-uninstall-app [--dry-run] <desktop-id|path-to.desktop> [...]
 
-The helper is called by the Launchpad's "Delete App" menu. It finds the
-.desktop entry across the XDG, Flatpak, Snap and local application folders,
-works out where the app came from (Flatpak, Snap, pacman, AppImage or a local
-install), and removes the app with the matching package manager or file
-cleanup. Root-only steps run through the installer's sudoers rule without a
-password prompt, with pkexec (the graphical polkit prompt) as fallback.
+The helper is called by the Launchpad's "Delete App" and bulk delete actions.
+It finds the .desktop entry across the XDG, Flatpak, Snap and local application
+folders, works out where the app came from (Flatpak, Snap, pacman, AppImage or
+a local install), and removes the app with the matching package manager or
+file cleanup. Root-only steps for a whole batch run through the installer's
+sudoers rule in one call without a password prompt, with a single pkexec prompt
+for the batch as fallback.
 """
 
 import datetime
@@ -63,6 +64,9 @@ SYSTEM_DESKTOP_DIRS = (
     "/var/lib/flatpak/exports/share/applications",
     "/var/lib/snapd/desktop/applications",
 )
+# One machine-readable line per app on stdout, so the caller can tell which
+# apps of a batch were removed and which failed.
+RESULT_PREFIX = "CUTEFISH-UNINSTALL-RESULT "
 
 
 def home_dir():
@@ -903,12 +907,15 @@ def log_line(message):
         pass
 
 
-def notify(summary, body):
+def notify(summary, body, icon=""):
     if not shutil.which("notify-send"):
         return
+    command = ["notify-send", "-a", "Delete App", "-t", "5000"]
+    if icon:
+        command += ["-i", icon]
+    command += [summary, body]
     try:
-        subprocess.run(["notify-send", "-a", "Delete App", "-t", "5000", summary, body],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         pass
 
@@ -988,68 +995,139 @@ def apply_section(section_prefix, plan, log):
     return True
 
 
+def emit_result(app_id, ok):
+    print(f"{RESULT_PREFIX}{app_id} {'ok' if ok else 'fail'}")
+
+
+def parse_result_lines(text, allowed):
+    """Result per app id, plus the output lines printed just before it."""
+    parsed = {}
+    reports = {}
+    block = []
+    for line in text.splitlines():
+        if not line.startswith(RESULT_PREFIX):
+            block.append(line)
+            continue
+        rest = line[len(RESULT_PREFIX):].strip()
+        parts = rest.rsplit(" ", 1)
+        if len(parts) == 2 and parts[0] in allowed:
+            parsed[parts[0]] = parts[1] == "ok"
+            reports[parts[0]] = "\n".join(block)
+        block = []
+    return parsed, reports
+
+
+def failure_reason(text):
+    """Turn a package manager error into a short reason for the notification."""
+    match = re.search(r"breaks dependency .*? required by (\S+)", text)
+    if match:
+        return "another package needs it (" + match.group(1).rstrip(".,;:") + ")"
+    if "target not found" in text:
+        return "the package is not installed"
+    if "failed to prepare transaction" in text or "failed to commit transaction" in text:
+        return "the package manager refused the removal"
+    return ""
+
+
 def root_apply(plan_path):
+    """Apply root steps from one plan file, or from a JSON list of plans."""
     if os.geteuid() != 0:
         print("cutefish-uninstall-app: root helper must run as root", file=sys.stderr)
         return 1
     try:
         with open(plan_path, "r", encoding="utf-8") as handle:
-            plan = validate_plan(json.load(handle))
+            raw = json.load(handle)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"cutefish-uninstall-app: bad plan: {exc}", file=sys.stderr)
         return 1
-    messages = []
+    if isinstance(raw, dict):
+        items = [raw]
+    elif isinstance(raw, list):
+        items = raw
+    else:
+        print("cutefish-uninstall-app: bad plan: not an object or list", file=sys.stderr)
+        return 1
+    if not items:
+        print("cutefish-uninstall-app: bad plan: empty list", file=sys.stderr)
+        return 1
+    plans = []
+    for item in items:
+        try:
+            plan = validate_plan(item)
+        except ValueError as exc:
+            print(f"cutefish-uninstall-app: bad plan: {exc}", file=sys.stderr)
+            return 1
+        plans.append((str(plan.get("app_id") or ""), plan))
+    all_ok = True
+    for app_id, plan in plans:
+        messages = []
 
-    def log(message):
-        messages.append(message)
+        def log(message, messages=messages):
+            messages.append(message)
 
-    ok = apply_section("root", plan, log)
-    print("\n".join(messages))
-    return 0 if ok else 1
+        ok = apply_section("root", plan, log)
+        if messages:
+            print("\n".join(messages))
+        if app_id:
+            emit_result(app_id, ok)
+        all_ok = all_ok and ok
+    return 0 if all_ok else 1
 
 
-def root_delete(app_id):
-    """Uninstall a system-installed app as root without a password prompt.
+def root_delete(app_id_list):
+    """Uninstall system-installed apps as root without a password prompt.
 
-    Only the system desktop folders are read, so the plan cannot be steered by
-    a user-made launcher or a hand-written plan file.
+    Accepts one app id or a comma-separated list. Only the system desktop
+    folders are read, so the plans cannot be steered by a user-made launcher
+    or a hand-written plan file.
     """
     if os.geteuid() != 0:
         print("cutefish-uninstall-app: root helper must run as root", file=sys.stderr)
         return 1
-    app_id = norm_app_id(app_id)
-    if not app_id or not re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.@+-]*$", app_id):
-        print(f"cutefish-uninstall-app: invalid application id: {app_id!r}", file=sys.stderr)
+    app_ids = [part.strip() for part in (app_id_list or "").split(",")]
+    if not app_ids or any(not app_id or not re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.@+-]*$", app_id)
+                          for app_id in app_ids):
+        print(f"cutefish-uninstall-app: invalid application id list: {app_id_list!r}", file=sys.stderr)
         return 2
-    desktop_paths = find_desktop_files(app_id, system_only=True)
-    if not desktop_paths:
-        print(f"cutefish-uninstall-app: no system desktop entry found for {app_id}", file=sys.stderr)
-        return 1
-    plan, display_name = build_plan(app_id, desktop_paths)
-    plan.prune()
-    try:
-        plan_data = validate_plan(plan.__dict__)
-    except ValueError as exc:
-        print(f"cutefish-uninstall-app: bad plan: {exc}", file=sys.stderr)
-        return 1
-    messages = []
+    all_ok = True
+    for app_id in app_ids:
+        desktop_paths = find_desktop_files(app_id, system_only=True)
+        if not desktop_paths:
+            # No marker: the caller may still try the user's desktop entry
+            # through one batch escalation.
+            print(f"cutefish-uninstall-app: no system desktop entry found for {app_id}", file=sys.stderr)
+            all_ok = False
+            continue
+        try:
+            plan, _display_name = build_plan(app_id, desktop_paths)
+            plan.prune()
+            plan_data = validate_plan(plan.__dict__)
+        except ValueError as exc:
+            print(f"cutefish-uninstall-app: bad plan for {app_id}: {exc}", file=sys.stderr)
+            emit_result(app_id, False)
+            all_ok = False
+            continue
+        messages = []
 
-    def log(message):
-        messages.append(message)
+        def log(message, messages=messages):
+            messages.append(message)
 
-    ok = apply_section("root", plan_data, log)
-    print("\n".join(messages))
-    return 0 if ok else 1
+        ok = apply_section("root", plan_data, log)
+        if messages:
+            print("\n".join(messages))
+        emit_result(app_id, ok)
+        all_ok = all_ok and ok
+    return 0 if all_ok else 1
 
 
 def main(argv):
     log = log_line
     args = list(argv[1:])
     dry_run = False
-    explicit_path = None
-    app_id = None
+    app_ids = []
+    explicit_paths = {}
     root_plan_path = None
-    root_delete_id = None
+    root_delete_list = None
     i = 0
     while i < len(args):
         arg = args[i]
@@ -1066,135 +1144,216 @@ def main(argv):
             i += 1
         elif arg == "--root-delete":
             if i + 1 >= len(args):
-                print("--root-delete needs an application id", file=sys.stderr)
+                print("--root-delete needs an application id or a list", file=sys.stderr)
                 return 2
-            root_delete_id = args[i + 1]
+            root_delete_list = args[i + 1]
             i += 1
         elif arg.startswith("-"):
             print(f"cutefish-uninstall-app: unknown option {arg}", file=sys.stderr)
             return 2
-        elif app_id is None:
-            app_id = arg
-            if os.path.isfile(arg) and arg.endswith(".desktop"):
-                explicit_path = os.path.abspath(arg)
+        elif os.path.isfile(arg) and arg.endswith(".desktop"):
+            app_id = norm_app_id(os.path.basename(arg))
+            explicit_paths[app_id] = os.path.abspath(arg)
+            if app_id not in app_ids:
+                app_ids.append(app_id)
         else:
-            print("cutefish-uninstall-app: too many arguments", file=sys.stderr)
-            return 2
+            app_id = norm_app_id(arg)
+            if not app_id or app_id in (".", "..") or "/" in app_id:
+                print(f"cutefish-uninstall-app: invalid application id: {app_id!r}", file=sys.stderr)
+                return 2
+            if app_id not in app_ids:
+                app_ids.append(app_id)
         i += 1
 
-    if root_delete_id is not None:
-        if root_plan_path is not None or app_id is not None or dry_run:
+    if root_delete_list is not None:
+        if root_plan_path is not None or app_ids or dry_run:
             print("cutefish-uninstall-app: too many arguments", file=sys.stderr)
             return 2
-        return root_delete(root_delete_id)
+        return root_delete(root_delete_list)
     if root_plan_path is not None:
-        if app_id is not None or dry_run:
+        if app_ids or dry_run:
             print("cutefish-uninstall-app: too many arguments", file=sys.stderr)
             return 2
         return root_apply(root_plan_path)
-    if not app_id:
-        print("usage: cutefish-uninstall-app [--dry-run] <desktop-id|path-to.desktop>", file=sys.stderr)
+    if not app_ids:
+        print("usage: cutefish-uninstall-app [--dry-run] <desktop-id|path-to.desktop> [...]", file=sys.stderr)
         return 2
 
-    app_id = norm_app_id(app_id)
-    if not app_id or app_id in (".", "..") or "/" in app_id:
-        print(f"cutefish-uninstall-app: invalid application id: {app_id!r}", file=sys.stderr)
-        return 2
-
-    desktop_paths = find_desktop_files(app_id, explicit_path)
-    plan, display_name = build_plan(app_id, desktop_paths)
-    plan.prune()
-    plan_data = plan.__dict__
-    validate_plan(plan_data)
+    # Resolve every app to a plan first, so one root call can serve the batch.
+    entries = []
+    for app_id in app_ids:
+        desktop_paths = find_desktop_files(app_id, explicit_paths.get(app_id))
+        entry = {"id": app_id, "display_name": app_id, "desktop_paths": desktop_paths,
+                 "plan": None, "plan_data": None, "root_needed": False}
+        if desktop_paths:
+            plan, display_name = build_plan(app_id, desktop_paths)
+            plan.prune()
+            plan_data = plan.__dict__
+            entry["display_name"] = display_name
+            try:
+                validate_plan(plan_data)
+            except ValueError as exc:
+                log(f"delete app id={app_id}: bad plan: {exc}")
+                print(f"cutefish-uninstall-app: bad plan for {app_id}: {exc}", file=sys.stderr)
+            else:
+                entry["plan"] = plan
+                entry["plan_data"] = plan_data
+                entry["root_needed"] = any((plan.root_commands, plan.root_files, plan.root_dirs,
+                                            plan.root_post))
+        entries.append(entry)
 
     if dry_run:
-        print(f"App: {display_name} ({app_id})")
-        print(f"Method: {plan.method or 'unknown'}")
+        failed = False
+        for entry in entries:
+            app_id = entry["id"]
+            if not entry["desktop_paths"]:
+                print(f"cutefish-uninstall-app: no desktop entry found for {app_id}", file=sys.stderr)
+                failed = True
+                continue
+            plan = entry["plan"]
+            if plan is None:
+                failed = True
+                continue
+            print(f"App: {entry['display_name']} ({app_id})")
+            print(f"Method: {plan.method or 'unknown'}")
+            for note in plan.notes:
+                print("NOTE " + note)
+            for line in plan.describe():
+                print(line)
+            if plan.is_empty():
+                print("PLAN nothing")
+        return 1 if failed else 0
+
+    results = {}
+    root_outputs = {}
+
+    for entry in entries:
+        app_id = entry["id"]
+        if not entry["desktop_paths"]:
+            log(f"delete app id={app_id}: desktop entry not found")
+            notify("Delete App", f"Could not find the launcher for {app_id}", icon="dialog-error")
+            print(f"cutefish-uninstall-app: no desktop entry found for {app_id}", file=sys.stderr)
+            results[app_id] = False
+            continue
+        plan = entry["plan"]
+        if plan is None:
+            notify("Delete App", f"Could not delete {entry['display_name']}. See ~/.cache/cutefish-uninstall.log",
+                   icon="dialog-error")
+            results[app_id] = False
+            continue
+        log(f"delete app id={app_id} name={entry['display_name']!r} method={plan.method or 'unknown'}")
         for note in plan.notes:
-            print("NOTE " + note)
+            log("  " + note)
         for line in plan.describe():
-            print(line)
-        if plan.is_empty():
-            print("PLAN nothing")
-        return 0
+            log("  " + line)
 
-    log(f"delete app id={app_id} name={display_name!r} method={plan.method or 'unknown'}")
-    for note in plan.notes:
-        log("  " + note)
-    for line in plan.describe():
-        log("  " + line)
-    if not desktop_paths:
-        log("desktop entry not found")
-        notify("Delete App", f"Could not find the launcher for {app_id}")
-        print(f"cutefish-uninstall-app: no desktop entry found for {app_id}", file=sys.stderr)
-        return 1
+    root_ids = [e["id"] for e in entries if e["plan"] is not None and e["root_needed"]]
+    root_ok = {app_id: False for app_id in root_ids}
 
-    root_needed = any((plan.root_commands, plan.root_files, plan.root_dirs, plan.root_post))
-    if root_needed:
-        ok = False
-        if os.geteuid() == 0:
-            ok = apply_section("root", plan_data, log)
-        else:
-            script = os.path.abspath(sys.argv[0])
-            sudo = shutil.which("sudo")
-            installed_helper = "/usr/local/bin/cutefish-uninstall-app"
-            if sudo and os.path.isfile(installed_helper):
-                log("try passwordless root helper: " + app_id)
+    if root_ids and os.geteuid() == 0:
+        for app_id in root_ids:
+            entry = next(e for e in entries if e["id"] == app_id)
+            root_ok[app_id] = apply_section("root", entry["plan_data"], log)
+    elif root_ids:
+        script = os.path.abspath(sys.argv[0])
+        sudo = shutil.which("sudo")
+        installed_helper = "/usr/local/bin/cutefish-uninstall-app"
+        escalate = list(root_ids)
+        if sudo and os.path.isfile(installed_helper):
+            runnable = [app_id for app_id in root_ids
+                        if re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.@+-]*$", app_id)]
+            if runnable:
+                log("try passwordless root helper: " + ",".join(runnable))
                 try:
-                    proc = subprocess.run([sudo, "-n", installed_helper, "--root-delete", app_id],
+                    proc = subprocess.run([sudo, "-n", installed_helper, "--root-delete", ",".join(runnable)],
                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                     if proc.stdout.strip():
                         log("root output:\n" + proc.stdout.strip())
                     if proc.stderr.strip():
                         log("root stderr:\n" + proc.stderr.strip())
-                    ok = proc.returncode == 0
-                    if not ok:
-                        log(f"passwordless step did not run (exit code {proc.returncode})")
+                    parsed, reports = parse_result_lines(proc.stdout, set(runnable))
+                    for app_id in runnable:
+                        if app_id in parsed:
+                            root_ok[app_id] = parsed[app_id]
+                            if not parsed[app_id]:
+                                root_outputs[app_id] = reports.get(app_id, proc.stdout)
+                    # Apps without a result line (for example a launcher that
+                    # is not in a system folder, or a rule that did not match)
+                    # go through one pkexec call together below.
+                    escalate = [app_id for app_id in root_ids if app_id not in parsed]
                 except OSError as exc:
                     log(f"passwordless step error: {exc}")
-            if not ok:
-                pkexec = shutil.which("pkexec")
-                if not pkexec:
-                    log("pkexec is not installed; cannot remove system-owned files")
-                    notify("Delete App", f"Could not delete {display_name}: pkexec is missing")
-                    print("cutefish-uninstall-app: pkexec is required for system-wide files", file=sys.stderr)
-                    return 1
+        if escalate:
+            pkexec = shutil.which("pkexec")
+            if not pkexec:
+                log("pkexec is not installed; cannot remove system-owned files")
+                for app_id in escalate:
+                    name = next((e["display_name"] for e in entries if e["id"] == app_id), app_id)
+                    notify("Delete App", f"Could not delete {name}: pkexec is missing", icon="dialog-error")
+            else:
+                plans = [next(e for e in entries if e["id"] == app_id)["plan_data"]
+                         for app_id in escalate]
                 fd, temp_path = tempfile.mkstemp(prefix="cutefish-uninstall-", suffix=".json")
                 try:
                     with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                        json.dump(validate_plan(plan_data), handle)
+                        json.dump(plans, handle)
                     os.chmod(temp_path, 0o600)
-                    log("escalate via pkexec: " + " ".join(plan.describe()))
+                    log("escalate via pkexec: " + ", ".join(escalate))
                     proc = subprocess.run([pkexec, script, "--root-apply", temp_path],
                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                     if proc.stdout.strip():
                         log("root output:\n" + proc.stdout.strip())
                     if proc.stderr.strip():
                         log("root stderr:\n" + proc.stderr.strip())
-                    ok = proc.returncode == 0
-                    if not ok:
-                        log(f"pkexec step failed with exit code {proc.returncode}")
+                    parsed, reports = parse_result_lines(proc.stdout, set(escalate))
+                    for app_id in escalate:
+                        if app_id in parsed:
+                            root_ok[app_id] = parsed[app_id]
+                            if not parsed[app_id]:
+                                root_outputs[app_id] = reports.get(app_id, proc.stdout)
+                        elif proc.returncode == 0:
+                            root_ok[app_id] = True
+                        else:
+                            log(f"pkexec step failed with exit code {proc.returncode}")
                 except (OSError, ValueError, json.JSONDecodeError) as exc:
                     log(f"pkexec step error: {exc}")
-                    ok = False
                 finally:
                     try:
                         os.unlink(temp_path)
                     except OSError:
                         pass
-        if not ok:
-            notify("Delete App", f"Could not delete {display_name}. See ~/.cache/cutefish-uninstall.log")
-            print(f"cutefish-uninstall-app: failed to delete {display_name}", file=sys.stderr)
-            return 1
 
-    if not apply_section("user", plan_data, log):
-        notify("Delete App", f"Could not delete {display_name}. See ~/.cache/cutefish-uninstall.log")
-        print(f"cutefish-uninstall-app: failed to delete {display_name}", file=sys.stderr)
-        return 1
+    all_ok = True
+    for entry in entries:
+        app_id = entry["id"]
+        if app_id in results:
+            all_ok = False
+            continue
+        name = entry["display_name"]
+        if entry["root_needed"] and not root_ok.get(app_id, False):
+            reason = failure_reason(root_outputs.get(app_id, ""))
+            body = f"Could not delete {name}"
+            body += f": {reason}" if reason else ". See ~/.cache/cutefish-uninstall.log"
+            log(f"failed: {name}: " + (reason or "root step failed"))
+            notify("Delete App", body, icon="dialog-error")
+            print(f"cutefish-uninstall-app: failed to delete {name}", file=sys.stderr)
+            results[app_id] = False
+            continue
+        if not apply_section("user", entry["plan_data"], log):
+            notify("Delete App", f"Could not delete {name}. See ~/.cache/cutefish-uninstall.log",
+                   icon="dialog-error")
+            print(f"cutefish-uninstall-app: failed to delete {name}", file=sys.stderr)
+            results[app_id] = False
+            continue
+        log(f"done: {name} removed")
+        notify("Delete App", f"Deleted {name}", icon="user-trash")
+        results[app_id] = True
 
-    log(f"done: {display_name} removed")
-    notify("Delete App", f"Deleted {display_name}")
-    return 0
+    for app_id in app_ids:
+        ok = results.get(app_id, False)
+        emit_result(app_id, ok)
+        all_ok = all_ok and ok
+    return 0 if all_ok else 1
 
 
 if __name__ == "__main__":

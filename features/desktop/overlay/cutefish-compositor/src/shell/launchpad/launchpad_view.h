@@ -145,6 +145,8 @@ private:
     void refreshEditUI();
     void confirmDelete(std::vector<std::string> ids);
     void acceptDelete();
+    void startUninstall(const std::vector<std::string> &ids);
+    void finishUninstall(const std::vector<std::string> &ids, int exitCode, const std::string &output);
     void dismissConfirm();
     void showInfo(const std::string &id);
     void closeInfo();
@@ -212,6 +214,8 @@ private:
     bool m_editMode = false;
     std::set<std::string> m_checkedIds;
     std::vector<std::string> m_pendingDelete;
+    std::unique_ptr<base::Process> m_uninstallProcess;
+    std::vector<std::vector<std::string>> m_uninstallQueue;
     double m_editPhase = 0;
     base::Timer m_editTimer;
 

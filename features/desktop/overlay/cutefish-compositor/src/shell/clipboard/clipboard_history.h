@@ -83,6 +83,11 @@ public:
     // By store key, not row: a row moves with the picker's search filter,
     // a key always names the same entry.
     void copyKey(const std::string &key);
+    // Puts plain text on the clipboard and in the history, as a copy from an
+    // application does. Spotlight's calculator, conversions and emoji use it:
+    // the shell's embedded toolkit has no Wayland connection of its own, so
+    // ui::Clipboard::setText() cannot reach the seat's selection.
+    void copyText(const std::string &text);
     void remove(int row);
     void clear();
     void toggle();

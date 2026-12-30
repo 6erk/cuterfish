@@ -20,9 +20,11 @@ source "$CUTERFISH_ROOT/lib/common.sh"
 
 THEME_DIR="$FEATURE_DIR/payload/theme"
 SYNC_SRC="$FEATURE_DIR/payload/cutefish-greeter-sync"
+PREVIEW_SRC="$FEATURE_DIR/payload/cutefish-greeter-preview"
 STATE_ROOT=/var/lib/cutefish-greeter
 THEME_DEST=/usr/share/sddm/themes/cutefish
 CONF_DEST=/etc/sddm.conf.d/99-cutefish.conf
+DROPIN_DEST=/etc/systemd/system/sddm.service.d/10-cutefish-cursor.conf
 WORKDIR=$CUTERFISH_WORKDIR
 PKG=$(pkg_manager || true)
 INSTALL_DEPS=1
@@ -30,9 +32,35 @@ INSTALL_DEPS=1
 
 [[ -f $THEME_DIR/Main.qml ]] || die "Missing theme payload: $THEME_DIR"
 [[ -f $SYNC_SRC ]] || die "Missing sync helper: $SYNC_SRC"
+[[ -f $PREVIEW_SRC ]] || die "Missing preview helper: $PREVIEW_SRC"
 mkdir -p "$WORKDIR"
-chmod +x "$SYNC_SRC" 2>/dev/null || true
+chmod +x "$SYNC_SRC" "$PREVIEW_SRC" 2>/dev/null || true
 init_root
+
+install_preview_deps() {
+    (( INSTALL_DEPS )) || return 0
+    local missing=()
+    command -v sway >/dev/null 2>&1 || missing+=(sway)
+    command -v grim >/dev/null 2>&1 || missing+=(grim)
+    command -v xrdb >/dev/null 2>&1 || missing+=(xrdb)
+    (( ${#missing[@]} == 0 )) && return 0
+    info "Installing the login screen preview and cursor helpers (${missing[*]})"
+    local pkgs=("${missing[@]}")
+    local i
+    for i in "${!pkgs[@]}"; do
+        [[ ${pkgs[i]} == xrdb ]] || continue
+        case $PKG in
+            pacman) pkgs[i]=xorg-xrdb ;;
+            apt-get) pkgs[i]=x11-xserver-utils ;;
+            dnf) pkgs[i]=xorg-x11-server-utils ;;
+        esac
+    done
+    case $PKG in
+        pacman|apt-get|dnf|zypper) pkg_install "${pkgs[@]}" || \
+            warn "Install sway, grim and xrdb for the live preview and the system cursor on the login screen." ;;
+        *) warn "Install sway, grim and xrdb for the live preview and the system cursor on the login screen." ;;
+    esac
+}
 
 install_sddm() {
     command -v sddm-greeter-qt6 >/dev/null 2>&1 && command -v sddm >/dev/null 2>&1 && return 0
@@ -54,6 +82,7 @@ install_sddm() {
 install_theme() {
     info "Installing the Cutefish login screen (SDDM theme)"
     as_root install -Dm755 "$SYNC_SRC" /usr/local/bin/cutefish-greeter-sync
+    as_root install -Dm755 "$PREVIEW_SRC" /usr/local/bin/cutefish-greeter-preview
 
     local stage
     stage=$(mktemp -d)
@@ -92,17 +121,22 @@ install_theme() {
     as_root find "$STATE_ROOT/users" -name 'profile.json' -exec chmod 644 {} + 2>/dev/null || true
 
     # SDDM runs Xsetup as root before the X11 greeter starts: bundle the login
-    # screen settings into the theme there.
-    if ! as_root grep -q cutefish-greeter-sync /usr/share/sddm/scripts/Xsetup 2>/dev/null; then
-        cat > "$WORKDIR/cutefish-xsetup.snippet" <<'EOF'
+    # screen settings into the theme and set the system cursor on this display.
+    if ! as_root grep -q 'cutefish-greeter-sync --xsetup' /usr/share/sddm/scripts/Xsetup 2>/dev/null; then
+        if as_root grep -q cutefish-greeter-sync /usr/share/sddm/scripts/Xsetup 2>/dev/null; then
+            as_root sed -i 's#^[[:space:]]*/usr/local/bin/cutefish-greeter-sync.*#    /usr/local/bin/cutefish-greeter-sync --xsetup || true#' \
+                /usr/share/sddm/scripts/Xsetup
+        else
+            cat > "$WORKDIR/cutefish-xsetup.snippet" <<'EOF'
 
 # Cutefish login screen: bundle the login screen settings for the theme
 if [ -x /usr/local/bin/cutefish-greeter-sync ]; then
-    /usr/local/bin/cutefish-greeter-sync || true
+    /usr/local/bin/cutefish-greeter-sync --xsetup || true
 fi
 EOF
-        as_root tee -a /usr/share/sddm/scripts/Xsetup < "$WORKDIR/cutefish-xsetup.snippet" >/dev/null
-        as_root chmod 755 /usr/share/sddm/scripts/Xsetup
+            as_root tee -a /usr/share/sddm/scripts/Xsetup < "$WORKDIR/cutefish-xsetup.snippet" >/dev/null
+            as_root chmod 755 /usr/share/sddm/scripts/Xsetup
+        fi
     fi
 
     # SDDM's X11 greeter runs `sddm-greeter`. On some distros that name is a
@@ -128,6 +162,17 @@ Current=cutefish
 EOF
     as_root chmod 644 "$CONF_DEST"
 
+    # SDDM reads the system cursor from its [Theme] section each time it starts;
+    # a pre-start hook keeps those two keys in step with the appearance settings.
+    as_root /usr/local/bin/cutefish-greeter-sync --sddm-config "$CONF_DEST" >/dev/null 2>&1 || true
+    as_root install -d -m 755 "$(dirname "$DROPIN_DEST")"
+    as_root tee "$DROPIN_DEST" >/dev/null <<'EOF'
+[Service]
+ExecStartPre=/usr/local/bin/cutefish-greeter-sync --sddm-config
+EOF
+    as_root chmod 644 "$DROPIN_DEST"
+    as_root systemctl daemon-reload >/dev/null 2>&1 || true
+
     # Drop the older Cuterfish SDDM test themes/configs.
     as_root rm -f /etc/sddm.conf.d/99-cutefish-apple.conf
     as_root rm -rf /usr/share/sddm/themes/cutefish-apple /usr/share/sddm/themes/cutefish-liquid-glass
@@ -142,6 +187,7 @@ EOF
     info "Cutefish login screen installed (SDDM -> cutefish)."
 }
 
+install_preview_deps || true
 if install_sddm && install_theme; then
     # The SDDM login screen is the login screen now; the old marker that kept
     # Cutefish's own greeter in the compositor is no longer needed.
@@ -155,7 +201,8 @@ if install_sddm && install_theme; then
     if [[ -x /usr/local/bin/cuterfish-guard ]]; then
         as_root /usr/local/bin/cuterfish-guard forget /etc/cutefish/keep-cutefish-greeter >/dev/null 2>&1 || true
         as_root /usr/local/bin/cuterfish-guard snapshot "$THEME_DEST" /usr/local/bin/cutefish-greeter-sync \
-            /usr/share/sddm/scripts/Xsetup "$CONF_DEST" /usr/bin/sddm-greeter >/dev/null 2>&1 || true
+            /usr/local/bin/cutefish-greeter-preview /usr/share/sddm/scripts/Xsetup "$CONF_DEST" \
+            "$DROPIN_DEST" /usr/bin/sddm-greeter >/dev/null 2>&1 || true
         # config.js is regenerated at every login screen start: keep it out of the guard.
         as_root /usr/local/bin/cuterfish-guard forget "$THEME_DEST/config.js" >/dev/null 2>&1 || true
         as_root /usr/local/bin/cuterfish-guard forget /etc/sddm.conf.d/99-cutefish-apple.conf \

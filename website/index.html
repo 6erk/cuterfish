@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cuterfish — Extra features for the Cutefish 1.0 desktop</title>
+  <meta name="description" content="Cuterfish adds a glass menu bar, tiling, Spotlight, a MacShell-style login screen, refreshed icons and apps to the Cutefish 1.0 desktop on Linux. One feature picker installs everything.">
+  <meta name="theme-color" content="#080a0e">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Inline icon sprite (no external requests) -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v8A2.5 2.5 0 0 0 6.5 17H8"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 15.5l-5-4.5-5.5 5.5-3-2.5L3 18"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 10v4h3l4 3.5v-11L7 10H4Z"/><path d="M15 9.5a3.5 3.5 0 0 1 0 5"/><path d="M17.5 7a7 7 0 0 1 0 10"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6.5 7l1 12h9l1-12"/><path d="M10 11v4M14 11v4"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13h5l-1 8 8-10h-5l1-8Z"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/></symbol>
+    <symbol id="i-drag" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M6 3l12 8-5 1.5L11 18 6 3Z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></symbol>
+    <symbol id="i-frame" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><path d="M6.5 6.5h.01M9.5 6.5h.01"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  </svg>
+
+  <header class="nav" id="top">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top">
+        <img src="assets/logo.svg" alt="" width="28" height="28">
+        <span>Cuterfish</span>
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#quality-of-life">Quality of life</a>
+        <a href="#install">Install</a>
+        <a href="#repos">Repositories</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="nav-cta" href="https://github.com/6erk/cuterfish" target="_blank" rel="noopener">
+          <svg class="icon"><use href="#i-arrow"/></svg>
+          GitHub
+        </a>
+        <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="main-nav">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap">
+        <img class="hero-logo" src="assets/logo.svg" alt="Cuterfish icon" width="104" height="104">
+        <span class="eyebrow"><span class="dot"></span>Cutefish 1.0 &middot; Wayland &middot; Linux</span>
+        <h1 id="hero-title">Cuterfish</h1>
+        <p class="tagline">The Cutefish 1.0 desktop, refined.<br>Glass, tiling, Spotlight, a new login screen and apps that belong together.</p>
+        <p class="lede">Cuterfish is not another desktop. It starts from the Cutefish 1.0 projects and layers a careful set of features on top, each one installable on its own, so you pick exactly what your desktop gets.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#features">Explore the features</a>
+          <a class="btn btn-ghost" href="#install">Install Cuterfish</a>
+        </div>
+        <div class="hero-install">
+          <code id="hero-cmd"><span>git clone https://github.com/6erk/cuterfish.git</span><br><span>cd cuterfish &amp;&amp; ./install.sh</span></code>
+          <button class="copy-btn" type="button" data-copy="#hero-cmd" aria-label="Copy install command">
+            <svg><use href="#i-copy"/></svg><span class="copy-label">Copy</span>
+          </button>
+        </div>
+        <div class="sublinks" aria-label="Cuterfish app repositories">
+          <span>Also from Cuterfish:</span>
+          <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">Drop <svg><use href="#i-arrow"/></svg></a>
+          <a href="https://github.com/6erk/cutefish-aeri" target="_blank" rel="noopener">Aeri <svg><use href="#i-arrow"/></svg></a>
+          <a href="https://github.com/6erk/cutefish-sddm-theme" target="_blank" rel="noopener">Cutefish SDDM theme <svg><use href="#i-arrow"/></svg></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature showcase -->
+    <section id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">Feature showcase</span>
+          <h2 id="features-title">Everything Cuterfish adds to Cutefish 1.0</h2>
+          <p>From the menu bar down to the login screen. Each card has a carousel for screenshots; more images can be dropped in at any time.</p>
+        </div>
+
+        <!-- Desktop shell -->
+        <div class="category">
+          <div class="category-head"><h3>Desktop shell</h3></div>
+          <div class="feature-grid">
+
+            <article class="feature-card" data-slug="menu-bar" id="feature-menu-bar">
+              <div class="carousel" data-slug="menu-bar"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Glass menu bar &amp; app menus</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">A floating, frosted menu bar at the top of the screen. The active app and its menus sit on the left; the things you reach for all day sit on the right.</p>
+                <ul class="feature-points">
+                  <li>Native, GTK, Qt and D-Bus app menus plus status icons: Wi-Fi, Bluetooth, battery, sound, Control Center, caffeine, tiling, screenshots and clock.</li>
+                  <li>Glass blur, tint, size, zoom and floating or docked style are adjustable in Settings &rarr; Menu Bar.</li>
+                  <li>Profile picture or Cutefish logo, per-item visibility and a quick right-click plate.</li>
+                  <li>Follows the active window and stays consistent on every workspace.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="control-center" id="feature-control-center">
+              <div class="carousel" data-slug="control-center"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Control Center &amp; glass widgets</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">Quick settings on one glass panel. Each module is its own glass widget, so it can stay grouped or stand alone.</p>
+                <ul class="feature-points">
+                  <li>Wi-Fi, Bluetooth, sound, display and keyboard brightness, microphone, dark mode, Do Not Disturb, caffeine, tiling, screenshot, screen recording, media, battery and power profile.</li>
+                  <li>Square music tile whose cover grows with the tile, with an MPRIS player picker that works with every player.</li>
+                  <li>Battery shows the power source and switches Power save, Balanced and Performance; the sound widget has one clickable mute button, and sliders keep their knob visible and follow the keyboard mute key.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="overview" id="feature-overview">
+              <div class="carousel" data-slug="overview"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Overview</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">Every open window and workspace on one screen, drawn in the Cutefish glass look.</p>
+                <ul class="feature-points">
+                  <li>Window cards with app icons and a bigger, easier-to-hit glass close button.</li>
+                  <li>Desk switch strip with no black gap; drag windows between desks.</li>
+                  <li>Click a card to focus its window; open it from the menu bar, dock or keyboard.</li>
+                  <li>Stays smooth with many windows open.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="tiling" id="feature-tiling">
+              <div class="carousel" data-slug="tiling"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Tiling window management</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">Tiles fill the screen exactly, with gaps, and reshape when you drag a window to an edge. Two windows start side by side.</p>
+                <ul class="feature-points">
+                  <li>Equal full-height columns for two windows and an even 2&times;2 grid for four, with a dynamic margin for the menu bar.</li>
+                  <li>Drag a tiled window to the left or right edge for a full-height column with the rest stacked; drag to the top or bottom for rows. A blue preview shows the result before you let go.</li>
+                  <li>No stretched apps: content scales to the tile while window buttons keep their normal size and shape.</li>
+                  <li>Tiling order stays put across raises and menus; drag a divider to resize columns.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="dock" id="feature-dock">
+              <div class="carousel" data-slug="dock"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Dock</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">A floating, centred dock with your pinned apps, running indicators and Trash.</p>
+                <ul class="feature-points">
+                  <li>Auto-hides and reveals when the pointer reaches the screen edge.</li>
+                  <li>Steps out of the way when a menu, popup or Launchpad would cover it, then comes back when the popup closes.</li>
+                  <li>Pinned apps, running dots, Trash, drag-to-reorder and size or magnification options in Settings &rarr; Dock &amp; Desktop.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="launchpad" id="feature-launchpad">
+              <div class="carousel" data-slug="launchpad"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Launchpad &amp; app management</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">A full-screen app grid with pages, folders, search and an edit mode, with a real uninstaller behind Delete and Bulk Delete.</p>
+                <ul class="feature-points">
+                  <li>Folders, search, drag-to-reorder, jiggle edit mode and an info card with description, version and size.</li>
+                  <li>Delete or Bulk Delete: the app icon and entry leave the grid at once, before removal finishes. If removal fails, the app returns with a message.</li>
+                  <li>Removal runs through the passwordless app-removal helper once per batch, so there is no password prompt for every app.</li>
+                  <li>The &ldquo;Deleted&rdquo; notification shows a trash-bin icon.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="notifications" id="feature-notifications">
+              <div class="carousel" data-slug="notifications"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Notifications</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">Notification banners and a notification centre that look and behave like part of the shell.</p>
+                <ul class="feature-points">
+                  <li>App icons or image thumbnails, a notification centre with history and Clear all, and Do Not Disturb.</li>
+                  <li>Drag an image in a notification, such as a screenshot, straight into Drop to send it.</li>
+                  <li>Notification images are cached, so they stay available for the centre and for drag-and-drop.</li>
+                  <li>Deleted-app notifications use a trash-bin icon instead of the usual app icon.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="app-removal-helper" id="feature-app-removal-helper">
+              <div class="carousel" data-slug="app-removal-helper"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>App removal helper</h4>
+                  <span class="feature-id">app-removal-helper</span>
+                </div>
+                <p class="feature-desc">The small root helper behind Launchpad&rsquo;s Delete and Bulk Delete. It removes desktop entries, icon links and the package itself.</p>
+                <ul class="feature-points">
+                  <li>A narrow sudoers rule covers one app or a whole comma-separated batch (<code>--root-delete</code>) with no password prompt per app.</li>
+                  <li>Removes pacman, Flatpak and Snap apps; protects system paths and critical packages.</li>
+                  <li>Writes a clear log to <code>~/.cache/cutefish-uninstall.log</code> and says when a dependency blocks removal, instead of asking for a password again.</li>
+                  <li>Installed by <code>app-removal-helper</code> (default).</li>
+                </ul>
+              </div>
+            </article>
+
+          </div>
+        </div>
+
+        <!-- Search & apps -->
+        <div class="category">
+          <div class="category-head"><h3>Search &amp; apps</h3></div>
+          <div class="feature-grid">
+
+            <article class="feature-card" data-slug="spotlight" id="feature-spotlight">
+              <div class="carousel" data-slug="spotlight"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Spotlight</h4>
+                  <span class="feature-id">spotlight</span>
+                </div>
+                <p class="feature-desc">One glass card on <kbd>Meta</kbd>+<kbd>Space</kbd>: applications, windows, files, calculator and units, actions, clipboard history and emoji.</p>
+                <ul class="feature-points">
+                  <li>Concentric search field, Tab for categories and arrow keys for navigation.</li>
+                  <li>Enter or a single mouse click copies text, files, images or emoji, and opens apps, windows and actions.</li>
+                  <li>Clipboard history from the shell with real image previews; no <code>cliphist</code> or extra tools needed.</li>
+                  <li>Actions for sleep, restart, lock, settings, tiling, Do Not Disturb and more.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="file-manager" id="feature-file-manager">
+              <div class="carousel" data-slug="file-manager"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>File manager</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">Cutefish Files with zoom, a cards view and a direct line to Drop.</p>
+                <ul class="feature-points">
+                  <li>Zoom the browser and the select-files dialog with <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>-</kbd> / <kbd>0</kbd>, <kbd>Ctrl</kbd>+wheel, zoom buttons or the menu.</li>
+                  <li>Grid cards, list icons and previews grow or shrink together; the file dialog also offers a cards view.</li>
+                  <li>&ldquo;Send via Drop&rdquo; in the context menu sends the selected files to Drop.</li>
+                  <li>Glass surfaces, Cutefish places sidebar, light and dark themes.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="desktop-apps" id="feature-desktop-apps">
+              <div class="carousel" data-slug="desktop-apps"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Cutefish apps &amp; desktop</h4>
+                  <span class="feature-id">desktop</span>
+                </div>
+                <p class="feature-desc">The Cutefish 1.0 desktop built from source with the Cuterfish overlay: core services, Settings, Files, Terminal, Calculator, Passwords, Calendar, wallpapers and more.</p>
+                <ul class="feature-points">
+                  <li>Settings covers appearance, wallpaper, dock &amp; desktop, menu bar, display, notifications, sound, privacy, power, users, keyboard, mouse, touchpad and Login Manager.</li>
+                  <li>Screen recorder, privacy switch service, app runtime and theme-aware core services built with the desktop.</li>
+                  <li>Wallpaper picker, light and dark themes, and per-app settings saved in <code>~/.config/cutefish</code>.</li>
+                  <li>App menus and theming for GTK, Qt and native apps.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="aeri" id="feature-aeri">
+              <div class="carousel" data-slug="aeri"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Aeri &mdash; YouTube Music</h4>
+                  <span class="feature-id">cutefish-aeri</span>
+                </div>
+                <p class="feature-desc">A fast, native YouTube Music player with the Cutefish look, built on ytm-rs in Rust and egui. No Electron.</p>
+                <ul class="feature-points">
+                  <li>Dark and light themes that follow Cutefish; tinted floating sidebar in rail or expanded form, with playlists inside the sidebar.</li>
+                  <li>Square sidebar highlight, sidebar toggle right under the close button, rounded cards and a pill player bar.</li>
+                  <li>Now playing with Lyrics / Up next, playlists, albums, artists, liked songs and history.</li>
+                  <li>Around 130&nbsp;MB of memory while playing. Installed by <code>cutefish-aeri</code> (default); source at <a href="https://github.com/6erk/cutefish-aeri" target="_blank" rel="noopener">6erk/cutefish-aeri</a>.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="drop" id="feature-drop">
+              <div class="carousel" data-slug="drop"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Drop &mdash; local file transfer</h4>
+                  <span class="feature-id">cutefish-drop</span>
+                </div>
+                <p class="feature-desc">A Cutefish fork of LocalSend for sending files and messages to nearby devices over the local network, with no internet and no account.</p>
+                <ul class="feature-points">
+                  <li>Send and Receive tabs, nearby devices and quick save; works with phones and computers running LocalSend or Drop.</li>
+                  <li>Round orbit-ring logo in the app, dock, menu and notifications; the window, desktop entry and menus say Drop.</li>
+                  <li>Fixed the black window on startup and the black bars when Drop opens in a tiled layout.</li>
+                  <li>Drag images from notifications straight into Drop, and &ldquo;Send via Drop&rdquo; from the file manager. Source at <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>.</li>
+                </ul>
+              </div>
+            </article>
+
+          </div>
+        </div>
+
+        <!-- Look & feel -->
+        <div class="category">
+          <div class="category-head"><h3>Look &amp; feel</h3></div>
+          <div class="feature-grid">
+
+            <article class="feature-card" data-slug="glass-theme" id="feature-glass-theme">
+              <div class="carousel" data-slug="glass-theme"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Cutefish glass theme</h4>
+                  <span class="feature-id">glass-theme</span>
+                </div>
+                <p class="feature-desc">One glass look for the whole desktop, not only Cutefish apps.</p>
+                <ul class="feature-points">
+                  <li>Cutefish apps, GTK 3 and GTK 4 apps, and Qt/KDE apps through Kvantum share the same frosted surfaces and radii.</li>
+                  <li>Round glass window buttons (close, minimize, maximize) across Cutefish, GTK and Qt windows.</li>
+                  <li>Toolbars, headers, dialogs and menus pick up the theme in light and dark.</li>
+                  <li>Installed by <code>glass-theme</code> (default).</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="firefox-glass" id="feature-firefox-glass">
+              <div class="carousel" data-slug="firefox-glass"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Firefox Glass</h4>
+                  <span class="feature-id">firefox-glass</span>
+                </div>
+                <p class="feature-desc">A Firefox layout that makes the browser feel like part of the Cutefish desktop.</p>
+                <ul class="feature-points">
+                  <li><code>userChrome.css</code> for glass tabs and toolbar, <code>userContent.css</code> for pages and <code>user.js</code> for the required switches.</li>
+                  <li>Applied to every Firefox profile of the user, in light and dark.</li>
+                  <li>The update guard restores the files after Firefox updates or profile resets.</li>
+                  <li>Installed by <code>firefox-glass</code> (default).</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="cursors" id="feature-cursors">
+              <div class="carousel" data-slug="cursors"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>MacOS-Like cursors</h4>
+                  <span class="feature-id">macos-cursors</span>
+                </div>
+                <p class="feature-desc">The bundled MacOS-Like cursor set in Dark and Light, installed offline.</p>
+                <ul class="feature-points">
+                  <li>Cursors, <code>index.theme</code>, credits and licenses ship with the feature; no network installer.</li>
+                  <li>Sets the Cutefish cursor to MacOS-Like-Dark by default, with Dark and Light included.</li>
+                  <li>The login screen uses the same cursor theme and size as your desktop.</li>
+                  <li>Installed by <code>macos-cursors</code> (default).</li>
+                </ul>
+              </div>
+            </article>
+
+          </div>
+        </div>
+
+        <!-- Login -->
+        <div class="category">
+          <div class="category-head"><h3>Login &amp; settings</h3></div>
+          <div class="feature-grid">
+
+            <article class="feature-card" data-slug="login" id="feature-login">
+              <div class="carousel" data-slug="login"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Cutefish login screen (SDDM)</h4>
+                  <span class="feature-id">cutefish-greeter</span>
+                </div>
+                <p class="feature-desc">A MacShell-style Cutefish login screen for SDDM, drawn in QML with real glass over the user&rsquo;s wallpaper.</p>
+                <ul class="feature-points">
+                  <li>Liquid Glass clock and date with real refraction, wallpaper vignette and a gentle settle-in zoom.</li>
+                  <li>Account picture or initial, user switcher, glass password pill with dots, Caps Lock hint, spinner and error shake.</li>
+                  <li>Session and keyboard-layout chips, Sleep / Restart / Shut Down chips, Wi-Fi and battery status.</li>
+                  <li>Uses the real system cursor theme and size; English, Russian, German and Spanish; source at <a href="https://github.com/6erk/cutefish-sddm-theme" target="_blank" rel="noopener">6erk/cutefish-sddm-theme</a>.</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="feature-card" data-slug="login-manager" id="feature-login-manager">
+              <div class="carousel" data-slug="login-manager"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Login Manager settings</h4>
+                  <span class="feature-id">cutefish-greeter</span>
+                </div>
+                <p class="feature-desc">The Login Manager page in Cutefish Settings edits the login screen and shows a live, 1:1 preview of how it will look.</p>
+                <ul class="feature-points">
+                  <li>Account name and picture, wallpaper, language, 24-hour clock, clock font, weight and style, glass amount, tint and date format.</li>
+                  <li>The preview matches the real login screen: the same layout, wallpaper, clock treatment and chips.</li>
+                  <li>Profiles live in <code>/var/lib/cutefish-greeter</code> and are bundled by <code>cutefish-greeter-sync</code> every time the login screen starts.</li>
+                  <li>Your cursor choice and size carry over from the desktop to the login screen.</li>
+                </ul>
+              </div>
+            </article>
+
+          </div>
+        </div>
+
+        <!-- Maintenance -->
+        <div class="category">
+          <div class="category-head"><h3>Maintenance</h3></div>
+          <div class="feature-grid">
+
+            <article class="feature-card span-2" data-slug="update-guard" id="feature-update-guard">
+              <div class="carousel" data-slug="update-guard"><div class="carousel-stage"></div></div>
+              <div class="feature-body">
+                <div class="feature-top">
+                  <h4>Update guard</h4>
+                  <span class="feature-id">update-guard</span>
+                </div>
+                <p class="feature-desc">System updates and Firefox resets cannot undo Cuterfish.</p>
+                <ul class="feature-points">
+                  <li><code>cuterfish-guard</code> keeps a pristine copy of every file the features install and puts changed or missing ones back.</li>
+                  <li>Runs after pacman transactions, after apt installs and on a systemd timer at boot and hourly. Uninstalling a feature forgets its files.</li>
+                  <li>Protects the compositor, theme, greeter, icons, Drop, Aeri, the helper and itself.</li>
+                  <li>Check with <code>sudo cuterfish-guard status</code> or restore now with <code>sudo cuterfish-guard restore</code>. Installed by <code>update-guard</code> (default).</li>
+                </ul>
+              </div>
+            </article>
+
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <hr class="section-rule">
+
+    <!-- Quality of life -->
+    <section class="qol" id="quality-of-life" aria-labelledby="qol-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="kicker">Small things, every day</span>
+          <h2 id="qol-title">How Cuterfish improves quality of life</h2>
+          <p>The big features get the screenshots. These are the smaller changes that make the desktop feel finished: fewer clicks, clearer feedback, no strange surprises.</p>
+        </div>
+        <div class="qol-grid">
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-cursor"/></svg></span>
+            <div><h3>Click once to copy in Spotlight</h3><p>A mouse click on a result does the same as Enter: copies text, a file, an image or an emoji, or opens the app, window or action.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-image"/></svg></span>
+            <div><h3>Image previews in clipboard history</h3><p>Copied images show their real thumbnail in the clipboard picker and Spotlight instead of a generic image icon.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-volume"/></svg></span>
+            <div><h3>One mute button in the sound popup</h3><p>The duplicate speaker button is gone. The remaining speaker icon toggles mute, like the Control Center sound widget.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-trash"/></svg></span>
+            <div><h3>Delete feedback at once</h3><p>An app&rsquo;s icon and entry leave Launchpad the moment you confirm Delete or Bulk Delete, before removal finishes. If it fails, the app comes back.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-bolt"/></svg></span>
+            <div><h3>Bulk delete without password prompts</h3><p>The removal helper handles a whole batch in one passwordless call. One sudoers rule covers single and multiple app ids.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-trash"/></svg></span>
+            <div><h3>Trash-bin &ldquo;Deleted&rdquo; notification</h3><p>The notification after removing an app shows a trash-bin icon instead of the usual notification icon.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-layout"/></svg></span>
+            <div><h3>Two apps side by side by default</h3><p>New tiling layouts start two windows in equal full-height columns instead of stacking them on top of each other.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-frame"/></svg></span>
+            <div><h3>No stretched windows</h3><p>Tiled apps keep their proportions. Content scales to fit the tile while window buttons stay the same size and shape.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-monitor"/></svg></span>
+            <div><h3>A login preview that tells the truth</h3><p>The Login Manager preview is a live 1:1 view of the real login screen, not an approximation.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-cursor"/></svg></span>
+            <div><h3>Your cursor on the login screen</h3><p>The greeter uses the actual cursor theme and size from your desktop.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-drag"/></svg></span>
+            <div><h3>Screenshots into Drop</h3><p>Drag an image from a notification, such as a screenshot, and drop it on Drop to send it.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-sparkle"/></svg></span>
+            <div><h3>Drop starts clean</h3><p>Drop no longer opens to a black window, and a tiled Drop no longer glitches with black bars.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-volume"/></svg></span>
+            <div><h3>Mute key shows in the sound bar</h3><p>The sound bar and tile follow the mute state even when the keyboard mute key changed it.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-sliders"/></svg></span>
+            <div><h3>Slider knobs stay visible</h3><p>Level sliders keep their knob at rest, so the current volume, brightness or zoom is obvious at a glance.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-music"/></svg></span>
+            <div><h3>Square music tile</h3><p>The Control Center music module is square, its cover grows with the tile, and the MPRIS player picker works with every player.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-grid"/></svg></span>
+            <div><h3>Bigger close button on Overview cards</h3><p>The glass close button on each window card is bigger and easier to hit.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-monitor"/></svg></span>
+            <div><h3>No black gap on the desk strip</h3><p>The workspace switcher strip sits flush, with no black seam between desks.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-layout"/></svg></span>
+            <div><h3>Tiling order stays put</h3><p>Raising windows or opening menus no longer reshuffles the tiling grid.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-bolt"/></svg></span>
+            <div><h3>Faster menu bar right-click</h3><p>The right-click plate on the menu bar opens at once.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-sparkle"/></svg></span>
+            <div><h3>Viewfinder screenshot icon</h3><p>A clearer screenshot symbol, a viewfinder with a sparkle, in the menu bar and settings.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-image"/></svg></span>
+            <div><h3>Files zoom and cards view</h3><p>Zoom the file browser and the select-files dialog, and pick the cards view in the file dialog.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-drag"/></svg></span>
+            <div><h3>Send via Drop</h3><p>Right-click files in the file manager to send them with Drop.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-sparkle"/></svg></span>
+            <div><h3>Refreshed icons</h3><p>Shell and app icons were redrawn in one consistent, Cutefish-native style instead of a dated mix.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-shield"/></svg></span>
+            <div><h3>Built to survive updates</h3><p>The app removal helper and the update guard keep features working across system updates and Firefox resets.</p></div>
+          </div>
+          <div class="qol-item">
+            <span class="qol-icon"><svg><use href="#i-check"/></svg></span>
+            <div><h3>One installer, your pick</h3><p>A feature picker installs everything or only the pieces you want, and removes them again when you ask.</p></div>
+          </div>
+        </div>
+        <p class="qol-note"><strong>Every item above is part of Cuterfish.</strong> Nothing is a separate download or a hidden tweak.</p>
+      </div>
+    </section>
+
+    <!-- Install -->
+    <section id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">Installation</span>
+          <h2 id="install-title">One clone, one feature picker</h2>
+          <p>Cuterfish runs on x86_64 Linux with systemd and a Wayland-capable GPU. Expect about 15&nbsp;GiB of free disk for a full build, plus network, git and a supported package manager (pacman, apt, dnf or zypper).</p>
+        </div>
+        <div class="install-grid">
+          <div class="panel">
+            <h3>Quick start</h3>
+            <p class="panel-sub">Run the installer as your normal user. It calls <code>sudo</code> when a feature needs root.</p>
+            <div class="steps">
+              <div class="step">
+                <h4>Clone and start the picker</h4>
+                <pre class="code"><code>git clone https://github.com/6erk/cuterfish.git
+cd cuterfish
+./install.sh</code></pre>
+                <p>First run shows every feature with <code>[x]</code> on the defaults. Type a number to toggle, <code>a</code> for all, <code>n</code> for none, <code>d</code> for defaults, <code>i</code> to install.</p>
+              </div>
+              <div class="step">
+                <h4>Or pick features directly</h4>
+                <pre class="code"><code>./install.sh --list                  <span class="c"># what is installed</span>
+./install.sh --default               <span class="c"># the recommended set</span>
+./install.sh --all                   <span class="c"># everything</span>
+./install.sh --features spotlight,cutefish-aeri
+./install.sh --remove cutefish-aeri  <span class="c"># remove again</span>
+./install.sh --dry-run --all         <span class="c"># print the plan only</span></code></pre>
+              </div>
+              <div class="step">
+                <h4>Log out and back in</h4>
+                <p>The new compositor, theme, cursor and login screen start with the next session. State is kept in <code>~/.config/cuterfish/features.state</code>; build logs live in the work directory (<code>~/cuterfish-build</code> by default).</p>
+              </div>
+            </div>
+            <div class="callout">
+              <svg><use href="#i-info"/></svg>
+              <span>An existing desktop work directory can be reused: <code>./install.sh --features desktop -d ~/cuterfish-build</code>. Desktop build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>.</span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Feature list</h3>
+            <p class="panel-sub">Every feature can be installed on its own. Defaults are marked <code class="def">default</code>.</p>
+            <ul class="feature-list">
+              <li><code>desktop</code><span>Cutefish 1.0 built from source with the Cuterfish overlay: shell, File manager, Terminal, Settings, apps and compositor.</span><em class="def">default</em></li>
+              <li><code>spotlight</code><span>The Meta+Space search overlay: apps, windows, files, calculator and units, actions, clipboard history, emoji.</span><em class="def">default</em></li>
+              <li><code>glass-theme</code><span>The glass look for Cutefish, GTK 3/4 and Qt/KDE apps, window buttons and dialogs.</span><em class="def">default</em></li>
+              <li><code>firefox-glass</code><span>Firefox Glass in every profile: userChrome.css, userContent.css and user.js.</span><em class="def">default</em></li>
+              <li><code>cutefish-greeter</code><span>SDDM with the Cutefish login theme, cutefish-greeter-sync and the Login Manager settings.</span><em class="def">default</em></li>
+              <li><code>app-removal-helper</code><span>The uninstall helper and its sudoers rule for Launchpad Delete and Bulk Delete.</span><em class="def">default</em></li>
+              <li><code>update-guard</code><span>cuterfish-guard with pacman hook, apt hook and systemd timer; restores features after updates.</span><em class="def">default</em></li>
+              <li><code>macos-cursors</code><span>Bundled MacOS-Like-Dark and MacOS-Like-Light cursors; sets MacOS-Like-Dark as the Cutefish cursor.</span><em class="def">default</em></li>
+              <li><code>cutefish-aeri</code><span>Aeri, the native YouTube Music player in the Cutefish look, built from source.</span><em class="def">default</em></li>
+            </ul>
+            <div class="callout">
+              <svg><use href="#i-info"/></svg>
+              <span><strong>Drop</strong> is built from its own repository, <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>, and is part of the Cuterfish desktop experience. Its source and releases live there.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Repositories -->
+    <section id="repos" aria-labelledby="repos-title">
+      <div class="wrap">
+        <div class="section-head">
+          <span class="kicker">Repositories</span>
+          <h2 id="repos-title">The Cuterfish projects</h2>
+          <p>Each project has its own repository, its own README and a link back here.</p>
+        </div>
+        <div class="repos-grid">
+          <a class="repo-card" href="https://github.com/6erk/cuterfish" target="_blank" rel="noopener">
+            <span class="repo-name"><span class="repo-ico"><img src="assets/logo.svg" alt="" width="24" height="24"></span>Cuterfish<svg class="repo-arrow"><use href="#i-arrow"/></svg></span>
+            <p>The feature library, installer, compositor overlay, shell, theme and login screen setup. Start here.</p>
+          </a>
+          <a class="repo-card" href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">
+            <span class="repo-name"><span class="repo-ico"><img src="screenshots/drop/drop-icon.png" alt="" width="24" height="24"></span>Drop<svg class="repo-arrow"><use href="#i-arrow"/></svg></span>
+            <p>Local file and message transfer for nearby devices, in the Cutefish look. A fork of LocalSend.</p>
+          </a>
+          <a class="repo-card" href="https://github.com/6erk/cutefish-aeri" target="_blank" rel="noopener">
+            <span class="repo-name"><span class="repo-ico">Ae</span>Aeri<svg class="repo-arrow"><use href="#i-arrow"/></svg></span>
+            <p>Native YouTube Music player in Rust and egui, with dark and light Cutefish themes.</p>
+          </a>
+          <a class="repo-card" href="https://github.com/6erk/cutefish-sddm-theme" target="_blank" rel="noopener">
+            <span class="repo-name"><span class="repo-ico">SD</span>Cutefish SDDM theme<svg class="repo-arrow"><use href="#i-arrow"/></svg></span>
+            <p>The MacShell-style Cutefish login screen for SDDM, with live settings sync and real glass.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <a class="footer-brand" href="#top">
+        <img src="assets/logo.svg" alt="" width="22" height="22">
+        <span>Cuterfish</span>
+      </a>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="#features">Features</a>
+        <a href="#quality-of-life">Quality of life</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/6erk/cuterfish" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <p class="footer-note">&copy; <span data-year>2026</span> Cuterfish. Built on the Cutefish 1.0 projects; not affiliated with upstream CutefishOS. Screenshots are of Cuterfish on Cutefish 1.0.</p>
+    </div>
+  </footer>
+
+  <script src="screenshots/manifest.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

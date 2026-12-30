@@ -39,6 +39,9 @@ struct SpotlightResult
     std::string icon;
     // A built-in single-colour glyph, such as "lock" or "folder"; empty for none.
     std::string glyph;
+    // An image file shown as a live thumbnail in place of the glyph, e.g. a
+    // clipboard image; empty for none.
+    std::string previewPath;
     // What the action needs: a desktop id, window id, path, number, query,
     // clipboard id, emoji or action name.
     std::string payload;

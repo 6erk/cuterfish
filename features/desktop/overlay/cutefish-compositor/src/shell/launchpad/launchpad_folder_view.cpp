@@ -287,8 +287,13 @@ void LaunchpadFolderView::sync()
     m_order.clear();
     const bool animate = m_view->animatesReorder();
     const ui::Color backdrop = panelBackdrop(m_wallpaper.backdropColor());
+    size_t slot = 0;
     for (size_t i = 0; i < folder->children.size(); ++i) {
         const LaunchpadItem &item = folder->children[i];
+        // Apps being deleted already left the model rows; hide them in an
+        // open folder at once too.
+        if (m_model.isBeingRemoved(item.id))
+            continue;
         present.insert(item.id);
         m_order.push_back(item.id);
         LaunchpadCell *cell = this->cell(item.id);
@@ -301,14 +306,15 @@ void LaunchpadFolderView::sync()
         cell->setCount(m_badges.count(item.id));
         cell->setMetrics(m_metrics);
         cell->setBackdrop(backdrop);
-        cell->setSlot(0, int(i));
+        cell->setSlot(0, int(slot));
         cell->setDragging(item.id == m_view->draggedId());
         // Bulk delete inside a folder: the applications show their check badge
         // and checked state just like those on the main grid.
         cell->setEditMode(m_view->isEditMode());
         cell->setChecked(m_view->isCellChecked(item.id));
         cell->setJiggle(m_view->editJiggle(item.id));
-        cell->moveTo(slotPosition(int(i)), animate && placed);
+        cell->moveTo(slotPosition(int(slot)), animate && placed);
+        ++slot;
     }
     for (auto it = m_cells.begin(); it != m_cells.end();) {
         if (present.count(it->first)) {

@@ -18,7 +18,10 @@
 #include <vector>
 
 #include <pwd.h>
+#include <signal.h>
+#include <spawn.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "base/file.h"
@@ -57,6 +60,8 @@ using namespace cutefish::ui;
 using cutefish::i18n::format;
 using cutefish::i18n::tr;
 using cutefish::i18n::trc;
+
+extern char** environ;
 
 namespace settings {
 
@@ -263,10 +268,38 @@ private:
     PaintLayer* m_ring;
 };
 
-// How tall the live login screen preview is for its width.
-double previewHeightForWidth(double width)
+// The screen's aspect ratio from Cutefish's display settings, so the preview
+// has the shape of the real login screen before the first frame arrives.
+double displayAspect()
 {
-    return std::clamp(std::round(width * 0.76), 236.0, 330.0);
+    std::string home = std::getenv("HOME") ? std::getenv("HOME") : "";
+    if (home.empty()) {
+        if (const struct passwd* pw = getpwuid(getuid()); pw && pw->pw_dir)
+            home = pw->pw_dir;
+    }
+    if (home.empty())
+        return 16.0 / 10.0;
+    const std::string text = readFileOrEmpty(home + "/.config/cutefish/display.json");
+    const size_t mode = text.find("\"mode\"");
+    if (mode == std::string::npos)
+        return 16.0 / 10.0;
+    const size_t widthKey = text.find("\"width\"", mode);
+    const size_t heightKey = text.find("\"height\"", mode);
+    if (widthKey == std::string::npos || heightKey == std::string::npos)
+        return 16.0 / 10.0;
+    const auto numberAfter = [&text](size_t key) -> double {
+        const size_t colon = text.find(':', key);
+        if (colon == std::string::npos)
+            return 0;
+        char* end = nullptr;
+        const double value = std::strtod(text.c_str() + colon + 1, &end);
+        return end != text.c_str() + colon + 1 ? value : 0;
+    };
+    const double width = numberAfter(widthKey);
+    const double height = numberAfter(heightKey);
+    if (width < 320 || height < 240)
+        return 16.0 / 10.0;
+    return width / height;
 }
 
 // The login screen as the greeter draws it (cutefish-sddm-theme Main.qml),
@@ -309,6 +342,12 @@ public:
             m_chips[i]->setVerticallyCentered(true);
             m_chips[i]->setFontFamily("Open Runde");
         }
+        // The real greeter's frame, rendered offscreen by cutefish-greeter-preview.
+        m_live = addChild<ImageView>();
+        m_live->setFillMode(ImageView::FillMode::PreserveAspectFit);
+        m_live->setVisible(false);
+        m_live->onStatusChanged = [this](ImageView::Status) { updateLiveMode(); };
+        m_aspect = displayAspect();
         setProfile(LoginProfile {});
     }
 
@@ -329,10 +368,30 @@ public:
     }
 
     // A second went by: update the time, and the date when midnight passed.
-    void tick() { updateClock(); }
+    void tick()
+    {
+        updateClock();
+        if (m_live && !m_livePath.empty()) {
+            // ImageView decodes again when the preview file was written over.
+            m_live->setSource(m_livePath);
+            updateLiveMode();
+        }
+    }
+
+    // The PNG the offscreen greeter renderer keeps fresh.
+    void setLiveSource(std::string path)
+    {
+        m_livePath = std::move(path);
+        if (m_live && !m_livePath.empty())
+            m_live->setSource(m_livePath);
+        updateLiveMode();
+    }
 
     SizeF sizeHint() const override { return {0, 240}; }
-    double heightForWidth(double width) const override { return previewHeightForWidth(width); }
+    double heightForWidth(double width) const override
+    {
+        return std::clamp(std::round(width / std::max(1.0, m_aspect)), 200.0, 420.0);
+    }
 
 protected:
     void layout() override
@@ -346,6 +405,11 @@ protected:
         m_wallpaper->setCornerRadius(m_radius);
         m_wallpaper->setGeometry(localRect());
         m_chrome->setGeometry(localRect());
+        if (m_live) {
+            m_live->setGeometry(localRect());
+            m_live->setCornerRadius(m_radius);
+            m_live->setSourceSize({std::max(1.0, width), std::max(1.0, height)});
+        }
 
         // Date above the clock.
         const bool serif = m_profile.font == "serif";
@@ -424,6 +488,37 @@ protected:
     }
 
 private:
+    bool liveReady() const { return m_live && m_live->status() == ImageView::Status::Ready; }
+
+    // Shows the real greeter's frame when it is ready; the painted miniature
+    // stays as the fallback until the first frame arrives.
+    void updateLiveMode()
+    {
+        const bool live = liveReady();
+        if (m_live)
+            m_live->setVisible(live);
+        m_wallpaper->setVisible(!live);
+        m_chrome->setVisible(!live);
+        m_date->setVisible(!live);
+        m_time->setVisible(!live);
+        m_avatar->setVisible(!live);
+        m_name->setVisible(!live);
+        m_pass->setVisible(!live);
+        for (Label* chip : m_chips)
+            chip->setVisible(!live);
+        if (live) {
+            const SizeF size = m_live->sizeHint();
+            if (size.width > 0 && size.height > 0) {
+                const double aspect = size.width / size.height;
+                if (std::abs(aspect - m_aspect) > 0.005) {
+                    m_aspect = aspect;
+                    requestLayout();
+                }
+            }
+        }
+        requestPaint();
+    }
+
     static std::string chipText(int index)
     {
         switch (index) {
@@ -510,10 +605,13 @@ private:
 
     LoginProfile m_profile;
     std::string m_wallpaperPath;
+    std::string m_livePath;
+    double m_aspect = 16.0 / 10.0;
     double m_radius = 12;
 
     ImageView* m_wallpaper;
     PaintLayer* m_chrome;
+    ImageView* m_live = nullptr;
     Label* m_date;
     Label* m_time;
     RoundAvatar* m_avatar;
@@ -778,9 +876,65 @@ public:
                 m_preview->tick();
         };
         m_clockTimer.start();
+        startPreview();
     }
 
+    ~LoginManagerPage() override { stopPreview(); }
+
 private:
+    // Keeps the offscreen renderer of the real greeter alive while this page
+    // is open; it redraws the preview PNG as the settings change and the clock
+    // ticks.
+    void startPreview()
+    {
+        constexpr const char* kHelper = "/usr/local/bin/cutefish-greeter-preview";
+        constexpr const char* kTheme = "/usr/share/sddm/themes/cutefish";
+        if (access(kHelper, X_OK) != 0 || access("/usr/share/sddm/themes/cutefish/Main.qml", R_OK) != 0)
+            return;
+        const char* runtime = std::getenv("XDG_RUNTIME_DIR");
+        m_previewDir = std::string(runtime && *runtime ? runtime : "/tmp") + "/cutefish-greeter-preview-"
+                       + std::to_string(getpid());
+        const std::string parent = std::to_string(getpid());
+        char* argv[] = {
+            const_cast<char*>("cutefish-greeter-preview"),
+            const_cast<char*>("--state-dir"), const_cast<char*>(m_previewDir.c_str()),
+            const_cast<char*>("--theme"), const_cast<char*>(kTheme),
+            const_cast<char*>("--user"), const_cast<char*>(m_user.c_str()),
+            const_cast<char*>("--parent"), const_cast<char*>(parent.c_str()),
+            nullptr,
+        };
+        pid_t pid = -1;
+        if (posix_spawn(&pid, kHelper, nullptr, nullptr, argv, environ) == 0 && pid > 0) {
+            m_previewPid = pid;
+            if (m_preview)
+                m_preview->setLiveSource(m_previewDir + "/preview.png");
+        }
+    }
+
+    void stopPreview()
+    {
+        if (m_previewPid <= 0)
+            return;
+        kill(m_previewPid, SIGTERM);
+        int status = 0;
+        bool exited = false;
+        for (int i = 0; i < 150; ++i) {
+            const pid_t done = waitpid(m_previewPid, &status, WNOHANG);
+            if (done == m_previewPid) {
+                exited = true;
+                break;
+            }
+            if (done < 0)
+                break;
+            usleep(10000);
+        }
+        if (!exited && waitpid(m_previewPid, &status, WNOHANG) == 0) {
+            kill(m_previewPid, SIGKILL);
+            waitpid(m_previewPid, &status, 0);
+        }
+        m_previewPid = -1;
+    }
+
     void loadProfile()
     {
         m_profile = LoginProfile {};
@@ -1384,6 +1538,8 @@ private:
     std::vector<WallpaperGrid*> m_folderGrids;
     ColorSwatches* m_wallpaperColors = nullptr;
     std::unique_ptr<FileChooser> m_wallpaperChooser;
+    pid_t m_previewPid = -1;
+    std::string m_previewDir;
 
     cutefish::base::Timer m_clockTimer;
 };

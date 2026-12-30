@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+# cutefish-greeter-preview: render the real Cutefish SDDM theme offscreen, for
+# the Login Manager page's live preview in Cutefish Settings.
+#
+# A private headless sway compositor is started at the screen's resolution and
+# sddm-greeter-qt6 --test-mode runs the actual theme inside it. The theme's
+# config.js is generated from the same /var/lib/cutefish-greeter state the real
+# login screen uses, so the PNG written here is a 1:1 picture of the greeter.
+# When the profile changes the greeter restarts; every second a fresh frame is
+# written (the clock stays live). The helper exits when its parent settings
+# window closes, and leaves nothing behind.
+
+import argparse
+import json
+import os
+import pwd
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+THEME_DEFAULT = "/usr/share/sddm/themes/cutefish"
+SYNC_DEFAULT = "/usr/local/bin/cutefish-greeter-sync"
+GREETER_ROOT = "/var/lib/cutefish-greeter"
+
+_stop = False
+
+
+def _on_signal(signum, frame):
+    global _stop
+    _stop = True
+
+
+def home_of(user):
+    if not user:
+        return os.path.expanduser("~")
+    try:
+        return pwd.getpwnam(user).pw_dir
+    except KeyError:
+        return "/home/" + user
+
+
+def screen_size(user, override=""):
+    if override and "x" in override.lower():
+        try:
+            w, h = override.lower().split("x", 1)
+            w, h = int(w), int(h)
+            if w >= 320 and h >= 240:
+                return w, h
+        except ValueError:
+            pass
+    home = home_of(user)
+    try:
+        with open(os.path.join(home, ".config/cutefish/display.json"), "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        monitors = data.get("monitors") if isinstance(data, dict) else None
+        topologies = data.get("topologies") if isinstance(data, dict) else None
+        primary = ""
+        if isinstance(topologies, dict):
+            for topo in topologies.values():
+                if isinstance(topo, dict) and topo.get("primary"):
+                    primary = str(topo["primary"])
+                    break
+        ordered = []
+        if isinstance(monitors, dict):
+            if primary in monitors:
+                ordered.append(monitors[primary])
+            ordered += [value for key, value in monitors.items() if key != primary]
+        for monitor in ordered:
+            if not isinstance(monitor, dict):
+                continue
+            mode = monitor.get("mode")
+            if isinstance(mode, dict):
+                try:
+                    w = int(mode.get("width") or 0)
+                    h = int(mode.get("height") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if w >= 320 and h >= 240:
+                    return w, h
+    except (OSError, ValueError, TypeError):
+        pass
+    return 1920, 1080
+
+
+def clean_env(runtime):
+    env = dict(os.environ)
+    for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SWAYSOCK", "I3SOCK", "XAUTHORITY"):
+        env.pop(key, None)
+    env["XDG_RUNTIME_DIR"] = runtime
+    env["XDG_SESSION_TYPE"] = "wayland"
+    return env
+
+
+class Preview:
+    def __init__(self, args):
+        self.args = args
+        self.state = args.state_dir or os.path.join("/tmp", "cutefish-greeter-preview-%d" % os.getpid())
+        os.makedirs(self.state, exist_ok=True)
+        os.chmod(self.state, 0o700)
+        self.runtime = os.path.join(self.state, "runtime")
+        self.theme = os.path.join(self.state, "theme")
+        self.out = os.path.join(self.state, "preview.png")
+        self.width, self.height = screen_size(args.user, args.size)
+        self.sway = None
+        self.greeter = None
+        self.wayland = ""
+        self.profile_stamp = None
+        self.display_stamp = None
+        self.last_frame = None
+        self.log_handle = open(os.path.join(self.state, "preview.log"), "a", encoding="utf-8")
+
+    def log(self, message):
+        try:
+            self.log_handle.write("%.3f %s\n" % (time.time(), message))
+            self.log_handle.flush()
+        except OSError:
+            pass
+
+    def wait(self, seconds):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if _stop or not self.parent_alive():
+                return False
+            time.sleep(min(0.04, max(0.0, deadline - time.time())))
+        return True
+
+    def display_path(self):
+        return os.path.join(home_of(self.args.user), ".config/cutefish/display.json")
+
+    def file_stamp(self, path):
+        try:
+            st = os.stat(path)
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+
+    def stamp(self):
+        paths = []
+        if self.args.user:
+            base = os.path.join(GREETER_ROOT, "users", self.args.user)
+            paths += [os.path.join(base, "profile.json"), os.path.join(base, "avatar")]
+        paths.append(os.path.join(GREETER_ROOT, "state", "last-user"))
+        if self.args.user:
+            paths.append(os.path.join(GREETER_ROOT, "state", "last-session"))
+        return tuple(self.file_stamp(path) for path in paths)
+
+    def start_sway(self):
+        if self.sway is not None and self.sway.poll() is None:
+            return True
+        self.stop_sway()
+        shutil.rmtree(self.runtime, ignore_errors=True)
+        os.makedirs(self.runtime, mode=0o700, exist_ok=True)
+        conf = os.path.join(self.state, "sway.conf")
+        with open(conf, "w", encoding="utf-8") as handle:
+            handle.write("xwayland disable\n")
+            handle.write("output HEADLESS-1 resolution %dx%d\n" % (self.width, self.height))
+        env = clean_env(self.runtime)
+        env["WLR_BACKENDS"] = "headless"
+        env["WLR_RENDERER"] = "pixman"
+        self.log("starting sway %dx%d" % (self.width, self.height))
+        self.sway = subprocess.Popen(["sway", "-c", conf], env=env, stdin=subprocess.DEVNULL,
+                                     stdout=self.log_handle, stderr=subprocess.STDOUT)
+        deadline = time.time() + 6.0
+        while time.time() < deadline:
+            if self.sway.poll() is not None:
+                self.log("sway exited (%s)" % self.sway.returncode)
+                return False
+            try:
+                names = os.listdir(self.runtime)
+            except OSError:
+                names = []
+            for name in names:
+                if name.startswith("wayland-") and not name.endswith(".lock"):
+                    self.wayland = name
+                    return True
+            time.sleep(0.03)
+        self.log("sway socket timeout")
+        return False
+
+    def stop_sway(self):
+        if self.sway is not None:
+            self.terminate(self.sway)
+            self.sway = None
+        self.wayland = ""
+
+    def stop_greeter(self):
+        if self.greeter is not None:
+            self.terminate(self.greeter)
+            self.greeter = None
+
+    @staticmethod
+    def terminate(proc):
+        if proc.poll() is not None:
+            return
+        try:
+            proc.terminate()
+            proc.wait(timeout=0.6)
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                proc.kill()
+                proc.wait(timeout=0.4)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+
+    def prepare_theme(self):
+        self.stop_greeter()
+        shutil.rmtree(self.theme, ignore_errors=True)
+        os.makedirs(self.theme, mode=0o700, exist_ok=True)
+        for name in os.listdir(self.args.theme):
+            if name == "config.js":
+                continue
+            os.symlink(os.path.join(self.args.theme, name), os.path.join(self.theme, name))
+        self.generate_config()
+
+    def generate_config(self):
+        env = dict(os.environ)
+        env["CUTEFISH_GREETER_OUT"] = os.path.join(self.theme, "config.js")
+        cmd = [self.args.sync]
+        if self.args.user:
+            cmd += ["--preview-user", self.args.user]
+        try:
+            proc = subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                  text=True, timeout=10)
+            if proc.returncode != 0:
+                self.log("sync failed: " + proc.stderr.strip()[:200])
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.log("sync error: %s" % exc)
+
+    def start_greeter(self):
+        self.stop_greeter()
+        env = clean_env(self.runtime)
+        env["WAYLAND_DISPLAY"] = self.wayland
+        env["QT_QPA_PLATFORM"] = "wayland"
+        env["XDG_SESSION_TYPE"] = "wayland"
+        self.log("starting greeter")
+        self.greeter = subprocess.Popen(["sddm-greeter-qt6", "--test-mode", "--theme", self.theme], env=env,
+                                        stdin=subprocess.DEVNULL, stdout=self.log_handle,
+                                        stderr=subprocess.STDOUT)
+        # The theme fades in within about 1.2 s; 1.55 s shows the settled screen.
+        self.wait(1.55)
+
+    def capture(self):
+        if not self.wayland:
+            return False
+        tmp = os.path.join(self.state, "frame.tmp.png")
+        env = clean_env(self.runtime)
+        env["WAYLAND_DISPLAY"] = self.wayland
+        for extra in (["-s", "0.5"], []):
+            try:
+                proc = subprocess.run(["grim"] + extra + ["-o", "HEADLESS-1", tmp], env=env,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
+            except (OSError, subprocess.SubprocessError):
+                proc = None
+            if proc is not None and proc.returncode == 0 and os.path.isfile(tmp):
+                break
+        else:
+            return False
+        try:
+            with open(tmp, "rb") as handle:
+                data = handle.read()
+        except OSError:
+            return False
+        if data and data != self.last_frame:
+            self.last_frame = data
+            try:
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, self.out)
+            except OSError as exc:
+                self.log("replace failed: %s" % exc)
+                return False
+            return True
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return False
+
+    def render(self):
+        self.stop_greeter()
+        self.stop_sway()
+        if not self.start_sway():
+            return False
+        self.prepare_theme()
+        self.start_greeter()
+        self.capture()
+        return True
+
+    def parent_alive(self):
+        parent = self.args.parent
+        if parent <= 0:
+            return True
+        if os.getppid() != parent:
+            return False
+        return os.path.isdir("/proc/%d" % parent)
+
+    def run(self):
+        signal.signal(signal.SIGTERM, _on_signal)
+        signal.signal(signal.SIGINT, _on_signal)
+        self.render()
+        self.profile_stamp = self.stamp()
+        self.display_stamp = self.file_stamp(self.display_path())
+        next_capture = time.time() + 1.0
+        try:
+            while not _stop and self.parent_alive():
+                time.sleep(0.08)
+                if _stop or not self.parent_alive():
+                    break
+                display_now = self.file_stamp(self.display_path())
+                if display_now != self.display_stamp:
+                    self.display_stamp = display_now
+                    new_width, new_height = screen_size(self.args.user, self.args.size)
+                    if (new_width, new_height) != (self.width, self.height):
+                        self.width, self.height = new_width, new_height
+                        self.log("display changed, re-rendering")
+                        self.render()
+                        self.profile_stamp = self.stamp()
+                        next_capture = time.time() + 1.0
+                        continue
+                if (self.sway is None or self.sway.poll() is not None
+                        or self.greeter is None or self.greeter.poll() is not None):
+                    self.log("child exited, re-rendering")
+                    self.render()
+                    self.profile_stamp = self.stamp()
+                    next_capture = time.time() + 1.0
+                    continue
+                current = self.stamp()
+                if current != self.profile_stamp:
+                    # Coalesce the quick saves of a slider drag.
+                    if not self.wait(0.16):
+                        break
+                    again = self.stamp()
+                    if again != current:
+                        self.profile_stamp = again
+                        continue
+                    self.profile_stamp = current
+                    self.log("profile changed, re-rendering greeter")
+                    self.stop_greeter()
+                    self.prepare_theme()
+                    self.start_greeter()
+                    self.capture()
+                    next_capture = time.time() + 1.0
+                    continue
+                if time.time() >= next_capture:
+                    self.capture()
+                    next_capture = time.time() + 1.0
+        finally:
+            self.cleanup()
+
+    def cleanup(self):
+        self.stop_greeter()
+        self.stop_sway()
+        try:
+            self.log_handle.close()
+        except OSError:
+            pass
+        shutil.rmtree(self.state, ignore_errors=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--state-dir", default="")
+    parser.add_argument("--theme", default=THEME_DEFAULT)
+    parser.add_argument("--sync", default=SYNC_DEFAULT)
+    parser.add_argument("--user", default="")
+    parser.add_argument("--parent", type=int, default=0)
+    parser.add_argument("--size", default="")
+    args, _unknown = parser.parse_known_args()
+    if not os.path.isdir(args.theme):
+        return 1
+    Preview(args).run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

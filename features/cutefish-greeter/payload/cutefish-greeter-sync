@@ -14,12 +14,15 @@
 import glob
 import json
 import os
+import pwd
+import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = os.environ.get("CUTEFISH_GREETER_ROOT", "/var/lib/cutefish-greeter")
 OUT = os.environ.get("CUTEFISH_GREETER_OUT", "/usr/share/sddm/themes/cutefish/config.js")
+SDDM_CONFIG = "/etc/sddm.conf.d/99-cutefish.conf"
 
 DEFAULT_CLOCK = {"f": "rounded", "w": 680, "m": "glass", "i": 0.6, "d": "long", "c": "#FFFFFF"}
 
@@ -187,6 +190,190 @@ def battery_status():
     return {"present": present, "pct": pct, "charging": charging}
 
 
+def read_ini_values(path, section):
+    values = {}
+    current = ""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            for raw in handle:
+                line = raw.strip()
+                if not line or line.startswith("#") or line.startswith(";"):
+                    continue
+                if line.startswith("[") and line.endswith("]"):
+                    current = line[1:-1].strip()
+                    continue
+                if current != section or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                values[key.strip().lower()] = value.strip().strip('"')
+    except OSError:
+        pass
+    return values
+
+
+def home_of(user):
+    if not user:
+        return ""
+    try:
+        return pwd.getpwnam(user).pw_dir
+    except KeyError:
+        return "/home/" + user
+
+
+def cursor_theme_exists(theme, home):
+    if not theme or "/" in theme or ".." in theme:
+        return False
+    candidates = [os.path.join("/usr/share/icons", theme)]
+    if home:
+        candidates.append(os.path.join(home, ".local/share/icons", theme))
+        candidates.append(os.path.join(home, ".icons", theme))
+    return any(os.path.isdir(candidate) for candidate in candidates)
+
+
+def parse_size(value):
+    try:
+        size = int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return 0
+    return size if 8 <= size <= 256 else 0
+
+
+def cursor_settings(user=None):
+    """The cursor theme and size of the actual system: the last user's
+    Cutefish appearance settings, with GTK settings and the old greeter
+    profile as fallbacks."""
+    user = user or last_user()
+    if not user:
+        return {"theme": "", "size": 0}
+    home = home_of(user)
+    appearance = read_ini_values(os.path.join(home, ".config/cutefish/services.conf"), "Appearance")
+    theme = appearance.get("cursortheme", "").strip()
+    size = parse_size(appearance.get("cursorsize", ""))
+    if not theme or not size:
+        gtk = read_ini_values(os.path.join(home, ".config/gtk-3.0/settings.ini"), "Settings")
+        if not theme:
+            theme = gtk.get("gtk-cursor-theme-name", "").strip()
+        if not size:
+            size = parse_size(gtk.get("gtk-cursor-theme-size", ""))
+    if not theme or not size:
+        legacy = {}
+        for line in read_text(os.path.join(ROOT, "users", user, "cursor")).splitlines():
+            if "=" in line:
+                key, _, value = line.partition("=")
+                legacy[key.strip()] = value.strip()
+        if not theme:
+            theme = legacy.get("theme", "").strip()
+        if not size:
+            size = parse_size(legacy.get("size", ""))
+    if theme and not cursor_theme_exists(theme, home):
+        theme = ""
+    if not theme:
+        for fallback in ("MacOS-Like-Dark", "Adwaita", "default"):
+            if cursor_theme_exists(fallback, home):
+                theme = fallback
+                break
+    if not size:
+        size = 32
+    return {"theme": theme, "size": size}
+
+
+def patch_sddm_config(path, cursor):
+    """Keep SDDM itself in step with the system cursor (it sets Xcursor
+    resources before it starts the greeter)."""
+    theme = cursor.get("theme") or ""
+    size = parse_size(cursor.get("size"))
+    wanted = {}
+    if theme:
+        wanted["CursorTheme"] = theme
+    if size:
+        wanted["CursorSize"] = str(size)
+    if not wanted:
+        return True
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        lines = ["[General]", "DisplayServer=x11", "", "[Theme]", "Current=cutefish"]
+    out = []
+    section = ""
+    theme_index = -1
+    seen = set()
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1].strip()
+            out.append(line)
+            if section == "Theme":
+                theme_index = len(out)
+            continue
+        if section == "Theme" and "=" in stripped and not stripped.startswith("#") and not stripped.startswith(";"):
+            key = stripped.partition("=")[0].strip()
+            if key in wanted:
+                out.append("%s=%s" % (key, wanted[key]))
+                seen.add(key)
+                continue
+        out.append(line)
+    if theme_index < 0:
+        if out and out[-1].strip():
+            out.append("")
+        out.append("[Theme]")
+        out.append("Current=cutefish")
+        theme_index = len(out) - 1
+    additions = ["%s=%s" % (key, value) for key, value in wanted.items() if key not in seen]
+    if additions:
+        out[theme_index:theme_index] = additions
+    text = "\n".join(out).rstrip("\n") + "\n"
+    directory = os.path.dirname(path) or "."
+    try:
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".99-cutefish.", dir=directory)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+        return True
+    except OSError as exc:
+        print("cutefish-greeter-sync: cannot write %s: %s" % (path, exc), file=sys.stderr)
+        return False
+
+
+def apply_xcursor(cursor):
+    """Set the Xcursor resources on the display SDDM starts the greeter on,
+    so the current greeter session uses the same cursor as the desktop."""
+    display = os.environ.get("DISPLAY", "")
+    theme = cursor.get("theme") or ""
+    size = parse_size(cursor.get("size"))
+    if not display or not theme or not size:
+        return False
+    xrdb = shutil.which("xrdb")
+    if not xrdb:
+        return False
+    text = "Xcursor.theme: %s\nXcursor.size: %d\n" % (theme, size)
+    auths = []
+    env_auth = os.environ.get("XAUTHORITY", "")
+    if env_auth:
+        auths.append(env_auth)
+    try:
+        auths += sorted(glob.glob("/run/sddm/xauth_*"), key=os.path.getmtime, reverse=True)
+    except OSError:
+        pass
+    auths.append("")
+    for auth in auths:
+        env = dict(os.environ)
+        if auth:
+            env["XAUTHORITY"] = auth
+        else:
+            env.pop("XAUTHORITY", None)
+        try:
+            proc = subprocess.run([xrdb, "-nocpp", "-merge"], input=text, text=True,
+                                  capture_output=True, timeout=5, env=env)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if proc.returncode == 0:
+            return True
+    return False
+
+
 def make_bundle():
     wifi, eth = network_status()
     bat = battery_status()
@@ -201,6 +388,7 @@ def make_bundle():
         "lastSession": last_session(),
         "defaultWallpaper": default_wall,
         "users": read_users(),
+        "cursor": cursor_settings(),
         "status": {
             "wifiLevel": wifi,
             "ethernet": eth,
@@ -211,12 +399,10 @@ def make_bundle():
     }
 
 
-def main():
-    bundle = make_bundle()
-    text = ".pragma library\n\n// Generated by cutefish-greeter-sync; do not edit.\nvar GREETER = " + json.dumps(bundle, ensure_ascii=False) + ";\n"
+def write_bundle(text):
     if os.environ.get("CUTEFISH_GREETER_PRINT") == "1":
         sys.stdout.write(text)
-        return 0
+        return True
     directory = os.path.dirname(OUT)
     try:
         os.makedirs(directory, exist_ok=True)
@@ -227,7 +413,53 @@ def main():
         os.replace(tmp, OUT)
     except OSError as exc:
         print("cutefish-greeter-sync: cannot write %s: %s" % (OUT, exc), file=sys.stderr)
+        return False
+    return True
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    sddm_config = None
+    apply_xsetup = False
+    preview_user = os.environ.get("CUTEFISH_GREETER_PREVIEW_USER", "")
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--sddm-config":
+            sddm_config = SDDM_CONFIG
+            if i + 1 < len(args) and not args[i + 1].startswith("-"):
+                sddm_config = args[i + 1]
+                i += 1
+        elif arg == "--xsetup":
+            apply_xsetup = True
+        elif arg == "--preview-user":
+            if i + 1 >= len(args):
+                print("--preview-user needs a user name", file=sys.stderr)
+                return 2
+            preview_user = args[i + 1]
+            i += 1
+        elif arg == "--print-cursor":
+            print(json.dumps(cursor_settings()))
+            return 0
+        else:
+            print("cutefish-greeter-sync: unknown option %s" % arg, file=sys.stderr)
+            return 2
+        i += 1
+
+    cursor = cursor_settings()
+    if sddm_config is not None and not apply_xsetup and preview_user == "":
+        return 0 if patch_sddm_config(sddm_config, cursor) else 1
+
+    bundle = make_bundle()
+    if preview_user:
+        bundle["lastUser"] = preview_user
+    text = ".pragma library\n\n// Generated by cutefish-greeter-sync; do not edit.\nvar GREETER = " + json.dumps(bundle, ensure_ascii=False) + ";\n"
+    if not write_bundle(text):
         return 1
+    if apply_xsetup:
+        if os.geteuid() == 0:
+            patch_sddm_config(SDDM_CONFIG, cursor)
+        apply_xcursor(cursor)
     return 0
 
 

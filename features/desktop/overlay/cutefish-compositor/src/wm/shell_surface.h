@@ -163,6 +163,9 @@ public:
     // so a window fitted into a cell is never resized back to its cell.
     // Empty clears it and configures the window's own size again.
     void setTilingContentSize(const base::Size &size);
+    // Sends the tiled size again even when it did not change, for a client
+    // that answered with its own size (its saved window size, for example).
+    void refreshTilingConfigure();
     const base::Size &tilingContentSize() const { return m_tilingContentSize; }
 
     // Returns false for a cycle. An unmapped parent counts as none, as xdg-shell requires.

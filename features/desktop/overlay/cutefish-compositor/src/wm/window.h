@@ -229,9 +229,10 @@ public:
     void setPresentationScale(double scale, const base::PointF &anchor, bool animate);
     void setPresentationScale(const base::SizeF &scale, const base::PointF &anchor, bool animate);
 
-    // The tiler draws this window fitted into its cell. The scale is per axis
-    // (a client that keeps its own size has a different aspect than its cell);
-    // 1 on both axes for every other window. Input follows the same scale.
+    // The tiler draws this window fitted into its cell. The scale is the same
+    // on both axes (a client that keeps its own size is never stretched on one
+    // axis); 1 on both axes for every other window. Input follows the same
+    // scale.
     base::SizeF tilingScale() const { return m_tilingScale; }
     bool hasTilingScale() const
     {

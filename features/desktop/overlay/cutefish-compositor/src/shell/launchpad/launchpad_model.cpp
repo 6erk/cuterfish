@@ -223,17 +223,49 @@ void LaunchpadModel::search(const std::string &key)
 
 void LaunchpadModel::updateRows()
 {
+    if (m_pendingRemoval.empty() && m_removedIds.empty()) {
+        if (m_searchKey.empty()) {
+            m_rows.sync(m_items);
+            return;
+        }
+    }
+    // Apps whose deletion is running (or done) are left out at once, so their
+    // icons disappear as soon as the user confirms and the grid closes up.
+    std::vector<LaunchpadItem> visibleItems;
+    visibleItems.reserve(m_items.size());
+    for (const LaunchpadItem &item : m_items) {
+        if (isBeingRemoved(item.id))
+            continue;
+        if (!item.isFolder()) {
+            visibleItems.push_back(item);
+            continue;
+        }
+        LaunchpadItem folder = item;
+        folder.children.clear();
+        for (const LaunchpadItem &child : item.children) {
+            if (!isBeingRemoved(child.id))
+                folder.children.push_back(child);
+        }
+        // A folder whose apps are all being deleted disappears with them.
+        if (!item.children.empty() && folder.children.empty())
+            continue;
+        folder.newInstalled = std::any_of(folder.children.begin(), folder.children.end(),
+                                          [](const LaunchpadItem &child) { return child.newInstalled; });
+        visibleItems.push_back(std::move(folder));
+    }
     if (m_searchKey.empty()) {
-        m_rows.sync(m_items);
+        m_rows.sync(visibleItems);
         return;
     }
     std::vector<LaunchpadItem> results;
     const auto match = [this, &results](const LaunchpadItem &item) {
+        if (isBeingRemoved(item.id))
+            return;
         if (containsIgnoringCase(item.name, m_searchKey) || containsIgnoringCase(item.genericName, m_searchKey)
             || containsIgnoringCase(item.comment, m_searchKey) || containsIgnoringCase(item.id, m_searchKey))
             results.push_back(item);
     };
-    for (const LaunchpadItem &item : m_items) {
+    for (const LaunchpadItem &item : visibleItems) {
         if (!item.isFolder())
             match(item);
         for (const LaunchpadItem &child : item.children)
@@ -252,6 +284,53 @@ int LaunchpadModel::findById(const std::string &id) const
             return int(i);
     }
     return -1;
+}
+
+void LaunchpadModel::beginRemoval(const std::vector<std::string> &ids)
+{
+    bool changed = false;
+    for (const std::string &id : ids) {
+        if (id.empty())
+            continue;
+        m_removedIds.erase(id);
+        if (m_pendingRemoval.insert(id).second)
+            changed = true;
+    }
+    if (changed)
+        updateRows();
+}
+
+void LaunchpadModel::cancelRemoval(const std::vector<std::string> &ids)
+{
+    bool changed = false;
+    for (const std::string &id : ids) {
+        if (m_pendingRemoval.erase(id) > 0 || m_removedIds.erase(id) > 0)
+            changed = true;
+    }
+    if (changed) {
+        reconcile();
+        updateRows();
+    }
+}
+
+void LaunchpadModel::finishRemoval(const std::vector<std::string> &ids)
+{
+    bool changed = false;
+    for (const std::string &id : ids) {
+        if (id.empty())
+            continue;
+        m_pendingRemoval.erase(id);
+        m_removedIds.insert(id);
+        const size_t absentBefore = m_absent.size();
+        std::erase_if(m_absent, [&id](const Absent &record) { return record.item.id == id; });
+        if (takeApplication(id) || m_absent.size() != absentBefore)
+            changed = true;
+        // Remember the removal even when the catalog still lists the app for
+        // a moment, so reconcile() does not bring it back.
+        changed = true;
+    }
+    if (changed)
+        this->changed();
 }
 
 void LaunchpadModel::clearNewInstalled(const std::vector<std::string> &ids)
@@ -583,6 +662,8 @@ bool LaunchpadModel::reconcile()
         byId.emplace(entry->id, entry);
         byPath.emplace(absolutePath(entry->path), entry);
     }
+    // A confirmed removal is forgotten once the app catalog drops the app.
+    std::erase_if(m_removedIds, [&byId](const std::string &id) { return byId.count(id) == 0; });
 
     std::vector<LaunchpadItem> updated;
     std::set<std::string> seen;
@@ -648,6 +729,8 @@ bool LaunchpadModel::reconcile()
     std::vector<Absent> returning;
     std::vector<Absent> remaining;
     for (const Absent &record : m_absent) {
+        if (m_removedIds.count(record.item.id))
+            continue;
         const DesktopEntryPtr entry = record.item.isFolder() ? nullptr : find(record.item.id);
         if (!entry) {
             remaining.push_back(record);
@@ -689,7 +772,7 @@ bool LaunchpadModel::reconcile()
     }
 
     for (const DesktopEntryPtr &entry : available) {
-        if (entry->terminal || seen.count(entry->id))
+        if (entry->terminal || seen.count(entry->id) || isBeingRemoved(entry->id))
             continue;
         LaunchpadItem item;
         updateItem(&item, *entry);

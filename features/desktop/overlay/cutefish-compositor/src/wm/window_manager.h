@@ -274,8 +274,10 @@ public:
     // Where that snap would put the dragged window, for the blue preview.
     base::Rect tilingSnapPreview(const Window *window, SnapType type) const;
     // A Wayland or X11 client of a tiled window committed this content size.
-    // Fits its bounds (at the cell's top-left corner) and presentation scale
-    // into the cell, so a client that keeps its own size still fills it.
+    // Scales it uniformly into the cell, so a client that keeps its own size
+    // is never stretched on one axis. A Wayland client whose size limits allow
+    // the cell is asked for the cell size again a few times, so it can resize
+    // natively (content and window buttons stay at their usual size).
     bool onTiledWindowContentResized(Window *window, const base::Size &contentSize);
     // The content size the tiler last asked a tiled client for (for X11).
     base::Size tilingRequestedContentSize(const Window *window) const;
@@ -500,6 +502,9 @@ private:
     // tiler last asked it for, per window.
     std::map<const Window *, base::Size> m_tilingContentSizes;
     std::map<const Window *, base::Size> m_tilingRequestedSizes;
+    // Configure retries for a tiled Wayland client that ignored the cell size.
+    std::map<const Window *, int> m_tilingRetries;
+    static constexpr int kMaxTilingRefits = 2;
     bool tilingShown(const Window *window) const;
     base::Size tiledContentSize(const Window *window) const;
     base::Rect fittedTilingBounds(const Window *window, const base::Rect &cell,

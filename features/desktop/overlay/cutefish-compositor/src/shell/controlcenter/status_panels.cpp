@@ -271,8 +271,7 @@ VolumePanel::VolumePanel(ControlCenterServices &services)
 {
     m_noOutput = body()->addChild<ui::Label>(tr("No output device"));
     m_slider = body()->addChild<LevelSlider>();
-    m_mute = body()->addChild<IconButton>();
-    m_mute->onClicked = [this] {
+    const auto toggleMute = [this] {
         ControlCenterServices &services = this->services();
         if (!services.hasSink())
             return;
@@ -289,10 +288,16 @@ VolumePanel::VolumePanel(ControlCenterServices &services)
         this->services().setMuted(value == 0);
     };
     if (isSeparate()) {
-        // The modules' line, its knob always shown.
+        // The modules' line, its knob always shown. Like the Control Center's
+        // Sound module, one speaker at the high end does the muting; there is
+        // no second button beside it.
         m_slider->setLine(true);
         m_low = body()->addChild<SvgIcon>();
-        m_high = body()->addChild<SvgIcon>();
+        m_speaker = body()->addChild<IconButton>();
+        m_speaker->onClicked = toggleMute;
+    } else {
+        m_mute = body()->addChild<IconButton>();
+        m_mute->onClicked = toggleMute;
     }
     // TRANSLATORS: the heading above the list of sound output devices.
     m_heading = body()->addChild<ui::Label>(tr("Output"));
@@ -321,8 +326,22 @@ void VolumePanel::refresh()
     m_slider->setValue(sink ? services.volume() : 0);
     m_slider->setIcon(panel::artwork(volumeIconName(sink, services.volume()), false));
     if (m_low) {
+        const bool muted = sink && services.muted();
+        const bool white = panel::dark(this);
         m_low->setVisible(sink);
-        m_high->setVisible(sink);
+        m_low->setFile(panel::artwork(muted || !sink ? "audio-volume-muted-symbolic"
+                                                     : "audio-volume-low-symbolic",
+                                     white));
+        m_low->setTint(panel::textColor(this));
+    }
+    if (m_speaker) {
+        const bool muted = sink && services.muted();
+        m_speaker->setVisible(sink);
+        m_speaker->setFile(panel::artwork(muted || !sink ? "audio-volume-muted-symbolic"
+                                                       : "audio-volume-high-symbolic",
+                                         panel::dark(this)));
+        m_speaker->setTint(panel::textColor(this));
+        m_speaker->setSurfaceColor(panel::statusSurfaceColor(this));
     }
     if (m_mute) {
         const bool muted = sink && services.muted();
@@ -394,24 +413,15 @@ double VolumePanel::bodyHeight() const
 }
 
 static constexpr double kLowIcon = 14;
-static constexpr double kHighIcon = 18;
 
 void VolumePanel::layoutLine(double x, double y, double width)
 {
-    const bool white = panel::dark(this);
-    const ui::Color tint = panel::textColor(this);
-    m_low->setFile(panel::artwork("audio-volume-low-symbolic", white));
-    m_high->setFile(panel::artwork("audio-volume-high-symbolic", white));
-    m_low->setTint(tint);
-    m_high->setTint(tint);
     const double centre = y + LevelSlider::kHeight / 2;
     const double spacing = ui::Theme::current().smallSpacing * 1.5;
-    const double highX = x + width - kMuteButton - spacing - kHighIcon;
     m_low->setGeometry({x, centre - kLowIcon / 2, kLowIcon, kLowIcon});
-    m_high->setGeometry({highX, centre - kHighIcon / 2, kHighIcon, kHighIcon});
-    m_mute->setGeometry({x + width - kMuteButton, centre - kMuteButton / 2, kMuteButton, kMuteButton});
+    m_speaker->setGeometry({x + width - kMuteButton, centre - kMuteButton / 2, kMuteButton, kMuteButton});
     const double left = x + kLowIcon + spacing;
-    const double right = highX - spacing;
+    const double right = x + width - kMuteButton - spacing;
     m_slider->setGeometry({left, y, std::max(0.0, right - left), LevelSlider::kHeight});
 }
 

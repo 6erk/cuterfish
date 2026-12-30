@@ -1149,9 +1149,94 @@ void LaunchpadView::acceptDelete()
         m_confirm->setVisible(false);
     if (m_editMode)
         exitEditMode();
+    if (!ids.empty()) {
+        // Feedback first: the icons and entries leave the grid before the
+        // helper has finished. A failure brings them back.
+        LaunchpadModel &model = m_launchpad.applications();
+        model.beginRemoval(ids);
+        syncCells();
+        // One helper process for the whole batch: one passwordless root call
+        // instead of a prompt per app.
+        startUninstall(ids);
+    }
+    setFocus();
+}
+
+void LaunchpadView::startUninstall(const std::vector<std::string> &ids)
+{
+    if (ids.empty())
+        return;
+    if (m_uninstallProcess) {
+        m_uninstallQueue.push_back(ids);
+        return;
+    }
+    if (!core::mainLoop()) {
+        finishUninstall(ids, -1, {});
+        return;
+    }
+    auto process = std::make_unique<base::Process>(core::mainLoop());
+    base::Process *raw = process.get();
+    m_uninstallProcess = std::move(process);
+    std::weak_ptr<bool> alive = m_alive;
+    raw->onFinished = [this, alive, ids, raw](int exitCode, bool crashed) {
+        const std::string output = raw->standardOutput();
+        if (!core::mainLoop())
+            return;
+        core::mainLoop()->post([this, alive, ids, exitCode, crashed, output] {
+            if (alive.expired())
+                return;
+            m_uninstallProcess.reset();
+            finishUninstall(ids, crashed ? -1 : exitCode, output);
+        });
+    };
+    if (!raw->start("/usr/local/bin/cutefish-uninstall-app", ids)) {
+        m_uninstallProcess.reset();
+        finishUninstall(ids, -1, {});
+    }
+}
+
+void LaunchpadView::finishUninstall(const std::vector<std::string> &ids, int exitCode,
+                                    const std::string &output)
+{
+    static const std::string prefix = "CUTEFISH-UNINSTALL-RESULT ";
+    std::map<std::string, bool> results;
+    size_t start = 0;
+    while (start <= output.size()) {
+        const size_t end = output.find('\n', start);
+        std::string line = output.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.rfind(prefix, 0) == 0) {
+            const std::string rest = line.substr(prefix.size());
+            const size_t space = rest.rfind(' ');
+            if (space != std::string::npos) {
+                const std::string id = rest.substr(0, space);
+                if (std::find(ids.begin(), ids.end(), id) != ids.end())
+                    results[id] = rest.substr(space + 1) == "ok";
+            }
+        }
+        if (end == std::string::npos)
+            break;
+        start = end + 1;
+    }
+    std::vector<std::string> succeeded;
+    std::vector<std::string> failed;
     for (const std::string &id : ids) {
-        ApplicationLauncher::startDetached("/usr/local/bin/cutefish-uninstall-app",
-                                            std::vector<std::string> {id});
+        const auto it = results.find(id);
+        const bool ok = it != results.end() ? it->second : exitCode == 0;
+        (ok ? succeeded : failed).push_back(id);
+    }
+    LaunchpadModel &model = m_launchpad.applications();
+    // Bring failures back before dropping the successes, so the grid keeps a
+    // stable order.
+    if (!failed.empty())
+        model.cancelRemoval(failed);
+    if (!succeeded.empty())
+        model.finishRemoval(succeeded);
+    if (!m_uninstallQueue.empty()) {
+        std::vector<std::string> next = std::move(m_uninstallQueue.front());
+        m_uninstallQueue.erase(m_uninstallQueue.begin());
+        startUninstall(next);
     }
     setFocus();
 }
@@ -2299,7 +2384,10 @@ void LaunchpadView::openMenu(LaunchpadCell *cell, ui::PointF windowPosition)
 
 bool LaunchpadView::startCellDrag(LaunchpadCell *cell, ui::View *icon)
 {
-    if (m_editMode || isSearching() || !m_draggedId.empty())
+    // While a deletion runs the rows skip the hidden apps, so a reorder by
+    // row would land in the wrong place.
+    if (m_editMode || isSearching() || !m_draggedId.empty()
+        || m_launchpad.applications().hasPendingRemoval())
         return false;
     ui::DragSource source;
     source.mimeTypes = {kDesktopIdMimeType};

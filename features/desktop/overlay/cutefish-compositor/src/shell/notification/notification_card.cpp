@@ -7,16 +7,23 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <system_error>
 
 #include "base/event_loop.h"
+#include "base/file.h"
 #include "core/main_loop.h"
 #include "base/strings.h"
+#include "base/url.h"
 #include "shell/notification/notification_controls.h"
 #include "shell/notification/notification_motion.h"
+#include "ui/bitmap.h"
+#include "ui/drag.h"
 #include "ui/icon.h"
 #include "ui/image_view.h"
 #include "ui/painter.h"
 #include "ui/theme.h"
+#include "ui/window.h"
 #include "toolkit/compositor_colors.h"
 
 namespace cutefish::shell {
@@ -24,6 +31,7 @@ namespace cutefish::shell {
 static constexpr const char *kFallbackIcon = "preferences-desktop-notification";
 static constexpr int kBodyLines = 4;
 static constexpr double kProgressHeight = 6 + 4;
+static constexpr double kStartDragDistance = 8;
 
 static double smallFontSize()
 {
@@ -583,13 +591,84 @@ void NotificationCard::hoverChanged()
     scheduleCloseUpdate();
 }
 
+ui::RectF NotificationCard::thumbnailRect() const
+{
+    const Geometry g = computeGeometry(geometry().width);
+    return {g.thumbnailX, g.thumbnailY, kThumbnailSize, kThumbnailSize};
+}
+
 void NotificationCard::pointerPress(const ui::PointerEvent &event)
 {
     m_pressed = event.button == ui::MouseButton::Left;
+    m_dragArmed = false;
+    if (!m_pressed || !showsThumbnail() || !thumbnailRect().contains(event.position))
+        return;
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(m_notification.image, error))
+        return;
+    m_pressPoint = event.position;
+    m_dragArmed = true;
+}
+
+void NotificationCard::pointerMove(const ui::PointerEvent &event)
+{
+    if (!m_pressed || !m_dragArmed || m_dragging)
+        return;
+    const double dx = event.position.x - m_pressPoint.x;
+    const double dy = event.position.y - m_pressPoint.y;
+    if (dx * dx + dy * dy < kStartDragDistance * kStartDragDistance)
+        return;
+    m_dragArmed = false;
+    startImageDrag();
+}
+
+void NotificationCard::startImageDrag()
+{
+    const std::string path = m_notification.image;
+    std::error_code error;
+    if (path.empty() || !std::filesystem::is_regular_file(path, error))
+        return;
+    ui::DragSource source;
+    // Drop takes the file as a URI; image/png is a fallback for targets that
+    // only understand image data.
+    source.mimeTypes = {"text/uri-list", "image/png"};
+    source.actions = ui::CopyAction;
+    source.data = [path](const std::string &mimeType) -> std::string {
+        if (mimeType == "text/uri-list")
+            return base::url::fromLocalFile(path) + "\r\n";
+        if (mimeType == "image/png") {
+            if (const auto bytes = base::file::read(path))
+                return *bytes;
+        }
+        return {};
+    };
+    const double scale = window() && window()->scale() > 0 ? window()->scale() : 1.0;
+    const int pixels = std::max(1, int(std::lround(kThumbnailSize * scale)));
+    source.iconScale = scale;
+    source.icon = ui::Bitmap::decodeFile(path, base::Size(pixels, pixels), ui::Bitmap::Scaling::Cover);
+    const double width = source.icon.isNull() ? kThumbnailSize : double(source.icon.width()) / scale;
+    const double height = source.icon.isNull() ? kThumbnailSize : double(source.icon.height()) / scale;
+    source.hotSpot = {width / 2, height / 2};
+    m_dragging = true;
+    m_pressed = false;
+    std::shared_ptr<bool> alive = m_alive;
+    source.onFinished = [this, alive](ui::DropAction) {
+        if (!*alive)
+            return;
+        m_dragArmed = false;
+        m_dragging = false;
+        m_pressed = false;
+        requestPaint();
+    };
+    if (!startDrag(std::move(source))) {
+        m_dragging = false;
+        m_pressed = false;
+    }
 }
 
 void NotificationCard::pointerRelease(const ui::PointerEvent &event)
 {
+    m_dragArmed = false;
     if (!m_pressed)
         return;
     m_pressed = false;

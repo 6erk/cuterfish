@@ -124,25 +124,28 @@ bool takesInputAt(const Window &window, const base::PointF &location)
 }
 
 // Maps an output location into the window's own coordinates: for a tiled
-// window fitted into its cell the inverse of its tiling scale about the
-// bounds' top-left corner, per axis, as the input hit test does.
+// window scaled into its cell the inverse of its uniform tiling scale about
+// the bounds' top-left corner, as the input hit test does.
 base::PointF tilingLocation(const Window &window, const base::PointF &location)
 {
-    const base::SizeF scale = window.tilingScale();
+    const double scale = window.tilingScale().width();
     if (!window.hasTilingScale())
         return location;
     const base::Rect &bounds = window.bounds();
     const base::PointF origin(bounds.x(), bounds.y());
-    return base::PointF(origin.x() + (location.x() - origin.x()) / scale.width(),
-                        origin.y() + (location.y() - origin.y()) / scale.height());
+    return base::PointF(origin.x() + (location.x() - origin.x()) / scale,
+                        origin.y() + (location.y() - origin.y()) / scale);
 }
 
+// A client that keeps its own size is scaled uniformly to fit its cell, so
+// its content is never stretched on one axis: the smaller of the two ratios.
 base::SizeF tilingFitScale(const base::Rect &cell, const base::Rect &bounds)
 {
-    if (bounds.isEmpty())
+    if (bounds.isEmpty() || cell.isEmpty())
         return base::SizeF(1, 1);
-    return base::SizeF(double(cell.width()) / double(bounds.width()),
-                       double(cell.height()) / double(bounds.height()));
+    const double scale = std::min(double(cell.width()) / double(bounds.width()),
+                                  double(cell.height()) / double(bounds.height()));
+    return base::SizeF(scale, scale);
 }
 
 } // namespace
@@ -587,6 +590,7 @@ void WindowManager::setTilingEnabled(bool enabled)
         }
         m_tilingContentSizes.clear();
         m_tilingRequestedSizes.clear();
+        m_tilingRetries.clear();
     }
     m_tilingEnabled = enabled;
     tilingEnabledChanged();
@@ -703,6 +707,7 @@ void WindowManager::updateTiling()
         }
         m_tilingContentSizes.clear();
         m_tilingRequestedSizes.clear();
+        m_tilingRetries.clear();
         m_tilingLayouts.clear();
         return;
     }
@@ -755,8 +760,10 @@ void WindowManager::updateTiling()
                     Window *window = windowById(cell.windowId);
                     if (!window)
                         continue;
-                    applyTilingCell(window, cell.rect);
+                    // Recorded first: a synchronous X11 configure answer fits
+                    // the window right inside applyTilingCell().
                     m_tilingCells[window] = cell.rect;
+                    applyTilingCell(window, cell.rect);
                 }
                 for (TilingDivider &divider : dividers) {
                     divider.output = output;
@@ -772,6 +779,8 @@ void WindowManager::updateTiling()
     std::erase_if(m_tilingContentSizes,
                   [this](const auto &entry) { return !m_tilingCells.contains(entry.first); });
     std::erase_if(m_tilingRequestedSizes,
+                  [this](const auto &entry) { return !m_tilingCells.contains(entry.first); });
+    std::erase_if(m_tilingRetries,
                   [this](const auto &entry) { return !m_tilingCells.contains(entry.first); });
     for (Window *window : m_stackingOrder) {
         if (m_tilingCells.contains(window))
@@ -804,18 +813,33 @@ base::Size WindowManager::tiledContentSize(const Window *window) const
     return base::Size(std::max(1, size.width()), std::max(1, size.height()));
 }
 
+static bool tilingSizeAllowed(const Window &window, const base::Size &size)
+{
+    const base::Size minimum = window.minimumSize();
+    if (size.width() < minimum.width() || size.height() < minimum.height())
+        return false;
+    const base::Size maximum = window.maximumSize();
+    if (maximum.width() > 0 && size.width() > maximum.width())
+        return false;
+    if (maximum.height() > 0 && size.height() > maximum.height())
+        return false;
+    return true;
+}
+
 base::Rect WindowManager::fittedTilingBounds(const Window *window, const base::Rect &cell,
                                               const base::Size &contentSize) const
 {
     const Insets frames = window->frameInsets();
     const base::Size natural = frames.outset(contentSize);
-    if (natural.width() <= 0 || natural.height() <= 0)
+    if (natural.width() <= 0 || natural.height() <= 0 || natural == cell.size())
         return cell;
-    if (natural == cell.size())
-        return cell;
-    // A client that keeps its own size is drawn from the cell's top-left corner
-    // and scaled, per axis, to cover the whole cell exactly.
-    return base::Rect(cell.x(), cell.y(), natural.width(), natural.height());
+    const base::SizeF scale = tilingFitScale(cell, base::Rect(base::Point(), natural));
+    const int width = int(std::lround(natural.width() * scale.width()));
+    const int height = int(std::lround(natural.height() * scale.height()));
+    // Centred in the cell, so a window that keeps its own aspect ratio sits in
+    // the middle of its tile with equal margins instead of hugging a corner.
+    return base::Rect(cell.x() + (cell.width() - width) / 2,
+                      cell.y() + (cell.height() - height) / 2, natural.width(), natural.height());
 }
 
 void WindowManager::fitTiledWindow(Window *window, const base::Rect &cell,
@@ -838,6 +862,23 @@ bool WindowManager::onTiledWindowContentResized(Window *window, const base::Size
         return false;
     m_tilingContentSizes[window] = contentSize;
     fitTiledWindow(window, cell->second, contentSize);
+
+    // A Wayland client that answers its cell's configure with another size (its
+    // saved or default window size, a resize request of its own) is asked for
+    // the cell size again when its size limits allow it. Content and window
+    // buttons then keep their native size instead of being scaled.
+    ShellSurface *shell = window->shellSurface();
+    if (!shell)
+        return true;
+    const base::Size desired = window->frameInsets().inset(cell->second.size());
+    if (desired.isEmpty() || contentSize == desired || !tilingSizeAllowed(*window, desired))
+        return true;
+    int &retries = m_tilingRetries[window];
+    if (retries >= kMaxTilingRefits)
+        return true;
+    ++retries;
+    m_tilingRequestedSizes[window] = desired;
+    shell->refreshTilingConfigure();
     return true;
 }
 
@@ -849,34 +890,38 @@ void WindowManager::applyTilingCell(Window *window, const base::Rect &cell)
     const base::Size desired = window->frameInsets().inset(cell.size());
     ShellSurface *shell = window->shellSurface();
     const bool canAsk = desired.width() > 0 && desired.height() > 0;
-    const auto known = m_tilingContentSizes.find(window);
-    const auto asked = m_tilingRequestedSizes.find(window);
-    const bool askedSame = canAsk && asked != m_tilingRequestedSizes.end() && asked->second == desired;
 
-    // Ask the client for the cell's content size first. A Wayland client that
-    // answered an earlier configure keeps its fitted rect meanwhile, so the
-    // cell never shows a half-scaled frame while the new configure is in flight.
+    // Ask the client for the cell's content size. The request changes only
+    // when the cell changes, which starts a new retry budget.
     if (canAsk) {
-        m_tilingRequestedSizes[window] = desired;
+        const auto asked = m_tilingRequestedSizes.find(window);
+        if (asked == m_tilingRequestedSizes.end() || asked->second != desired) {
+            m_tilingRequestedSizes[window] = desired;
+            m_tilingRetries[window] = 0;
+        }
         if (shell && shell->tilingContentSize() != desired)
             shell->setTilingContentSize(desired);
     }
 
-    const bool hasKnown = known != m_tilingContentSizes.end();
-    if (hasKnown && (askedSame || shell)) {
+    const auto known = m_tilingContentSizes.find(window);
+    if (known != m_tilingContentSizes.end() && !known->second.isEmpty()) {
+        // The client answered an earlier configure: keep what it committed
+        // fitted uniformly into the cell while a new configure is in flight.
         fitTiledWindow(window, cell, known->second);
         return;
     }
-    // Until the client answers (and for an X11 client, whose window manager
-    // clamps the ask to its size hints right away) the window takes the whole
-    // cell and is not scaled.
-    const base::Rect target =
-            canAsk ? cell : fittedTilingBounds(window, cell, tiledContentSize(window));
-    if (window->bounds() != target)
-        window->setBounds(target);
-    const base::SizeF scale = tilingFitScale(cell, target);
-    if (window->tilingScale() != scale)
-        window->setTilingScale(scale);
+    if (canAsk) {
+        // Until the client answers its tiled configure the window takes the
+        // whole cell unscaled, so an app that accepts the size resizes
+        // natively and keeps its window buttons at their usual size. X11 gets
+        // its constrained answer and fits right inside synchronize().
+        if (window->bounds() != cell)
+            window->setBounds(cell);
+        if (window->hasTilingScale())
+            window->setTilingScale(1.0);
+        return;
+    }
+    fitTiledWindow(window, cell, tiledContentSize(window));
 }
 
 base::Size WindowManager::tilingRequestedContentSize(const Window *window) const
@@ -1341,6 +1386,7 @@ void WindowManager::destroyWindow(Window *window)
     m_windowOutputs.erase(window);
     m_tilingContentSizes.erase(window);
     m_tilingRequestedSizes.erase(window);
+    m_tilingRetries.erase(window);
     m_stackingOrder.erase(std::remove(m_stackingOrder.begin(), m_stackingOrder.end(), window),
                           m_stackingOrder.end());
 
