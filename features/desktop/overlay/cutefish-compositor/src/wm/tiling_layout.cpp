@@ -54,8 +54,26 @@ TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
     if (count == 0)
         return layout;
 
-    const size_t cols = count <= 1 ? 1 : (count <= 4 ? 2 : (count <= 9 ? 3 : 4));
+    size_t cols = count <= 1 ? 1 : (count <= 4 ? 2 : (count <= 9 ? 3 : 4));
+    // An even count that divides into a near-square grid (2, 4, 6, 8, 12 ...)
+    // uses it, so every tile has the same size; 8 windows are a 4 x 2 grid
+    // instead of three columns with a last row of two wider tiles.
+    if (count >= 6 && count % 2 == 0) {
+        for (size_t candidate = size_t(std::ceil(std::sqrt(double(count))));
+             candidate <= count / 2; ++candidate) {
+            if (count % candidate == 0) {
+                cols = candidate;
+                break;
+            }
+        }
+    }
     const size_t rows = (count + cols - 1) / cols;
+
+    // A balanced binary split keeps every cell exactly equal when the count
+    // divides evenly: a 4-window grid splits into two halves of two, and an
+    // 8-window grid into four columns over two rows, with exact 0.5 ratios and
+    // no accumulated rounding drift between tiles.
+    const auto halves = [](size_t begin, size_t end) { return begin + (end - begin) / 2; };
 
     // Each row is a horizontal split with equal shares.
     std::vector<std::unique_ptr<Node>> rowNodes;
@@ -63,22 +81,33 @@ TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
     for (size_t row = 0; row < rows; ++row) {
         const size_t begin = row * cols;
         const size_t end = std::min(count, begin + cols);
-        std::unique_ptr<Node> node = makeLeaf(order[end - 1]);
-        for (size_t i = end - 1; i > begin; --i) {
-            const size_t total = end - i + 1;
-            node = makeSplit(makeLeaf(order[i - 1]), std::move(node), true, 1.0 / double(total),
-                             layout.allocateSplitId());
-        }
-        rowNodes.push_back(std::move(node));
+        std::function<std::unique_ptr<Node>(size_t, size_t)> buildRow
+                = [&](size_t from, size_t to) -> std::unique_ptr<Node> {
+            if (to - from == 1)
+                return makeLeaf(order[from]);
+            const size_t mid = halves(from, to);
+            std::unique_ptr<Node> first = buildRow(from, mid);
+            std::unique_ptr<Node> second = buildRow(mid, to);
+            const double ratio = double(mid - from) / double(to - from);
+            return makeSplit(std::move(first), std::move(second), true, ratio,
+                             layout.m_nextSplitId++);
+        };
+        rowNodes.push_back(buildRow(begin, end));
     }
 
     // The rows are stacked vertically with equal shares.
-    std::unique_ptr<Node> root = std::move(rowNodes.back());
-    for (size_t i = rowNodes.size() - 1; i > 0; --i) {
-        const size_t total = rowNodes.size() - i + 1;
-        root = makeSplit(std::move(rowNodes[i - 1]), std::move(root), false, 1.0 / double(total),
-                         layout.allocateSplitId());
-    }
+    std::function<std::unique_ptr<Node>(size_t, size_t)> buildRows
+            = [&](size_t from, size_t to) -> std::unique_ptr<Node> {
+        if (to - from == 1)
+            return std::move(rowNodes[from]);
+        const size_t mid = halves(from, to);
+        std::unique_ptr<Node> first = buildRows(from, mid);
+        std::unique_ptr<Node> second = buildRows(mid, to);
+        const double ratio = double(mid - from) / double(to - from);
+        return makeSplit(std::move(first), std::move(second), false, ratio,
+                         layout.m_nextSplitId++);
+    };
+    std::unique_ptr<Node> root = buildRows(0, rowNodes.size());
     layout.m_root = std::move(root);
     return layout;
 }

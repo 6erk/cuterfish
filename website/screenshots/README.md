@@ -1,91 +1,85 @@
-# Adding screenshots to the Cuterfish website
+# Screenshots and recordings
 
-Every feature card on the website has a screenshot carousel. Some cards
-already have real screenshots. Cards without screenshots show a clean
-placeholder that tells visitors where the images will go; they never show a
-broken image.
+Every feature card on the Cuterfish website has a media carousel. This folder
+holds the images and screen recordings that feed the cards and the "In motion"
+gallery. Files are listed in `manifest.js`; the site never scans folders, so it
+also works when `index.html` is opened straight from disk (`file://`).
 
 ## The short version
 
-1. Pick the feature folder for your screenshot (see the table below).
-2. Copy the image file into that folder, for example:
-
-   ```
-   website/screenshots/spotlight/spotlight-home.png
-   ```
-
-3. Open `website/screenshots/manifest.js` and add the path to that feature's
-   list. The path is relative to the `screenshots/` folder:
-
-   ```js
-   "spotlight": [
-     "spotlight/spotlight-home.png",
-     "spotlight/spotlight-files.png"
-   ]
-   ```
-
-4. Reload the page. The carousel picks up the new images in the order of the
-   list.
-
-Use PNG, JPG or WebP. A width around 1600–2300 px looks sharp on high-DPI
-screens; a 16:10 or 3:2 desktop screenshot fills the frame best. The carousel
-shows images with `object-fit: contain` on a dark backdrop, so nothing is
-cropped.
-
-To add a caption, use the longer form:
+1. Put the file in the folder for its feature (see the table below).
+2. Add it to that feature's list in `manifest.js`, relative to this folder.
+3. Reload the page. Items show in the order of the list.
 
 ```js
-"tiling": [
-  { "src": "tiling/side-by-side.png", "caption": "Two apps side by side by default" }
+"notifications": [
+  { "src": "menu-bar/notification-center.png",
+    "caption": "Notification centre with cached image previews" },
+  { "src": "drop/notification-drag-drop.mp4",
+    "poster": "drop/notification-drag-drop.poster.jpg",
+    "caption": "Drag a screenshot from its notification banner into Drop" }
 ]
 ```
 
-## Feature folders
+### Images
 
-| Feature | Folder | In the manifest as | Currently |
+PNG, JPG or WebP. A width around 1600–2300 px looks sharp on high-DPI screens;
+a 16:10 or 3:2 desktop screenshot fills the frame best. The carousel shows
+media with `object-fit: contain` on a soft backdrop, so nothing is cropped.
+
+### Screen recordings
+
+Use `.mp4` (H.264) or `.webm`. The carousel plays the active recording muted on
+loop while it is on screen, and pauses it when it rolls away. Clicking a
+recording opens the full-screen viewer with controls and sound. Keep clips
+short (5–20 seconds) and around 2256×1504 / 60 fps, like the ones here.
+
+A `poster` frame makes a recording appear before it starts playing and keeps
+the card light. The posters here were made with `ffmpeg`:
+
+```sh
+ffmpeg -ss 4 -i drop/notification-drag-drop.mp4 -frames:v 1 \
+  -vf "scale=1280:-2" -q:v 4 drop/notification-drag-drop.poster.jpg
+```
+
+## What is here
+
+| Feature | Manifest key | Files | Short description |
 | --- | --- | --- | --- |
-| Glass menu bar & app menus | `menu-bar/` | `menu-bar` | real screenshots |
-| Control Center & glass widgets | `control-center/` | `control-center` | real screenshots |
-| Overview | `overview/` | `overview` | **add screenshots** |
-| Tiling window management | `tiling/` | `tiling` | **add screenshots** |
-| Dock | `dock/` | `dock` | real screenshot |
-| Launchpad & app management | `launchpad/` | `launchpad` | **add screenshots** |
-| App removal helper | `app-removal-helper/` | `app-removal-helper` | **add screenshots** (optional: the delete sheet or the uninstall log) |
-| Notifications | `notifications/` | `notifications` | **add screenshots** |
-| Spotlight | `spotlight/` | `spotlight` | **add screenshots** |
-| Cutefish glass theme | `glass-theme/` | `glass-theme` | **add screenshots** |
-| Firefox Glass | `firefox-glass/` | `firefox-glass` | **add screenshots** |
-| MacOS-Like cursors | `cursors/` | `cursors` | **add screenshots** |
-| Cutefish login screen (SDDM) | `login/` | `login` | real screenshots |
-| Login Manager settings | `login-manager/` | `login-manager` | real screenshot |
-| File manager | `file-manager/` | `file-manager` | real screenshots |
-| Cutefish apps & desktop | `settings/` | `desktop-apps` | real screenshots (Settings pages) |
-| Aeri | `aeri/` | `aeri` | real screenshots |
-| Drop | `drop/` | `drop` | real screenshots |
-| Update guard | `update-guard/` | `update-guard` | **add screenshots** (optional: this one is invisible, a terminal output works well) |
+| Glass menu bar & app menus | `menu-bar` | `menu-bar/settings-menu-bar.mp4`, `return-menu-bar.mp4`, `edit-control-center.mp4`, `control-center.png`, `notification-center.png` | Menu Bar settings, the floating bar over the desktop, Control Center editing, and popup stills. |
+| Control Center & glass widgets | `control-center` | `menu-bar/control-center.png`, `edit-control-center.mp4`, `music-tile-return.mp4` | One glass panel, editing widgets, and the square music tile. |
+| Overview | `overview` | — | Placeholder until new screenshots are added. |
+| Tiling window management | `tiling` | — | Placeholder until new screenshots are added. |
+| Dock | `dock` | — | Placeholder until new screenshots are added. |
+| Launchpad & app management | `launchpad` | — | Placeholder until new screenshots are added. |
+| App removal helper | `app-removal-helper` | — | Placeholder until new screenshots are added. |
+| Notifications | `notifications` | `drop/notification-drag-drop.mp4`, `menu-bar/notification-center.png` | Dragging a cached screenshot from its banner into Drop, and the notification centre. |
+| Spotlight | `spotlight` | — | Placeholder until new screenshots are added. |
+| Cutefish glass theme | `glass-theme` | — | Placeholder until new screenshots are added. |
+| Firefox Glass | `firefox-glass` | — | Placeholder until new screenshots are added. |
+| MacOS-Like cursors | `cursors` | — | Placeholder until new screenshots are added. |
+| Cutefish login screen (SDDM) | `login` | `login-manager/login-theme.png` | The real login screen: Liquid Glass clock, account picture and power chips. |
+| Login Manager settings | `login-manager` | `login-manager/settings-login-manager.png`, `login-theme.png` | Settings → Login Manager with the 1:1 live preview, plus the real login screen. |
+| File manager | `file-manager` | `file-manager/gtk-files-picker.png`, `drop/file-manager-drop.mp4` | The file picker in the Cutefish look and Send via Drop from Files. |
+| Cutefish apps & desktop | `desktop-apps` | `settings/settings-users.png` | Settings → Users: account picture picker. |
+| Aeri | `aeri` | `aeri/aeri-home.png`, `aeri/aeri-rail.png` | Aeri home with the expanded sidebar and in rail mode. |
+| Drop | `drop` | `drop/drop-send.png`, `drop-receive-dark.png`, `drop-receive-light.png`, `drop/notification-drag-drop.mp4` | Send, Receive dark and light, and dragging a screenshot from a notification into Drop. |
+| Update guard | `update-guard` | — | Placeholder until a terminal capture is added. |
 
-Suggested shots for the empty folders:
+`drop/drop-icon.png` is the Drop app icon, used by the repository card; it is
+not part of a carousel.
 
-- **overview**: the Overview with a few open windows and the desk strip.
-- **tiling**: two apps side by side, and one with a snapped full-height column.
-  A close-up of window buttons next to scaled content is useful too.
-- **launchpad**: the app grid, a folder open, and the Delete confirmation /
-  selection bar with Bulk Delete.
-- **notifications**: a notification with an image, the notification centre with
-  Clear all, and the "Deleted" notification with the trash-bin icon.
-- **spotlight**: the empty search, an app/file result list, the clipboard tab
-  with an image preview, and the emoji tab.
-- **glass-theme**: a Cutefish app, a GTK app and a Qt app in the glass look.
-- **firefox-glass**: Firefox with the glass toolbar and a page in dark and
-  light.
-- **cursors**: the cursor set (Dark and Light) and a cursor on a desktop.
-- **update-guard**: `sudo cuterfish-guard status` output, or the guard timer.
+## Recording gallery
+
+`window.CUTERFISH_RECORDINGS` in `manifest.js` lists the tabs of the "In
+motion" gallery on the landing page. Each entry has a `tab` label, `src`,
+optional `poster` and a short `caption`. The first tab is the notification
+banner drag into Drop.
 
 ## Notes
 
-- Files without a matching manifest entry are ignored; the website does not
-  scan folders, so it also works when opened straight from disk (`file://`).
-- A missing file named in the manifest falls back to the placeholder with a
-  short "not found" hint, so a typo never breaks the page.
-- `drop/drop-icon.png` is the Drop app icon for use in future sections and
-  READMEs; it is not part of a carousel.
+- A missing file in the manifest is skipped (or shows a "not found" hint when
+  a whole feature has no working files), so a typo never breaks the page.
+- Feature cards keep the same `data-slug` as the `CUTERFISH_SCREENSHOTS` key.
+- Keep captions short (one sentence); they show under the carousel and in the
+  full-screen viewer.

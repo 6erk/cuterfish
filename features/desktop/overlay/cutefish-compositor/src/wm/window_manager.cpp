@@ -124,28 +124,28 @@ bool takesInputAt(const Window &window, const base::PointF &location)
 }
 
 // Maps an output location into the window's own coordinates: for a tiled
-// window scaled into its cell the inverse of its uniform tiling scale about
+// window scaled into its cell the inverse of its per-axis tiling scale about
 // the bounds' top-left corner, as the input hit test does.
 base::PointF tilingLocation(const Window &window, const base::PointF &location)
 {
-    const double scale = window.tilingScale().width();
+    const base::SizeF scale = window.tilingScale();
     if (!window.hasTilingScale())
         return location;
     const base::Rect &bounds = window.bounds();
     const base::PointF origin(bounds.x(), bounds.y());
-    return base::PointF(origin.x() + (location.x() - origin.x()) / scale,
-                        origin.y() + (location.y() - origin.y()) / scale);
+    return base::PointF(origin.x() + (location.x() - origin.x()) / scale.width(),
+                        origin.y() + (location.y() - origin.y()) / scale.height());
 }
 
-// A client that keeps its own size is scaled uniformly to fit its cell, so
-// its content is never stretched on one axis: the smaller of the two ratios.
+// A client that keeps its own size is scaled to fill its exact cell on each
+// axis, so every tile covers the same rectangle and no content is cut off.
+// Clients that accept the cell size keep scale 1 and are never scaled.
 base::SizeF tilingFitScale(const base::Rect &cell, const base::Rect &bounds)
 {
     if (bounds.isEmpty() || cell.isEmpty())
         return base::SizeF(1, 1);
-    const double scale = std::min(double(cell.width()) / double(bounds.width()),
-                                  double(cell.height()) / double(bounds.height()));
-    return base::SizeF(scale, scale);
+    return base::SizeF(double(cell.width()) / double(bounds.width()),
+                       double(cell.height()) / double(bounds.height()));
 }
 
 } // namespace
@@ -833,13 +833,9 @@ base::Rect WindowManager::fittedTilingBounds(const Window *window, const base::R
     const base::Size natural = frames.outset(contentSize);
     if (natural.width() <= 0 || natural.height() <= 0 || natural == cell.size())
         return cell;
-    const base::SizeF scale = tilingFitScale(cell, base::Rect(base::Point(), natural));
-    const int width = int(std::lround(natural.width() * scale.width()));
-    const int height = int(std::lround(natural.height() * scale.height()));
-    // Centred in the cell, so a window that keeps its own aspect ratio sits in
-    // the middle of its tile with equal margins instead of hugging a corner.
-    return base::Rect(cell.x() + (cell.width() - width) / 2,
-                      cell.y() + (cell.height() - height) / 2, natural.width(), natural.height());
+    // The natural window sits at the cell's top-left; the per-axis scale drawn
+    // about that corner makes its presented rect exactly the cell.
+    return base::Rect(cell.x(), cell.y(), natural.width(), natural.height());
 }
 
 void WindowManager::fitTiledWindow(Window *window, const base::Rect &cell,
@@ -864,9 +860,9 @@ bool WindowManager::onTiledWindowContentResized(Window *window, const base::Size
     fitTiledWindow(window, cell->second, contentSize);
 
     // A Wayland client that answers its cell's configure with another size (its
-    // saved or default window size, a resize request of its own) is asked for
-    // the cell size again when its size limits allow it. Content and window
-    // buttons then keep their native size instead of being scaled.
+    // saved or default window size, a resize request of its own) is scaled to
+    // fill the cell, and is asked for the cell size again when its size limits
+    // allow it so it can fill the cell natively instead.
     ShellSurface *shell = window->shellSurface();
     if (!shell)
         return true;

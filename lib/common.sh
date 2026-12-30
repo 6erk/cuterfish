@@ -31,10 +31,14 @@ export CUTERFISH_LIB CUTERFISH_ROOT
 : "${CUTERFISH_ALLOW_ROOT:=0}"
 : "${CUTERFISH_INSTALLED_FEATURES:=}"
 : "${CUTERFISH_FEATURE:=}"
+: "${CUTERFISH_PREBUILT:=0}"
+: "${CUTERFISH_FROM_SOURCE:=0}"
+: "${CUTERFISH_PREBUILT_DIR:=}"
 export CUTERFISH_WORKDIR CUTERFISH_JOBS CUTERFISH_REPO_BASE CUTERFISH_YES CUTERFISH_SKIP_DEPS
 export CUTERFISH_DRY_RUN CUTERFISH_MODE CUTERFISH_XWAYLAND CUTERFISH_INSTALL_GREETER
 export CUTERFISH_KEEP_CUTEFISH_GREETER CUTERFISH_SETUP_DM CUTERFISH_RUN_TS CUTERFISH_STATE_DIR
 export CUTERFISH_BACKUP_DIR CUTERFISH_ALLOW_ROOT CUTERFISH_INSTALLED_FEATURES CUTERFISH_FEATURE
+export CUTERFISH_PREBUILT CUTERFISH_FROM_SOURCE CUTERFISH_PREBUILT_DIR
 
 # Make the bundled payload scripts executable on a fresh checkout.
 ensure_payload_exec() {
@@ -210,4 +214,122 @@ feature_dry_run() {
     (( CUTERFISH_DRY_RUN )) || return 1
     info "dry run: ${CUTERFISH_FEATURE:-$(basename "$(dirname "${BASH_SOURCE[1]}")")} would be installed"
     return 0
+}
+
+# ---------------------------------------------------------------------------
+# Pre-built Debian 13 packages
+# ---------------------------------------------------------------------------
+
+# The packages are built ahead of time for Debian 13 (trixie) x86_64 and
+# shipped inside the Cuterfish 1.0.0 release archive under prebuilt/debian13.
+# On that system the installer uses them instead of compiling the Cutefish
+# projects and Aeri. Everywhere else (or with --from-source) it builds from
+# source as before.
+CUTERFISH_RELEASE_URL=${CUTERFISH_RELEASE_URL:-https://github.com/6erk/cuterfish/releases/download/v1.0.0/cuterfish-1.0.0.tar.gz}
+PREBUILT_FULL_PKGS=(
+    cutefish-toolkit cutefish-framework cutefish-qt-plugins cutefish-icons
+    cutefish-wallpapers cutefish-core cutefish-filemanager cutefish-terminal
+    cutefish-portal cutefish-settings cutefish-system-monitor cutefish-text-editor
+    cutefish-video-player cutefish-calendar cutefish-calculator cutefish-clock
+    cutefish-disk-utility cutefish-preview cutefish-compositor
+)
+PREBUILT_MINIMAL_PKGS=(
+    cutefish-toolkit cutefish-framework cutefish-icons cutefish-wallpapers
+    cutefish-core cutefish-filemanager cutefish-terminal cutefish-portal
+    cutefish-settings cutefish-compositor
+)
+
+is_debian13() {
+    [[ -r /etc/os-release ]] || return 1
+    # shellcheck disable=SC1091
+    ( . /etc/os-release; [[ ${ID:-} == debian && ${VERSION_ID:-} == 13 ]]
+)
+}
+
+prebuilt_enabled() {
+    (( CUTERFISH_PREBUILT )) || return 1
+    [[ $(uname -m) == x86_64 ]]
+}
+
+# Where the pre-built packages are: --prebuilt-dir, a prebuilt/debian13 folder
+# next to the installer (release archive), or the cached download.
+prebuilt_default_dir() {
+    if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]]; then
+        printf '%s\n' "$CUTERFISH_PREBUILT_DIR"
+        return 0
+    fi
+    if [[ -f $CUTERFISH_ROOT/prebuilt/debian13/SHA256SUMS ]]; then
+        printf '%s\n' "$CUTERFISH_ROOT/prebuilt/debian13"
+        return 0
+    fi
+    printf '%s\n' "$CUTERFISH_WORKDIR/prebuilt/debian13"
+}
+
+# Prints the directory with the .deb files, downloading the Cuterfish 1.0.0
+# release archive when the package folder is not there yet.
+prebuilt_ensure() {
+    local dir tarball tmp
+    dir=$(prebuilt_default_dir)
+    if [[ -f $dir/SHA256SUMS ]]; then
+        printf '%s\n' "$dir"
+        return 0
+    fi
+    if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]]; then
+        die "No pre-built package index in $dir (SHA256SUMS is missing)."
+    fi
+    command -v curl >/dev/null 2>&1 || die "curl is needed to download the pre-built Debian 13 packages."
+    command -v tar >/dev/null 2>&1 || die "tar is needed to unpack the pre-built Debian 13 packages."
+    info "Downloading the pre-built Debian 13 packages from the Cuterfish 1.0.0 release"
+    mkdir -p "$(dirname "$dir")" || die "Cannot create $dir"
+    tarball="$CUTERFISH_WORKDIR/cuterfish-1.0.0.tar.gz"
+    retry curl -fL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$tarball.part" "$CUTERFISH_RELEASE_URL" || \
+        die "Could not download $CUTERFISH_RELEASE_URL"
+    mv -f "$tarball.part" "$tarball"
+    tmp=$(mktemp -d)
+    if ! tar --no-same-owner -xzf "$tarball" -C "$tmp" ./prebuilt/debian13 2>/dev/null && \
+       ! tar --no-same-owner -xzf "$tarball" -C "$tmp" prebuilt/debian13 2>/dev/null; then
+        rm -rf "$tmp"
+        die "The release archive has no prebuilt/debian13 folder."
+    fi
+    rm -rf "$dir"
+    mkdir -p "$(dirname "$dir")"
+    if [[ -d $tmp/prebuilt/debian13 ]]; then
+        mv "$tmp/prebuilt/debian13" "$dir"
+    elif [[ -d $tmp/./prebuilt/debian13 ]]; then
+        mv "$tmp/./prebuilt/debian13" "$dir"
+    fi
+    rm -rf "$tmp"
+    [[ -f $dir/SHA256SUMS ]] || die "The pre-built package index is missing after unpacking."
+    printf '%s\n' "$dir"
+}
+
+# Lists the .deb paths for a package set: full, minimal or aeri.
+prebuilt_debs() {
+    local dir=$1 mode=$2 base f
+    local -a pkgs=() out=()
+    case $mode in
+        full)    pkgs=("${PREBUILT_FULL_PKGS[@]}") ;;
+        minimal) pkgs=("${PREBUILT_MINIMAL_PKGS[@]}") ;;
+        aeri)    pkgs=(cutefish-aeri) ;;
+        *)       die "Unknown pre-built package set: $mode" ;;
+    esac
+    for base in "${pkgs[@]}"; do
+        for f in "$dir/${base}_"*_amd64.deb; do
+            [[ -f $f ]] && out+=("$f")
+        done
+    done
+    (( ${#out[@]} > 0 )) || die "No pre-built Debian 13 packages found in $dir for '$mode'."
+    printf '%s\n' "${out[@]}"
+}
+
+# Installs a pre-built package set with apt (dependencies come from Debian).
+prebuilt_install() {
+    local dir=$1 mode=$2
+    local -a debs=()
+    mapfile -t debs < <(prebuilt_debs "$dir" "$mode")
+    info "Installing ${#debs[@]} pre-built Debian 13 package(s) from $dir"
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get update -qq || \
+        warn "apt-get update failed; trying the package lists that are already present."
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${debs[@]}" || \
+        die "apt-get could not install the pre-built Debian 13 packages from $dir."
 }

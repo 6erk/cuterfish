@@ -1,0 +1,74 @@
+# Debian 13 pre-built packages
+
+Cuterfish ships pre-built Debian 13 (trixie) x86_64 packages inside the
+`Cuterfish 1.0.0` release archive (`cuterfish-1.0.0.tar.gz`), under
+`prebuilt/debian13/`.
+
+On Debian 13 x86_64 the installer uses those packages by default:
+
+```sh
+./install.sh --default            # or --all, --features desktop,spotlight,...
+```
+
+It runs `apt-get install` on the local `.deb` files. Nothing is cloned or
+compiled: not the Cutefish projects, not Skia or PDFium, not libghostty-vt or
+LZFSE, and not Aeri (no cargo build). Dependencies come from the normal Debian 13
+repositories. Other distributions, and Debian 13 with `--from-source`, keep the
+source build.
+
+Cases:
+
+- The release archive already contains `prebuilt/debian13/`, so no download is
+  needed.
+- A git clone has no `.deb` files; the installer downloads the release archive
+  once into `~/cuterfish-build/cuterfish-1.0.0.tar.gz` and unpacks
+  `prebuilt/debian13/` into `~/cuterfish-build/prebuilt/debian13/`.
+- `--prebuilt-dir PATH` installs from a local folder (offline use, testing).
+- `--from-source` ignores the packages and builds from source as before.
+
+Packages (all version `1.0.0`, architecture `amd64`):
+
+`cutefish-toolkit`, `cutefish-framework`, `cutefish-qt-plugins`,
+`cutefish-icons`, `cutefish-wallpapers`, `cutefish-core`,
+`cutefish-filemanager`, `cutefish-terminal`, `cutefish-portal`,
+`cutefish-settings`, `cutefish-system-monitor`, `cutefish-text-editor`,
+`cutefish-video-player`, `cutefish-calendar`, `cutefish-calculator`,
+`cutefish-clock`, `cutefish-disk-utility`, `cutefish-preview`,
+`cutefish-compositor`, `cutefish-aeri`, plus the metapackages
+`cutefish-desktop` (all of the desktop) and `cutefish-desktop-minimal` (the
+core desktop).
+
+The compositor package is built with the Cuterfish overlay, XWayland support and
+Spotlight (`-DCUTEFISH_SPOTLIGHT=ON`), so the `spotlight` feature has nothing to
+rebuild on Debian 13.
+
+## How the packages are built
+
+The scripts in this folder are meant to run inside Debian 13 (trixie) x86_64
+with network access, for example a VM:
+
+1. Install the build dependencies (the list is at the top of
+   `build-packages.sh`; include `cargo`, `libasound2-dev`, `libgtk-3-dev`,
+   `libwebkit2gtk-4.1-dev`, `libxdo-dev`, `libdbus-1-dev` for Aeri).
+2. Put the Cuterfish overlay in `~/cf/overlay` (the
+   `features/desktop/overlay/` folder of the cuterfish repository) and the Aeri
+   source in `~/cf/src/cutefish-aeri`.
+3. Run `fetch-sources.sh`: it fetches the pinned Cutefish 1.0 revisions, applies
+   the overlay, and fetches the pinned Skia and PDFium sources.
+4. Run `build-packages.sh`: it builds libghostty-vt and LZFSE, builds every
+   project in dependency order, stages each project with `DESTDIR`, builds Aeri
+   with cargo, and runs `make-debs.py`, which creates the `.deb` files with
+   their shared-library dependencies, plus `Packages` and `SHA256SUMS`.
+
+To rebuild only the compositor after an overlay update:
+
+```sh
+cd ~/cf/src/cutefish-compositor && git checkout -- .   # then re-apply overlay
+bash ~/cf/build-packages.sh --only cutefish-compositor
+```
+
+## Publishing
+
+`make-release-tarball.sh` copies the cuterfish repository, the `packaging/`
+folder and `prebuilt/debian13/` into `cuterfish-1.0.0.tar.gz`. Upload that file
+as the single asset of the `Cuterfish 1.0.0` release (tag `v1.0.0`).

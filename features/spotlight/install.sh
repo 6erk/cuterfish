@@ -19,6 +19,20 @@ source "$CUTERFISH_ROOT/lib/common.sh"
 
 (( CUTERFISH_DRY_RUN )) && { info "dry run: would build the compositor with the Spotlight addon into /usr/bin/cutefish-compositor"; exit 0; }
 
+# Debian 13: the pre-built cutefish-compositor package already includes Spotlight.
+if prebuilt_enabled; then
+    if dpkg-query -W -f='${Status}' cutefish-compositor 2>/dev/null | grep -q 'install ok installed'; then
+        info "Spotlight is included in the pre-built cutefish-compositor package; nothing to build."
+        info "Press Meta+Space after the next login, or call org.cutefish.Spotlight."
+        exit 0
+    fi
+    prebuilt_dir=$(prebuilt_ensure)
+    init_root
+    prebuilt_install "$prebuilt_dir" full
+    info "Spotlight installed with the pre-built cutefish-compositor package: press Meta+Space after the next login."
+    exit 0
+fi
+
 WORKDIR=$CUTERFISH_WORKDIR
 src="$WORKDIR/cutefish-compositor"
 bld="$WORKDIR/build/cutefish-compositor"

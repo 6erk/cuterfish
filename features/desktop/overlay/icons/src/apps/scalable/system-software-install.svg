@@ -1,6 +1,0 @@
-<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-<defs><linearGradient id="g0" x1="32" y1="4" x2="32" y2="60" gradientUnits="userSpaceOnUse"><stop stop-color="#5AB0FF"/><stop offset="1" stop-color="#1D79EE"/></linearGradient></defs>
-<rect x="4" y="4" width="56" height="56" rx="14.5" fill="url(#g0)"/>
-<rect x="4.75" y="4.75" width="54.5" height="54.5" rx="13.75" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1.5"/>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M26.40 16.77L31.60 16.77L31.69 20.20L33.32 20.88L35.81 18.52L39.48 22.19L37.12 24.68L37.80 26.31L41.23 26.40L41.23 31.60L37.80 31.69L37.12 33.32L39.48 35.81L35.81 39.48L33.32 37.12L31.69 37.80L31.60 41.23L26.40 41.23L26.31 37.80L24.68 37.12L22.19 39.48L18.52 35.81L20.88 33.32L20.20 31.69L16.77 31.60L16.77 26.40L20.20 26.31L20.88 24.68L18.52 22.19L22.19 18.52L24.68 20.88L26.31 20.20ZM25.00 29.00A4.00 4.00 0 1 0 33.00 29.00A4.00 4.00 0 1 0 25.00 29.00Z" fill="white" fill-opacity="0.97"/><path d="M42 38V49M37 44.5L42 49.5L47 44.5" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>

@@ -68,6 +68,37 @@ GIT_USER_NAME=${GIT_USER_NAME:-}
 
 [[ $MODE == full || $MODE == minimal ]] || die "Unknown mode: $MODE (use full or minimal)."
 
+# Debian 13 x86_64: install the pre-built packages from the release instead of
+# building the Cutefish projects. Nothing is cloned or compiled here.
+if prebuilt_enabled; then
+    prebuilt_dir=$(prebuilt_ensure)
+    init_root
+    prebuilt_install "$prebuilt_dir" "$MODE"
+    for file in \
+        /usr/bin/cutefish-compositor \
+        /usr/bin/cutefish-session \
+        /usr/bin/cutefish-wayland-session \
+        /usr/bin/cutefish-filemanager \
+        /usr/share/wayland-sessions/cutefish-wayland.desktop; do
+        [[ -e $file ]] || die "Install finished, but this file is missing: $file"
+    done
+    missing_libs=$(ldd /usr/bin/cutefish-compositor 2>/dev/null | awk '/not found/ {print $1}' | sort -u || true)
+    if [[ -n $missing_libs ]]; then
+        warn "The Cutefish compositor is missing shared libraries:"
+        while IFS= read -r lib; do
+            [[ -n $lib ]] && warn "  $lib"
+        done <<< "$missing_libs"
+    fi
+    if [[ -x /usr/local/bin/cuterfish-guard ]]; then
+        as_root /usr/local/bin/cuterfish-guard snapshot /usr/bin/cutefish-compositor \
+            /usr/bin/cutefish-session /usr/bin/cutefish-wayland-session \
+            /usr/bin/cutefish-filemanager >/dev/null 2>&1 || true
+    fi
+    info "Cutefish 1.0 desktop installed from pre-built Debian 13 packages ($MODE)."
+    info "Log out and back in (or reboot) and choose \"Cutefish (Wayland)\" at the login screen."
+    exit 0
+fi
+
 # The state of the old all-in-one installer is gone; the library keeps feature
 # state in ~/.config/cuterfish/features.state. The build engine still calls
 # set_new_fp() at its end, so keep it as a no-op here.

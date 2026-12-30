@@ -56,6 +56,12 @@ Build and install:
   --keep-cutefish-greeter
                         Obsolete; the session keeps Cutefish's own lock screen.
   --skip-deps           Do not install packages; use what is already installed.
+  --prebuilt-dir PATH   Debian 13: install the pre-built .deb packages from PATH
+                        (default: download them from the Cuterfish 1.0.0 release).
+  --from-source         Debian 13: build from source even though pre-built
+                        packages are available. On Debian 13 x86_64 the
+                        installer uses the pre-built packages by default and
+                        compiles nothing.
   -y, --yes             Do not ask; pass the non-interactive flag to packages.
   -h, --help            Show this help.
 
@@ -132,6 +138,13 @@ while (( $# > 0 )); do
         --no-greeter)    CUTERFISH_KEEP_CUTEFISH_GREETER=1 ;;
         --keep-cutefish-greeter) CUTERFISH_KEEP_CUTEFISH_GREETER=1 ;;
         --skip-deps)     CUTERFISH_SKIP_DEPS=1 ;;
+        --prebuilt-dir)
+            (( $# >= 2 )) || die "$1 needs a value."
+            CUTERFISH_PREBUILT_DIR=$2
+            shift
+            ;;
+        --prebuilt-dir=*) CUTERFISH_PREBUILT_DIR=${1#*=} ;;
+        --from-source)   CUTERFISH_FROM_SOURCE=1 ;;
         -y|--yes)        CUTERFISH_YES=1 ;;
         -h|--help)       usage; exit 0 ;;
         --)              shift; break ;;
@@ -150,6 +163,22 @@ case $CUTERFISH_WORKDIR in
     *) CUTERFISH_WORKDIR="$PWD/$CUTERFISH_WORKDIR" ;;
 esac
 [[ -n $CUTERFISH_WORKDIR && $CUTERFISH_WORKDIR != / ]] || die "Refusing to use '$CUTERFISH_WORKDIR' as the work directory."
+if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]]; then
+    case $CUTERFISH_PREBUILT_DIR in
+        /*) ;;
+        *) CUTERFISH_PREBUILT_DIR="$PWD/$CUTERFISH_PREBUILT_DIR" ;;
+    esac
+fi
+
+# Debian 13 (trixie) x86_64 uses the pre-built packages by default; nothing is
+# compiled. --from-source keeps the source build, other systems always build.
+if (( ! CUTERFISH_FROM_SOURCE )) && is_debian13 && [[ $(uname -m) == x86_64 ]]; then
+    CUTERFISH_PREBUILT=1
+fi
+if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]] && (( ! CUTERFISH_PREBUILT )); then
+    die "--prebuilt-dir needs Debian 13 (trixie) x86_64; the pre-built packages are built for that system."
+fi
+export CUTERFISH_PREBUILT_DIR CUTERFISH_PREBUILT CUTERFISH_FROM_SOURCE
 
 # ---------------------------------------------------------------------------
 # The feature table
@@ -315,9 +344,22 @@ export CUTERFISH_INSTALLED_FEATURES
 CUTERFISH_INSTALL_GREETER=0
 export CUTERFISH_INSTALL_GREETER
 
+# Resolve (and if needed download) the pre-built Debian 13 packages before
+# the plan, so every feature script gets the same folder.
+if (( CUTERFISH_PREBUILT )) && [[ " ${SELECTED_ORDER[*]} " == *" desktop "* || \
+      " ${SELECTED_ORDER[*]} " == *" spotlight "* || " ${SELECTED_ORDER[*]} " == *" cutefish-aeri "* ]]; then
+    if (( ! CUTERFISH_DRY_RUN )); then
+        CUTERFISH_PREBUILT_DIR=$(prebuilt_ensure) || exit 1
+        export CUTERFISH_PREBUILT_DIR
+    fi
+fi
+
 printf '\n\033[1mCuterfish plan\033[0m\n'
 printf '  work directory: %s\n' "$CUTERFISH_WORKDIR"
 printf '  backups:        %s\n' "$CUTERFISH_BACKUP_DIR"
+if (( CUTERFISH_PREBUILT )); then
+    printf '  packages:       pre-built Debian 13 packages (no source build)\n'
+fi
 printf '  features, in order:\n'
 for id in "${SELECTED_ORDER[@]}"; do
     if feature_installed "$id"; then state="installed, will be updated"; else state="new"; fi

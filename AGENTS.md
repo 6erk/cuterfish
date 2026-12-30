@@ -38,5 +38,6 @@ reason belongs in the commit message.
 
 ## Documentation
 
-Public documentation lives in [`docs/`](docs/README.md).
+Public documentation lives in [`README.md`](README.md); `docs/` holds the
+screenshots it uses.
 Component repositories keep only a short README.

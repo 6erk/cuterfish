@@ -1,6 +1,0 @@
-<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-<defs><linearGradient id="g0" x1="32" y1="4" x2="32" y2="60" gradientUnits="userSpaceOnUse"><stop stop-color="#5AB0FF"/><stop offset="1" stop-color="#1D79EE"/></linearGradient></defs>
-<rect x="4" y="4" width="56" height="56" rx="14.5" fill="url(#g0)"/>
-<rect x="4.75" y="4.75" width="54.5" height="54.5" rx="13.75" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1.5"/>
-<path fill-rule="evenodd" clip-rule="evenodd" d="M28.47 15.37L35.53 15.37L35.68 19.95L37.92 20.87L41.26 17.74L46.26 22.74L43.13 26.08L44.05 28.32L48.63 28.47L48.63 35.53L44.05 35.68L43.13 37.92L46.26 41.26L41.26 46.26L37.92 43.13L35.68 44.05L35.53 48.63L28.47 48.63L28.32 44.05L26.08 43.13L22.74 46.26L17.74 41.26L20.87 37.92L19.95 35.68L15.37 35.53L15.37 28.47L19.95 28.32L20.87 26.08L17.74 22.74L22.74 17.74L26.08 20.87L28.32 19.95ZM26.60 32.00A5.40 5.40 0 1 0 37.40 32.00A5.40 5.40 0 1 0 26.60 32.00Z" fill="white" fill-opacity="0.97"/>
-</svg>

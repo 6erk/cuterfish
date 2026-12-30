@@ -78,7 +78,28 @@ WindowVisualController::evaluate(const Window &window, const decoration::WindowV
         return state;
     }
     const auto *root = window.rootSurface();
+    // A tiled window is its cell: its content is clipped to the cell, so a
+    // client that has not resized yet, or that keeps its own size, never
+    // spills over into a neighbour tile.
+    const bool tiled = window.manager() && window.manager()->isTiledWindow(&window);
+    const base::RectF tiledShape(base::Point(), window.bounds().size());
+    const auto setTiledLook = [&] {
+        state.outlinePath = {};
+        state.outlineShape = {};
+        state.shape = {tiledShape, style.radiusFor(tiledShape.size().toSize())};
+        state.clipContent = true;
+        state.drawOutline = true;
+        state.outlineWidthPx = style.outlineWidthPx;
+        state.outlineColor = window.isActive() ? style.activeOutline : style.inactiveOutline;
+        state.highlightColor = style.highlight;
+        if (modalTransient(&window) || !window.isResponsive())
+            state.dimOpacity = style.dimOpacity;
+    };
     if (!window.isDecorated() && root && !root->bodyShape().isEmpty()) {
+        if (tiled) {
+            setTiledLook();
+            return state;
+        }
         const base::Point origin = state.surfaceOrigin;
         state.outlinePath = root->bodyShape().translated(origin.x(), origin.y());
         state.outlineShape = {ui::toBase(state.outlinePath.boundingRect()), 0};
@@ -89,9 +110,14 @@ WindowVisualController::evaluate(const Window &window, const decoration::WindowV
     else
         state.mode = Mode::ServerExterior;
     const auto exterior = window.clientExteriorInsets();
-    state.shape.bounds = state.shape.bounds.adjusted(exterior.left, exterior.top, -exterior.right,
-                                                     -exterior.bottom);
-    state.clipContent = !exterior.isNull();
+    if (tiled) {
+        state.shape.bounds = tiledShape;
+        state.clipContent = true;
+    } else {
+        state.shape.bounds = state.shape.bounds.adjusted(exterior.left, exterior.top, -exterior.right,
+                                                         -exterior.bottom);
+        state.clipContent = !exterior.isNull();
+    }
     if (isRoundedStateType(window.stateType())) {
         state.shape.radius = style.radiusFor(state.shape.bounds.size().toSize());
         state.clipContent = true;

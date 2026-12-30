@@ -504,7 +504,7 @@ private:
     std::map<const Window *, base::Size> m_tilingRequestedSizes;
     // Configure retries for a tiled Wayland client that ignored the cell size.
     std::map<const Window *, int> m_tilingRetries;
-    static constexpr int kMaxTilingRefits = 2;
+    static constexpr int kMaxTilingRefits = 4;
     bool tilingShown(const Window *window) const;
     base::Size tiledContentSize(const Window *window) const;
     base::Rect fittedTilingBounds(const Window *window, const base::Rect &cell,

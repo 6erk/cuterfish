@@ -8,6 +8,12 @@ CUTERFISH_ROOT=$(cd "$FEATURE_DIR/../.." && pwd -P)
 # shellcheck source=../../lib/common.sh
 source "$CUTERFISH_ROOT/lib/common.sh"
 
+if dpkg-query -W -f='${Status}' cutefish-compositor 2>/dev/null | grep -q 'install ok installed'; then
+    info "Spotlight is part of the pre-built cutefish-compositor Debian package; it is not rebuilt or switched off."
+    info "To drop Spotlight on Debian 13, rebuild from source with ./install.sh --from-source."
+    exit 0
+fi
+
 WORKDIR=$CUTERFISH_WORKDIR
 src="$WORKDIR/cutefish-compositor"
 bld="$WORKDIR/build/cutefish-compositor"

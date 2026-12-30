@@ -20,6 +20,21 @@ source "$CUTERFISH_ROOT/lib/common.sh"
 
 (( CUTERFISH_DRY_RUN )) && { info "dry run: would build and install Cutefish Aeri into /usr/local"; exit 0; }
 
+# Debian 13 x86_64: install the pre-built cutefish-aeri package (no cargo build).
+if prebuilt_enabled; then
+    prebuilt_dir=$(prebuilt_ensure)
+    init_root
+    prebuilt_install "$prebuilt_dir" aeri
+    [[ -x /usr/bin/cutefish-aeri ]] || die "The cutefish-aeri package did not install /usr/bin/cutefish-aeri."
+    if [[ -x /usr/local/bin/cuterfish-guard ]]; then
+        as_root /usr/local/bin/cuterfish-guard snapshot /usr/bin/cutefish-aeri \
+            /usr/share/applications/cutefish-aeri.desktop \
+            /usr/share/icons/hicolor/256x256/apps/cutefish-aeri.png >/dev/null 2>&1 || true
+    fi
+    info "Cutefish Aeri installed from the pre-built Debian 13 package: /usr/bin/cutefish-aeri (menu entry: Aeri)."
+    exit 0
+fi
+
 AERI_URL=${CUTEFISH_AERI_URL:-https://github.com/6erk/cutefish-aeri.git}
 INSTALL_DEPS=1
 (( CUTERFISH_SKIP_DEPS )) && INSTALL_DEPS=0
