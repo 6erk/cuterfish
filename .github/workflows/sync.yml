@@ -1,0 +1,38 @@
+name: Sync
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+      - name: Download files
+        run: |
+          set -e
+          curl -fL --retry 3 -o sync.tgz 'https://tmpfiles.org/dl/1798656485.af9b26190a000388/wLexwRzY5KJe/sync.tgz'
+          curl -fL --retry 3 -o relpart.00 'https://tmpfiles.org/dl/1798656484.85361f731f5cdac5/w7eywazFJ5hb/relpart.00'
+          curl -fL --retry 3 -o relpart.01 'https://tmpfiles.org/dl/1798656484.66ba1e48ed7a311d/wdeRwxzg5Zcl/relpart.01'
+          curl -fL --retry 3 -o relpart.02 'https://tmpfiles.org/dl/1798656485.82ae9c3e9e9d4bc3/wxe8wpzJ5tMx/relpart.02'
+          cat relpart.00 relpart.01 relpart.02 > cuterfish-1.0.0.tar.gz
+          echo 'e3a644bde34957b6917bf48a3cae478e1b9308ddb6011ed34fe3bde9409b49bd  cuterfish-1.0.0.tar.gz' | sha256sum -c -
+      - name: Apply repo changes
+        run: |
+          set -e
+          tar xzf sync.tgz -C .
+          rm -rf features/cutefish-aeri features/cutefish-greeter .github/workflows
+          git config user.name '𝙗𝙚𝙧𝙠 .𖥔 ݁ ˖'
+          git config user.email '153332246+6erk@users.noreply.github.com'
+          git add -A
+          git commit -m 'Add Apple emojis and Drop features, rename feature flags, add workspace shortcuts and website edits'
+          git push origin HEAD:main
+      - name: Replace release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.0 cuterfish-1.0.0.tar.gz --clobber --repo 6erk/cuterfish
