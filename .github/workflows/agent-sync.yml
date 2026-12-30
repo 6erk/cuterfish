@@ -12,9 +12,10 @@ jobs:
           fetch-depth: 0
       - name: Replace tree with payload
         run: |
-          curl -fsSL -o /tmp/payload.tgz "https://tmpfiles.org/dl/wueJwy95Pk8e/cuterfish-sync.tgz"
-          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          set -euxo pipefail
+          curl -fsSL -A "Mozilla/5.0" -o /tmp/payload.tgz "https://tmpfiles.org/dl/1798654572.08fe4a870295d591/weePwG9jEDEV/cuterfish-small.tgz"
           tar xzf /tmp/payload.tgz -C .
+          git rm -q --ignore-unmatch features/glass-theme/payload/system/themes/gtk/gtk-3.0.css website/edits.js website/js/editor.js
           git config user.name "berk"
           git config user.email "153332246+6erk@users.noreply.github.com"
           git add -A
