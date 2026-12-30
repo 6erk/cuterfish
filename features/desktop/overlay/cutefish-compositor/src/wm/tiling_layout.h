@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "base/geometry.h"
@@ -45,6 +46,9 @@ class TilingLayout
 {
 public:
     enum class Side { Left, Right, Top, Bottom };
+    // Preferred outer size of a window for the layout's proportions. Empty
+    // falls back to equal shares.
+    using PreferredSize = std::function<base::Size(uint64_t)>;
 
     TilingLayout();
     ~TilingLayout();
@@ -53,18 +57,25 @@ public:
     TilingLayout(const TilingLayout&) = delete;
     TilingLayout& operator=(const TilingLayout&) = delete;
 
-    // The balanced default: equal cells in a grid, the last row holding the
-    // windows that are left and spanning the full width.
-    static TilingLayout defaultFor(const std::vector<uint64_t>& order);
+    // The balanced default: a grid with shares from the windows' preferred
+    // sizes, the last row holding the windows that are left and spanning the
+    // full width.
+    static TilingLayout defaultFor(const std::vector<uint64_t>& order,
+                                   const PreferredSize& preferred = {});
 
-    // A snap shape: `pinned` takes one half of the area at full height (left or
-    // right) and `others` are stacked in equal rows in the other half. With no
-    // others the pinned window has the whole area.
+    // A snap shape: `pinned` takes the full height (left or right) and `others`
+    // are stacked in the other half, with shares from the preferred sizes.
+    // With no others the pinned window has the whole area.
     static TilingLayout sideBySide(uint64_t pinned, const std::vector<uint64_t>& others,
-                                   bool pinnedFirst);
-    // `pinned` takes the top half at full width; `others` share the bottom half
-    // in equal columns. With no others the pinned window has the whole area.
-    static TilingLayout topRow(uint64_t pinned, const std::vector<uint64_t>& others);
+                                   bool pinnedFirst, const PreferredSize& preferred = {});
+    // `pinned` takes the top row at full width; `others` share the bottom row.
+    // With no others the pinned window has the whole area.
+    static TilingLayout topRow(uint64_t pinned, const std::vector<uint64_t>& others,
+                               const PreferredSize& preferred = {});
+
+    // Updates the preferred-size lookup used for new splits and inserts. The
+    // ratios of existing splits stay as they are.
+    void setPreferredSizeLookup(PreferredSize preferred) { m_preferred = std::move(preferred); }
 
     bool empty() const;
     size_t size() const;
@@ -117,11 +128,18 @@ private:
     static bool removeId(std::unique_ptr<Node>& node, uint64_t windowId);
     static void chooseLeaf(Node& node, const base::Rect& rect, int gap, Node** best,
                            base::Rect* bestRect, double* bestArea);
-    static std::unique_ptr<Node> makeEqualSplit(const std::vector<uint64_t>& order, bool horizontal,
-                                                uint64_t& nextSplitId);
+    static std::unique_ptr<Node> makeWeightedSplit(const std::vector<uint64_t>& order,
+                                                   bool horizontal, uint64_t& nextSplitId,
+                                                   const PreferredSize& preferred);
+    static double preferredExtent(uint64_t windowId, bool horizontal,
+                                  const PreferredSize& preferred);
+    static double splitRatio(double firstWeight, double secondWeight);
+    static double rangeWeight(const std::vector<uint64_t>& order, size_t begin, size_t end,
+                              bool horizontal, bool maxOnly, const PreferredSize& preferred);
 
     std::unique_ptr<Node> m_root;
     uint64_t m_nextSplitId = 1;
+    PreferredSize m_preferred;
 };
 
 } // namespace cutefish::wm

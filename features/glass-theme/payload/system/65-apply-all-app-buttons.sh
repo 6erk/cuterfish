@@ -267,6 +267,56 @@ for icon in close minimize maximize restore; do
     install -m 644 "$icon_src" "$user_target"
 done
 
+# Sidebar toggles use the Cutefish panel glyph (rounded square with a chevron,
+# from sidebar-show-symbolic.svg) instead of the GNOME/KDE hamburger. GTK apps
+# ask for sidebar-show-symbolic (also aliased as show-sidebar-symbolic and
+# view-sidebar-symbolic); Qt/KDE apps such as Dolphin ask for show-sidebar.
+sidebar_symbolic="$SYSTEM_THEMES_DIR/gtk/icons/sidebar-show-symbolic.svg"
+for icon in sidebar-show-symbolic show-sidebar-symbolic view-sidebar-symbolic; do
+    as_root install -m 644 "$sidebar_symbolic" "/usr/share/cutefish-enhancements/gtk/icons/$icon.svg"
+    for theme_dir in /usr/share/icons/Cutefish /usr/share/icons/Cutefish-dark; do
+        [[ -d $theme_dir ]] || continue
+        for sub in actions/symbolic actions@2x/symbolic actions@3x/symbolic symbolic/actions; do
+            [[ -d $theme_dir/$sub ]] || continue
+            target="$theme_dir/$sub/$icon.svg"
+            backup_any "$target"
+            as_root install -m 644 "$sidebar_symbolic" "$target"
+        done
+    done
+    target="/usr/share/icons/hicolor/scalable/actions/$icon.svg"
+    backup_any "$target"
+    as_root install -Dm644 "$sidebar_symbolic" "$target"
+    user_target="$TARGET_HOME/.local/share/icons/hicolor/scalable/actions/$icon.svg"
+    backup_any "$user_target"
+    mkdir -p "$(dirname "$user_target")"
+    install -m 644 "$sidebar_symbolic" "$user_target"
+done
+sidebar_symbol="$SYSTEM_THEMES_DIR/gtk/icons/show-sidebar.svg"
+for size in 16 22 24; do
+    target="/usr/share/icons/Cutefish/actions/$size/show-sidebar.svg"
+    backup_any "$target"
+    as_root install -Dm644 "$sidebar_symbol" "$target"
+done
+for theme_dir in /usr/share/icons/Cutefish /usr/share/icons/Cutefish-dark; do
+    [[ -d $theme_dir ]] || continue
+    for sub in actions/symbolic actions@2x/symbolic actions@3x/symbolic symbolic/actions; do
+        [[ -d $theme_dir/$sub ]] || continue
+        target="$theme_dir/$sub/show-sidebar.svg"
+        backup_any "$target"
+        as_root install -m 644 "$sidebar_symbol" "$target"
+    done
+done
+for target in /usr/share/icons/hicolor/scalable/actions/show-sidebar.svg \
+    "$TARGET_HOME/.local/share/icons/hicolor/scalable/actions/show-sidebar.svg"; do
+    backup_any "$target"
+    if [[ $target == "$TARGET_HOME"/* ]]; then
+        mkdir -p "$(dirname "$target")"
+        install -m 644 "$sidebar_symbol" "$target"
+    else
+        as_root install -Dm644 "$sidebar_symbol" "$target"
+    fi
+done
+
 # GTK looks the glyphs up through each theme's icon-theme.cache. A cache built
 # before the glyphs were installed makes GTK show empty header buttons on the
 # desktop (GSETTINGS_BACKEND=keyfile, icon theme Cutefish), so rebuild it now.
@@ -414,6 +464,36 @@ done
 # is active (Cutefish runs with GSETTINGS_BACKEND=keyfile).
 if command -v gsettings >/dev/null 2>&1; then
     GSETTINGS_BACKEND=keyfile gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:' >/dev/null 2>&1 || true
+fi
+
+# GTK 4 reads theme, icon theme, font and button layout through the
+# xdg-desktop-portal Settings interface on Wayland. Cutefish's portal does not
+# implement Settings; xdg-desktop-portal-gtk does (from the keyfile GSettings
+# backend, which has the Cutefish values). Put gtk first for Settings and make
+# sure the gtk portal backend is not masked by an old GNOME-removal step.
+info "Pointing the portal Settings interface at the GTK backend for GTK 4 apps"
+portal_conf=/usr/share/xdg-desktop-portal/cutefish-portals.conf
+if [[ -f $portal_conf ]]; then
+    backup_any "$portal_conf"
+    portal_tmp="$stage/cutefish-portals.conf"
+    cp "$portal_conf" "$portal_tmp"
+    if grep -q '^org\.freedesktop\.impl\.portal\.Settings=' "$portal_tmp"; then
+        sed -i 's|^org\.freedesktop\.impl\.portal\.Settings=.*|org.freedesktop.impl.portal.Settings=gtk;cutefish;|' "$portal_tmp"
+    else
+        printf '\norg.freedesktop.impl.portal.Settings=gtk;cutefish;\n' >> "$portal_tmp"
+    fi
+    as_root install -Dm644 "$portal_tmp" "$portal_conf"
+fi
+gtk_portal_mask="$TARGET_HOME/.config/systemd/user/xdg-desktop-portal-gtk.service"
+if [[ -L $gtk_portal_mask && $(readlink "$gtk_portal_mask") == /dev/null ]]; then
+    backup_any "$gtk_portal_mask"
+    rm -f "$gtk_portal_mask"
+fi
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+    if systemctl --user is-active --quiet xdg-desktop-portal.service 2>/dev/null; then
+        systemctl --user restart xdg-desktop-portal.service >/dev/null 2>&1 || true
+    fi
 fi
 
 # ---------------------------------------------------------------------------

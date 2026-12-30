@@ -5,8 +5,6 @@
   var SHOTS = window.CUTERFISH_SCREENSHOTS || {};
   var RECORDINGS = Array.isArray(window.CUTERFISH_RECORDINGS) ? window.CUTERFISH_RECORDINGS : [];
   var VIDEO_RE = /\.(mp4|webm|ogv|ogg|mov)(\?.*)?$/i;
-  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
   var ICON = {
     prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
     next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
@@ -279,6 +277,7 @@
         media.setAttribute("muted", "");
         media.preload = "metadata";
         media.src = entry.src;
+        media.addEventListener("canplay", syncPlayback);
         if (entry.poster) media.poster = entry.poster;
         media.tabIndex = -1;
         media.setAttribute("aria-label", entry.alt);
@@ -353,7 +352,9 @@
       var active = items[current];
       entries.forEach(function (entry) {
         if (!entry.video) return;
-        if (entry === active && inView && !paused && !reduceMotion && !document.hidden) {
+        if (entry === active && inView && !paused && !document.hidden) {
+          entry.video.muted = true;
+          entry.video.defaultMuted = true;
           var attempt = entry.video.play();
           if (attempt && typeof attempt.catch === "function") attempt.catch(function () {});
         } else if (!entry.video.paused) {
@@ -659,13 +660,15 @@
     function playMotion() {
       if (!motionVideo) return;
       var lightboxOpen = lightbox && !lightbox.hidden;
-      if (motionVisible && !reduceMotion && !document.hidden && !lightboxOpen) {
-        if (motionVideo.paused) {
-          var attempt = motionVideo.play();
-          if (attempt && typeof attempt.catch === "function") attempt.catch(function () {});
-        }
+      if (motionVisible && !document.hidden && !lightboxOpen) {
+        motionVideo.muted = true;
+        motionVideo.defaultMuted = true;
+        var attempt = motionVideo.play();
+        if (attempt && typeof attempt.catch === "function") attempt.catch(function () {});
       }
     }
+
+    if (motionVideo) motionVideo.addEventListener("canplay", playMotion);
 
     function selectMotion(index, autoplay) {
       if (!tabs || !motionVideo || !motionList.length) return;
@@ -686,7 +689,7 @@
         motionCaption.hidden = !item.caption;
       }
       if (motionCount) motionCount.textContent = (motionCurrent + 1) + " / " + motionList.length;
-      if (autoplay && !reduceMotion && motionVisible && !document.hidden) playMotion();
+      if (autoplay && motionVisible && !document.hidden) playMotion();
     }
 
     // Build the tabs from the recordings that edits.js does not hide.

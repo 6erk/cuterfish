@@ -47,9 +47,39 @@ std::unique_ptr<TilingLayout::Node> TilingLayout::makeSplit(std::unique_ptr<Node
     return node;
 }
 
-TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
+double TilingLayout::preferredExtent(uint64_t windowId, bool horizontal,
+                                     const PreferredSize& preferred)
+{
+    if (!preferred)
+        return 1.0;
+    const base::Size size = preferred(windowId);
+    const double extent = horizontal ? double(size.width()) : double(size.height());
+    return extent > 0 ? extent : 1.0;
+}
+
+double TilingLayout::splitRatio(double firstWeight, double secondWeight)
+{
+    if (!(firstWeight > 0) || !(secondWeight > 0))
+        return 0.5;
+    return std::clamp(firstWeight / (firstWeight + secondWeight), 0.2, 0.8);
+}
+
+double TilingLayout::rangeWeight(const std::vector<uint64_t>& order, size_t begin, size_t end,
+                                 bool horizontal, bool maxOnly, const PreferredSize& preferred)
+{
+    double weight = 0.0;
+    for (size_t i = begin; i < end; ++i) {
+        const double extent = preferredExtent(order[i], horizontal, preferred);
+        weight = maxOnly ? std::max(weight, extent) : weight + extent;
+    }
+    return weight > 0 ? weight : 1.0;
+}
+
+TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order,
+                                      const PreferredSize& preferred)
 {
     TilingLayout layout;
+    layout.m_preferred = preferred;
     const size_t count = order.size();
     if (count == 0)
         return layout;
@@ -88,7 +118,8 @@ TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
             const size_t mid = halves(from, to);
             std::unique_ptr<Node> first = buildRow(from, mid);
             std::unique_ptr<Node> second = buildRow(mid, to);
-            const double ratio = double(mid - from) / double(to - from);
+            const double ratio = splitRatio(rangeWeight(order, from, mid, true, false, preferred),
+                                            rangeWeight(order, mid, to, true, false, preferred));
             return makeSplit(std::move(first), std::move(second), true, ratio,
                              layout.m_nextSplitId++);
         };
@@ -103,7 +134,11 @@ TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
         const size_t mid = halves(from, to);
         std::unique_ptr<Node> first = buildRows(from, mid);
         std::unique_ptr<Node> second = buildRows(mid, to);
-        const double ratio = double(mid - from) / double(to - from);
+        const double firstWeight = rangeWeight(order, from * cols,
+                                               std::min(count, mid * cols), false, true, preferred);
+        const double secondWeight = rangeWeight(order, mid * cols,
+                                                std::min(count, to * cols), false, true, preferred);
+        const double ratio = splitRatio(firstWeight, secondWeight);
         return makeSplit(std::move(first), std::move(second), false, ratio,
                          layout.m_nextSplitId++);
     };
@@ -112,46 +147,67 @@ TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
     return layout;
 }
 
-std::unique_ptr<TilingLayout::Node> TilingLayout::makeEqualSplit(const std::vector<uint64_t>& order,
-                                                               bool horizontal,
-                                                               uint64_t& nextSplitId)
+std::unique_ptr<TilingLayout::Node> TilingLayout::makeWeightedSplit(const std::vector<uint64_t>& order,
+                                                                  bool horizontal,
+                                                                  uint64_t& nextSplitId,
+                                                                  const PreferredSize& preferred)
 {
-    std::unique_ptr<Node> node = makeLeaf(order.back());
-    for (size_t i = order.size() - 1; i > 0; --i) {
-        const size_t total = order.size() - i + 1;
-        node = makeSplit(makeLeaf(order[i - 1]), std::move(node), horizontal, 1.0 / double(total),
-                         nextSplitId++);
-    }
-    return node;
+    if (order.size() == 1)
+        return makeLeaf(order.front());
+    const size_t mid = order.size() / 2;
+    const std::vector<uint64_t> firstOrder(order.begin(), order.begin() + mid);
+    const std::vector<uint64_t> secondOrder(order.begin() + mid, order.end());
+    std::unique_ptr<Node> first = makeWeightedSplit(firstOrder, horizontal, nextSplitId, preferred);
+    std::unique_ptr<Node> second = makeWeightedSplit(secondOrder, horizontal, nextSplitId, preferred);
+    const double ratio = splitRatio(
+            rangeWeight(order, 0, mid, horizontal, false, preferred),
+            rangeWeight(order, mid, order.size(), horizontal, false, preferred));
+    return makeSplit(std::move(first), std::move(second), horizontal, ratio, nextSplitId++);
 }
 
 TilingLayout TilingLayout::sideBySide(uint64_t pinned, const std::vector<uint64_t>& others,
-                                      bool pinnedFirst)
+                                      bool pinnedFirst, const PreferredSize& preferred)
 {
     TilingLayout layout;
+    layout.m_preferred = preferred;
     if (others.empty()) {
         layout.m_root = makeLeaf(pinned);
         return layout;
     }
+    const double pinnedWidth = preferredExtent(pinned, true, preferred);
+    double othersWidth = 0.0;
+    for (uint64_t id : others)
+        othersWidth = std::max(othersWidth, preferredExtent(id, true, preferred));
     std::unique_ptr<Node> pinnedNode = makeLeaf(pinned);
-    std::unique_ptr<Node> othersNode = makeEqualSplit(others, false, layout.m_nextSplitId);
+    std::unique_ptr<Node> othersNode = makeWeightedSplit(others, false, layout.m_nextSplitId,
+                                                         preferred);
     const uint64_t splitId = layout.allocateSplitId();
+    const double ratio = pinnedFirst ? splitRatio(pinnedWidth, othersWidth)
+                                     : splitRatio(othersWidth, pinnedWidth);
     layout.m_root = pinnedFirst
-            ? makeSplit(std::move(pinnedNode), std::move(othersNode), true, 0.5, splitId)
-            : makeSplit(std::move(othersNode), std::move(pinnedNode), true, 0.5, splitId);
+            ? makeSplit(std::move(pinnedNode), std::move(othersNode), true, ratio, splitId)
+            : makeSplit(std::move(othersNode), std::move(pinnedNode), true, ratio, splitId);
     return layout;
 }
 
-TilingLayout TilingLayout::topRow(uint64_t pinned, const std::vector<uint64_t>& others)
+TilingLayout TilingLayout::topRow(uint64_t pinned, const std::vector<uint64_t>& others,
+                                  const PreferredSize& preferred)
 {
     TilingLayout layout;
+    layout.m_preferred = preferred;
     if (others.empty()) {
         layout.m_root = makeLeaf(pinned);
         return layout;
     }
-    std::unique_ptr<Node> othersNode = makeEqualSplit(others, true, layout.m_nextSplitId);
+    const double pinnedHeight = preferredExtent(pinned, false, preferred);
+    double othersHeight = 0.0;
+    for (uint64_t id : others)
+        othersHeight = std::max(othersHeight, preferredExtent(id, false, preferred));
+    std::unique_ptr<Node> othersNode = makeWeightedSplit(others, true, layout.m_nextSplitId,
+                                                         preferred);
     const uint64_t splitId = layout.allocateSplitId();
-    layout.m_root = makeSplit(makeLeaf(pinned), std::move(othersNode), false, 0.5, splitId);
+    layout.m_root = makeSplit(makeLeaf(pinned), std::move(othersNode), false,
+                              splitRatio(pinnedHeight, othersHeight), splitId);
     return layout;
 }
 
@@ -422,10 +478,13 @@ bool TilingLayout::insert(uint64_t windowId)
         return false;
     // The leaf becomes the first child of a new split along its longer side.
     const uint64_t existing = leaf->windowId;
+    const bool horizontal = leafRect.width() >= leafRect.height();
+    const double existingWeight = preferredExtent(existing, horizontal, m_preferred);
+    const double newWeight = preferredExtent(windowId, horizontal, m_preferred);
     leaf->leaf = false;
     leaf->windowId = 0;
-    leaf->horizontal = leafRect.width() >= leafRect.height();
-    leaf->ratio = 0.5;
+    leaf->horizontal = horizontal;
+    leaf->ratio = splitRatio(existingWeight, newWeight);
     leaf->splitId = allocateSplitId();
     leaf->first = makeLeaf(existing);
     leaf->second = makeLeaf(windowId);
@@ -443,10 +502,13 @@ bool TilingLayout::moveBeside(uint64_t moved, uint64_t target, Side side)
         return false;
     const bool horizontal = side == Side::Left || side == Side::Right;
     const bool before = side == Side::Left || side == Side::Top;
+    const double movedWeight = preferredExtent(moved, horizontal, m_preferred);
+    const double targetWeight = preferredExtent(target, horizontal, m_preferred);
     leaf->leaf = false;
     leaf->windowId = 0;
     leaf->horizontal = horizontal;
-    leaf->ratio = 0.5;
+    leaf->ratio = before ? splitRatio(movedWeight, targetWeight)
+                         : splitRatio(targetWeight, movedWeight);
     leaf->splitId = allocateSplitId();
     if (before) {
         leaf->first = makeLeaf(moved);

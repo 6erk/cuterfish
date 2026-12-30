@@ -124,7 +124,7 @@ bool takesInputAt(const Window &window, const base::PointF &location)
 }
 
 // Maps an output location into the window's own coordinates: for a tiled
-// window scaled into its cell the inverse of its per-axis tiling scale about
+// window scaled into its cell the inverse of its uniform tiling scale about
 // the bounds' top-left corner, as the input hit test does.
 base::PointF tilingLocation(const Window &window, const base::PointF &location)
 {
@@ -137,15 +137,16 @@ base::PointF tilingLocation(const Window &window, const base::PointF &location)
                         origin.y() + (location.y() - origin.y()) / scale.height());
 }
 
-// A client that keeps its own size is scaled to fill its exact cell on each
-// axis, so every tile covers the same rectangle and no content is cut off.
-// Clients that accept the cell size keep scale 1 and are never scaled.
+// A client that keeps its own size is scaled uniformly to fit its cell, with
+// the same factor on both axes: no content is stretched or squashed. Clients
+// that accept the cell size keep scale 1 and are never scaled.
 base::SizeF tilingFitScale(const base::Rect &cell, const base::Rect &bounds)
 {
     if (bounds.isEmpty() || cell.isEmpty())
         return base::SizeF(1, 1);
-    return base::SizeF(double(cell.width()) / double(bounds.width()),
-                       double(cell.height()) / double(bounds.height()));
+    const double scale = std::min(double(cell.width()) / double(bounds.width()),
+                                  double(cell.height()) / double(bounds.height()));
+    return base::SizeF(scale, scale);
 }
 
 } // namespace
@@ -591,6 +592,7 @@ void WindowManager::setTilingEnabled(bool enabled)
         m_tilingContentSizes.clear();
         m_tilingRequestedSizes.clear();
         m_tilingRetries.clear();
+        m_tilingPreferredSizes.clear();
     }
     m_tilingEnabled = enabled;
     tilingEnabledChanged();
@@ -663,6 +665,22 @@ void WindowManager::updateTiling()
                         == m_tilingOrder.end())
                 m_tilingOrder.push_back(window->id());
         }
+        // Capture each window's own size the first time it joins the grid; a
+        // window without one falls back to its minimum outer size.
+        for (Window *window : m_stackingOrder) {
+            if (!gridIds.contains(window->id())
+                || m_tilingPreferredSizes.contains(window->id()))
+                continue;
+            const base::Size minimum = window->minimumOuterSize();
+            base::Size preferred = window->bounds().size();
+            if (window->stateType() != WindowStateType::Normal || preferred.isEmpty())
+                preferred = minimum;
+            else
+                preferred = preferred.expandedTo(minimum);
+            if (preferred.isEmpty())
+                preferred = base::Size(320, 240);
+            m_tilingPreferredSizes[window->id()] = preferred;
+        }
     }
 
     // Windows of one output share a layout; outputs are kept in the order met.
@@ -708,10 +726,14 @@ void WindowManager::updateTiling()
         m_tilingContentSizes.clear();
         m_tilingRequestedSizes.clear();
         m_tilingRetries.clear();
+        m_tilingPreferredSizes.clear();
         m_tilingLayouts.clear();
         return;
     }
 
+    const TilingLayout::PreferredSize preferred = [this](uint64_t id) {
+        return tilingPreferredSize(windowById(id));
+    };
     std::vector<OutputTiling> layouts;
     for (auto &[output, members] : groups) {
         OutputTiling tiling;
@@ -723,10 +745,11 @@ void WindowManager::updateTiling()
             }
         }
         if (!tiling.custom) {
-            tiling.layout = TilingLayout::defaultFor(members);
+            tiling.layout = TilingLayout::defaultFor(members, preferred);
         } else {
             // A custom layout keeps its shape: closed windows leave their leaf,
             // new windows join beside the largest tile.
+            tiling.layout.setPreferredSizeLookup(preferred);
             const std::set<uint64_t> wanted(members.begin(), members.end());
             for (uint64_t id : tiling.layout.ids()) {
                 if (!wanted.contains(id))
@@ -738,7 +761,7 @@ void WindowManager::updateTiling()
             }
             if (tiling.layout.empty()) {
                 tiling.custom = false;
-                tiling.layout = TilingLayout::defaultFor(members);
+                tiling.layout = TilingLayout::defaultFor(members, preferred);
             }
         }
         if (tiling.layout.empty())
@@ -782,6 +805,8 @@ void WindowManager::updateTiling()
                   [this](const auto &entry) { return !m_tilingCells.contains(entry.first); });
     std::erase_if(m_tilingRetries,
                   [this](const auto &entry) { return !m_tilingCells.contains(entry.first); });
+    std::erase_if(m_tilingPreferredSizes,
+                  [&gridIds](const auto &entry) { return !gridIds.contains(entry.first); });
     for (Window *window : m_stackingOrder) {
         if (m_tilingCells.contains(window))
             continue;
@@ -813,6 +838,17 @@ base::Size WindowManager::tiledContentSize(const Window *window) const
     return base::Size(std::max(1, size.width()), std::max(1, size.height()));
 }
 
+base::Size WindowManager::tilingPreferredSize(const Window *window) const
+{
+    if (!window)
+        return base::Size();
+    const auto it = m_tilingPreferredSizes.find(window->id());
+    if (it != m_tilingPreferredSizes.end() && !it->second.isEmpty())
+        return it->second;
+    const base::Size minimum = window->minimumOuterSize();
+    return minimum.isEmpty() ? base::Size(320, 240) : minimum;
+}
+
 static bool tilingSizeAllowed(const Window &window, const base::Size &size)
 {
     const base::Size minimum = window.minimumSize();
@@ -833,9 +869,15 @@ base::Rect WindowManager::fittedTilingBounds(const Window *window, const base::R
     const base::Size natural = frames.outset(contentSize);
     if (natural.width() <= 0 || natural.height() <= 0 || natural == cell.size())
         return cell;
-    // The natural window sits at the cell's top-left; the per-axis scale drawn
-    // about that corner makes its presented rect exactly the cell.
-    return base::Rect(cell.x(), cell.y(), natural.width(), natural.height());
+    // The natural window is drawn scaled uniformly about its top-left corner;
+    // offset that corner so the fitted result is centered in the cell.
+    const base::Rect naturalRect(cell.x(), cell.y(), natural.width(), natural.height());
+    const base::SizeF scale = tilingFitScale(cell, naturalRect);
+    const int drawnWidth = base::roundToInt(double(natural.width()) * scale.width());
+    const int drawnHeight = base::roundToInt(double(natural.height()) * scale.height());
+    const int x = cell.x() + (cell.width() - drawnWidth) / 2;
+    const int y = cell.y() + (cell.height() - drawnHeight) / 2;
+    return base::Rect(x, y, natural.width(), natural.height());
 }
 
 void WindowManager::fitTiledWindow(Window *window, const base::Rect &cell,
@@ -867,7 +909,17 @@ bool WindowManager::onTiledWindowContentResized(Window *window, const base::Size
     if (!shell)
         return true;
     const base::Size desired = window->frameInsets().inset(cell->second.size());
-    if (desired.isEmpty() || contentSize == desired || !tilingSizeAllowed(*window, desired))
+    if (!desired.isEmpty() && !tilingSizeAllowed(*window, desired)) {
+        // The cell is smaller than the app allows: its committed size is what
+        // it needs, so remember that for the layout proportions.
+        const base::Size needed = window->frameInsets().outset(contentSize);
+        const auto pref = m_tilingPreferredSizes.find(window->id());
+        if (!needed.isEmpty()
+            && (pref == m_tilingPreferredSizes.end() || pref->second != needed))
+            m_tilingPreferredSizes[window->id()] = needed;
+        return true;
+    }
+    if (desired.isEmpty() || contentSize == desired)
         return true;
     int &retries = m_tilingRetries[window];
     if (retries >= kMaxTilingRefits)
@@ -975,6 +1027,9 @@ bool WindowManager::dropTiledWindow(Window *dragged, const TilingDropTarget &tar
     for (OutputTiling &tiling : m_tilingLayouts) {
         if (!tiling.layout.contains(dragged->id()) || !tiling.layout.contains(target.windowId))
             continue;
+        tiling.layout.setPreferredSizeLookup([this](uint64_t id) {
+            return tilingPreferredSize(windowById(id));
+        });
         bool ok = false;
         switch (target.zone) {
         case TilingDropTarget::Zone::Center:
@@ -1086,9 +1141,13 @@ bool WindowManager::snapTiledWindow(Window *window, SnapType type)
         if (other && tilingShown(other))
             others.push_back(id);
     }
+    const TilingLayout::PreferredSize preferred = [this](uint64_t id) {
+        return tilingPreferredSize(windowById(id));
+    };
     TilingLayout next = type == SnapType::Maximize
-            ? TilingLayout::topRow(window->id(), others)
-            : TilingLayout::sideBySide(window->id(), others, type == SnapType::Primary);
+            ? TilingLayout::topRow(window->id(), others, preferred)
+            : TilingLayout::sideBySide(window->id(), others, type == SnapType::Primary,
+                                       preferred);
     target->layout = std::move(next);
     target->custom = true;
     if (window->stateType() != WindowStateType::Normal)

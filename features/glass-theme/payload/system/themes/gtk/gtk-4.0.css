@@ -1,9 +1,18 @@
 /* Cutefish look for GTK 4 and libadwaita apps.
    Every colour is a named colour (window_bg_color, view_bg_color, card_*,
-   popover_*, accent_*, cf_plate_*, ...). The Cutefish palette is written by
-   cutefish-services to ~/.config/cutefish/gtk-colors.css and imported by
-   ~/.config/gtk-4.0/gtk.css before this file, so light mode, dark mode and
-   the accent colour of the Appearance settings reach every rule. */
+   sidebar_*, popover_*, accent_*, cf_*). The Cutefish palette is written by
+   cutefish-services to ~/.config/cutefish/gtk-colors.css and imported before
+   this file, so light mode, dark mode and the accent colour of the Appearance
+   settings reach every rule.
+
+   Design rules (Cutefish 1.0):
+   - No separate title bar: the app's own header row sits on the window
+     background, with the round window buttons inline at the top left.
+   - Window buttons are Cutefish glass plates: 22 px, 6 px apart, dark glass in
+     dark mode, white glyphs (close, minimize, maximize on the left).
+   - The app name is not printed in the header; the content carries the title.
+   - 18 px window corners, 16 px cards, 12 px controls, pill buttons/fields,
+     one blue accent for selection, switches, focus rings and primary actions. */
 
 /* ---------------------------------------------------------------- windows */
 
@@ -15,60 +24,102 @@ window.background {
 window.csd,
 window.csd > contents,
 window.solid-csd {
-  border-radius: 14px;
+  border-radius: 18px;
+  background-color: @window_bg_color;
+}
+
+window.maximized,
+window.maximized > contents,
+window.fullscreen,
+window.fullscreen > contents {
+  border-radius: 0;
+}
+
+window.tiled,
+window.tiled > contents {
+  border-radius: 12px;
 }
 
 window.csd > contents > box > headerbar:first-child,
 window.csd > box > headerbar:first-child,
-window.csd > contents > headerbar:first-child {
-  border-radius: 14px 14px 0 0;
+window.csd > contents > headerbar:first-child,
+window.csd > contents > toolbarview > headerbar:first-child {
+  border-radius: 18px 18px 0 0;
+}
+
+window.maximized headerbar:first-child,
+window.fullscreen headerbar:first-child {
+  border-radius: 0;
 }
 
 window.dialog,
 window.dialog > contents,
-dialog > contents {
+window.dialog > contents > toolbarview,
+window.dialog > contents > box,
+dialog > contents,
+messagedialog > contents {
   background-color: @dialog_bg_color;
   color: @dialog_fg_color;
+  border-radius: 18px;
+}
+
+window.dialog headerbar {
+  background-color: transparent;
 }
 
 /* ------------------------------------------------------------- header bar */
 
 headerbar {
-  min-height: 40px;
-  padding: 0 6px;
-  border-radius: 14px 14px 0 0;
+  min-height: 44px;
+  padding: 0 8px;
+  margin: 0;
   border: none;
-  color: @headerbar_fg_color;
-  background-color: @headerbar_bg_color;
-  background-image: linear-gradient(to bottom, @cf_header_tint_top, @cf_header_tint_bottom);
-  box-shadow: inset 0 -1px 0 @headerbar_border_color;
+  border-radius: 18px 18px 0 0;
+  color: @window_fg_color;
+  background-color: @window_bg_color;
+  background-image: none;
+  box-shadow: none;
   text-shadow: none;
 }
 
 headerbar:backdrop {
-  color: @headerbar_fg_color;
-  background-color: @headerbar_backdrop_color;
-  background-image: linear-gradient(to bottom, @cf_header_tint_top, @cf_header_tint_bottom);
-  box-shadow: inset 0 -1px 0 @headerbar_border_color;
+  color: alpha(@window_fg_color, 0.78);
+  background-color: @window_bg_color;
+  background-image: none;
+  box-shadow: none;
 }
 
-headerbar .title,
+/* No titlebar text: the app name is not printed next to window buttons. */
 headerbar windowtitle,
 headerbar windowtitle > .title,
+headerbar .title,
 headerbar label.title {
-  color: @headerbar_fg_color;
+  opacity: 0;
+  color: @window_fg_color;
   font-weight: 600;
   text-shadow: none;
 }
 
+window.dialog headerbar windowtitle,
+window.dialog headerbar windowtitle > .title,
+window.dialog headerbar .title,
+window.dialog headerbar label.title,
+messagedialog headerbar windowtitle,
+messagedialog headerbar .title {
+  opacity: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+
 headerbar .subtitle,
 headerbar windowtitle > .subtitle {
-  color: alpha(@headerbar_fg_color, 0.55);
-  font-size: smaller;
+  opacity: 0;
+  color: alpha(@window_fg_color, 0.58);
+  font-size: 12px;
 }
 
 headerbar separator:not(.sidebar) {
-  background-color: alpha(@headerbar_fg_color, 0.12);
+  background-color: alpha(@window_fg_color, 0.08);
   min-width: 1px;
   min-height: 1px;
 }
@@ -76,83 +127,64 @@ headerbar separator:not(.sidebar) {
 headerbar windowcontrols,
 headerbar windowcontrols.start,
 headerbar windowcontrols.end {
-  margin: 0 2px;
+  margin: 0 4px 0 2px;
+  padding: 0;
   border-spacing: 6px;
 }
 
-/* Header buttons (search, menus, sidebar toggles, path bar): Cutefish pills. */
-headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):not(.flat),
-headerbar menubutton > button,
-headerbar splitbutton > button,
-headerbar dropdown > button {
-  min-height: 24px;
-  margin: 6px 4px;
-  padding: 3px 10px;
-  border: 1px solid @card_shade_color;
-  border-radius: 10px;
-  background-image: none;
-  background-color: alpha(@window_bg_color, 0.55);
-  box-shadow: none;
-  color: @headerbar_fg_color;
-  text-shadow: none;
-  -gtk-icon-shadow: none;
-}
-
-headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):not(.flat):hover,
-headerbar menubutton > button:hover,
-headerbar splitbutton > button:hover,
-headerbar dropdown > button:hover {
-  background-color: alpha(@headerbar_fg_color, 0.10);
-  border-color: alpha(@accent_bg_color, 0.40);
-}
-
-headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):not(.flat):active,
-headerbar button:not(.titlebutton):not(.close):not(.minimize):not(.maximize):not(.flat):checked,
-headerbar menubutton > button:active,
-headerbar menubutton > button:checked,
-headerbar dropdown > button:active,
-headerbar dropdown > button:checked {
-  background-color: alpha(@headerbar_fg_color, 0.16);
-  box-shadow: inset 0 1px 2px alpha(#000000, 0.12);
-}
-
-headerbar button:disabled {
-  color: alpha(@headerbar_fg_color, 0.45);
-}
-
+/* Search and path fields in the header: 34 px pill, soft fill, accent focus. */
 headerbar entry,
 headerbar spinbutton,
-headerbar searchentry {
-  border-radius: 10px;
-  background-color: alpha(@view_bg_color, 0.75);
-  color: @view_fg_color;
-  box-shadow: inset 0 0 0 1px @card_shade_color;
+headerbar searchentry,
+headerbar searchbar entry {
+  min-height: 34px;
+  padding: 0 12px;
+  margin: 4px 4px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.08);
+  background-image: none;
+  color: @window_fg_color;
+  box-shadow: none;
+  text-shadow: none;
 }
 
 headerbar entry:focus-within,
-headerbar searchentry:focus-within {
-  box-shadow: inset 0 0 0 1px @accent_bg_color;
+headerbar entry:focus,
+headerbar spinbutton:focus-within,
+headerbar searchentry:focus-within,
+headerbar searchentry:focus {
+  background-color: @view_bg_color;
+  box-shadow: inset 0 0 0 1.5px @accent_bg_color;
 }
 
-/* Round plate window controls, as in the Cutefish apps (toolkit
-   src/ui/window_controls.cpp): dark glass circle, glyph from the theme. */
+headerbar entry > text > placeholder {
+  color: alpha(@window_fg_color, 0.48);
+}
+
+/* Cutefish window controls. The buttons keep the app's own header and are
+   drawn as 22 px dark glass plates with the toolkit's glyphs (installed in
+   the Cutefish/hicolor icon themes, recoloured to the button colour). */
+window headerbar windowcontrols > button,
+window headerbar windowcontrols > button.close,
+window headerbar windowcontrols > button.minimize,
+window headerbar windowcontrols > button.maximize,
 windowcontrols > button,
 headerbar windowcontrols > button,
 windowcontrols > button.close,
 windowcontrols > button.minimize,
-windowcontrols > button.maximize,
-headerbar windowcontrols > button.close,
-headerbar windowcontrols > button.minimize,
-headerbar windowcontrols > button.maximize {
-  min-width: 24px;
-  min-height: 24px;
+windowcontrols > button.maximize {
+  min-width: 22px;
+  min-height: 22px;
   padding: 0;
   margin: 0;
   border: none;
   border-radius: 999px;
   color: @cf_plate_glyph;
+  -gtk-icon-size: 14px;
   -gtk-icon-shadow: none;
   text-shadow: none;
+  outline: none;
   box-shadow: inset 0 0 0 0.5px @cf_plate_line, 0 1.32px 4.4px @cf_plate_shadow;
   background-color: transparent;
   background-image:
@@ -166,6 +198,7 @@ headerbar windowcontrols > button.maximize {
     linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
 }
 
+window headerbar windowcontrols > button > image,
 windowcontrols > button > image,
 headerbar windowcontrols > button > image {
   min-width: 14px;
@@ -181,14 +214,12 @@ headerbar windowcontrols > button > image {
   color: inherit;
 }
 
+window headerbar windowcontrols > button:hover,
 windowcontrols > button:hover,
-headerbar windowcontrols > button:hover,
-windowcontrols > button.close:hover,
-windowcontrols > button.minimize:hover,
-windowcontrols > button.maximize:hover {
+headerbar windowcontrols > button:hover {
   color: @cf_plate_glyph;
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line, inset 0 0 0 999px alpha(#ffffff, 0.06);
   background-image:
-    linear-gradient(to bottom, alpha(@window_fg_color, 0.10), alpha(@window_fg_color, 0.10)),
     radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, alpha(#ffffff, 0) 70%),
     linear-gradient(to bottom, @cf_plate_lift 0%, alpha(#ffffff, 0) 42%),
     linear-gradient(to bottom,
@@ -199,14 +230,12 @@ windowcontrols > button.maximize:hover {
     linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
 }
 
+window headerbar windowcontrols > button:active,
 windowcontrols > button:active,
-headerbar windowcontrols > button:active,
-windowcontrols > button.close:active,
-windowcontrols > button.minimize:active,
-windowcontrols > button.maximize:active {
+headerbar windowcontrols > button:active {
   color: @cf_plate_glyph;
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line, inset 0 0 0 999px alpha(#000000, 0.14);
   background-image:
-    linear-gradient(to bottom, alpha(#000000, 0.18), alpha(#000000, 0.18)),
     radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, alpha(#ffffff, 0) 70%),
     linear-gradient(to bottom, @cf_plate_lift 0%, alpha(#ffffff, 0) 42%),
     linear-gradient(to bottom,
@@ -217,9 +246,13 @@ windowcontrols > button.maximize:active {
     linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
 }
 
+window headerbar windowcontrols > button:backdrop,
 windowcontrols > button:backdrop,
-headerbar windowcontrols > button:backdrop,
-windowcontrols > button:backdrop > image,
+headerbar windowcontrols > button:backdrop {
+  color: @cf_plate_glyph_backdrop;
+}
+
+window headerbar windowcontrols > button:backdrop > image,
 headerbar windowcontrols > button:backdrop > image {
   color: @cf_plate_glyph_backdrop;
 }
@@ -227,287 +260,965 @@ headerbar windowcontrols > button:backdrop > image {
 /* ----------------------------------------------------------------- buttons */
 
 button {
-  border-radius: 8px;
+  min-height: 32px;
+  padding: 5px 14px;
+  border: none;
+  border-radius: 12px;
+  background-color: alpha(@window_fg_color, 0.08);
+  background-image: none;
+  color: @window_fg_color;
+  font-weight: 500;
+  box-shadow: none;
   text-shadow: none;
   -gtk-icon-shadow: none;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+button:hover {
+  background-color: alpha(@window_fg_color, 0.13);
+}
+
+button:active,
+button:checked,
+button:checked:hover {
+  background-color: alpha(@window_fg_color, 0.18);
+  box-shadow: none;
+}
+
+button:disabled {
+  background-color: alpha(@window_fg_color, 0.04);
+  color: alpha(@window_fg_color, 0.38);
+}
+
+button.flat,
+button.flat:hover,
+button.flat:active {
+  background-color: transparent;
+}
+
+button.flat:hover,
+button.image-button:hover,
+button.circular:hover {
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+button.flat:active,
+button.flat:checked,
+button.image-button:active,
+button.image-button:checked,
+button.circular:active,
+button.circular:checked {
+  background-color: alpha(@window_fg_color, 0.14);
+}
+
+button.image-button,
+button.circular {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+button.circular {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+button.pill {
+  border-radius: 999px;
+  padding-left: 18px;
+  padding-right: 18px;
 }
 
 button.suggested-action {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
-  border-color: transparent;
+}
+
+button.suggested-action:hover {
+  background-color: @accent_bg_color;
+  box-shadow: inset 0 0 0 999px alpha(#ffffff, 0.10);
+}
+
+button.suggested-action:active {
+  background-color: @accent_bg_color;
+  box-shadow: inset 0 0 0 999px alpha(#000000, 0.12);
 }
 
 button.destructive-action {
   background-color: @destructive_bg_color;
   color: @destructive_fg_color;
-  border-color: transparent;
 }
 
-button.circular {
-  border-radius: 999px;
+button.destructive-action:hover {
+  background-color: @destructive_bg_color;
+  box-shadow: inset 0 0 0 999px alpha(#ffffff, 0.10);
 }
 
-button.pill {
-  border-radius: 999px;
+button.destructive-action:active {
+  background-color: @destructive_bg_color;
+  box-shadow: inset 0 0 0 999px alpha(#000000, 0.12);
 }
 
-/* ------------------------------------------------------- entries and text */
+button.text-button.flat {
+  padding: 5px 10px;
+}
+
+button.link {
+  min-height: 0;
+  padding: 0;
+  background-color: transparent;
+  color: @accent_color;
+  font-weight: 500;
+}
+
+button.link:hover {
+  background-color: transparent;
+  color: @accent_color;
+  text-decoration: underline;
+}
+
+/* Segmented controls, linked groups and toggles. */
+.linked > button,
+.linked > menubutton > button,
+.linked > dropdown > button,
+.linked > colorbutton > button,
+.linked > entry,
+.linked > combobox > box > button {
+  border-radius: 0;
+  margin-left: 0;
+  margin-right: 0;
+  box-shadow: none;
+}
+
+.linked > button:first-child,
+.linked > menubutton:first-child > button,
+.linked > dropdown:first-child > button,
+.linked > entry:first-child,
+.linked > combobox:first-child > box > button {
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+}
+
+.linked > button:last-child,
+.linked > menubutton:last-child > button,
+.linked > dropdown:last-child > button,
+.linked > entry:last-child,
+.linked > combobox:last-child > box > button {
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.linked > button:only-child,
+.linked > menubutton:only-child > button,
+.linked > dropdown:only-child > button,
+.linked > entry:only-child,
+.linked > combobox:only-child > box > button {
+  border-radius: 12px;
+}
+
+.linked > button + button,
+.linked > menubutton + menubutton > button,
+.linked > dropdown + dropdown > button,
+.linked > button + menubutton > button {
+  box-shadow: inset 1px 0 0 alpha(@window_fg_color, 0.08);
+}
+
+.linked > spinbutton {
+  border-radius: 12px;
+}
+
+/* ----------------------------------------------------------------- fields */
 
 entry,
-text,
+searchentry,
 spinbutton,
-searchentry {
-  border-radius: 10px;
-}
-
-entry {
+textview {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 12px;
   background-color: @view_bg_color;
+  background-image: none;
   color: @view_fg_color;
-  box-shadow: inset 0 0 0 1px @card_shade_color;
+  box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.10);
+  text-shadow: none;
+  transition: box-shadow 120ms ease-out, background-color 120ms ease-out;
 }
 
-entry:focus-within {
-  box-shadow: inset 0 0 0 1px @accent_bg_color, 0 0 0 1px alpha(@accent_bg_color, 0.35);
+entry:hover,
+spinbutton:hover {
+  box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.16);
 }
 
-entry:disabled {
-  background-color: alpha(@view_bg_color, 0.5);
-  color: alpha(@view_fg_color, 0.45);
+entry:focus,
+entry:focus-within,
+spinbutton:focus,
+spinbutton:focus-within {
+  background-color: @view_bg_color;
+  box-shadow: inset 0 0 0 2px @accent_bg_color;
 }
 
-entry > text > placeholder {
-  color: alpha(@view_fg_color, 0.45);
+entry:disabled,
+spinbutton:disabled {
+  background-color: alpha(@view_bg_color, 0.55);
+  color: alpha(@window_fg_color, 0.38);
+  box-shadow: none;
 }
 
-selection,
-label selection,
+entry > text > placeholder,
+entry > placeholder {
+  color: alpha(@window_fg_color, 0.45);
+}
+
+entry > image,
+entry > text > image {
+  color: alpha(@window_fg_color, 0.55);
+}
+
+entry.error {
+  box-shadow: inset 0 0 0 2px @error_color;
+}
+
+entry.warning {
+  box-shadow: inset 0 0 0 2px @warning_color;
+}
+
+entry selection,
+textview > text > selection,
 text selection,
-textview > text > selection {
+label selection {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
 }
 
-/* --------------------------------------------------------- switches, checks */
+textview {
+  padding: 8px;
+  background-color: @view_bg_color;
+  color: @view_fg_color;
+}
+
+textview > border {
+  border: none;
+  background-color: transparent;
+}
+
+spinbutton > button {
+  min-width: 28px;
+  min-height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: transparent;
+  color: alpha(@window_fg_color, 0.70);
+}
+
+spinbutton > button:hover {
+  background-color: alpha(@window_fg_color, 0.08);
+  color: @window_fg_color;
+}
+
+dropdown > button,
+dropdown > button.flat,
+combobox > box > button.combo {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 10px;
+  background-color: alpha(@window_fg_color, 0.08);
+  color: @window_fg_color;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+dropdown > button:hover,
+combobox > box > button.combo:hover {
+  background-color: alpha(@window_fg_color, 0.13);
+}
+
+dropdown arrow,
+combobox arrow {
+  min-width: 12px;
+  min-height: 12px;
+  color: alpha(@window_fg_color, 0.60);
+}
+
+dropdown > popover > contents {
+  min-width: 160px;
+}
+
+/* ---------------------------------------------------- checks, radios, switches */
+
+check,
+radio,
+checkbutton > check,
+radiobutton > radio {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  margin: 0 2px;
+  border: none;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: inset 0 0 0 1.5px alpha(@window_fg_color, 0.32);
+  color: transparent;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+check,
+checkbutton > check {
+  border-radius: 6px;
+}
+
+radio,
+radiobutton > radio {
+  border-radius: 999px;
+}
+
+check:hover,
+radio:hover,
+checkbutton > check:hover,
+radiobutton > radio:hover {
+  box-shadow: inset 0 0 0 1.5px alpha(@accent_bg_color, 0.70);
+}
+
+check:checked,
+check:indeterminate,
+radio:checked,
+checkbutton > check:checked,
+checkbutton > check:indeterminate,
+radiobutton > radio:checked {
+  background-color: @accent_bg_color;
+  box-shadow: inset 0 0 0 1.5px @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+check:disabled,
+radio:disabled,
+checkbutton > check:disabled,
+radiobutton > radio:disabled {
+  box-shadow: inset 0 0 0 1.5px alpha(@window_fg_color, 0.14);
+}
+
+checkbutton,
+radiobutton {
+  padding: 4px 2px;
+  color: @window_fg_color;
+}
+
+checkbutton label,
+radiobutton label {
+  padding-left: 6px;
+}
+
+switch {
+  min-width: 42px;
+  min-height: 24px;
+  padding: 2px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.16);
+  background-image: none;
+  color: transparent;
+  box-shadow: none;
+  transition: background-color 150ms ease-out;
+}
+
+switch:hover {
+  background-color: alpha(@window_fg_color, 0.22);
+}
 
 switch:checked {
   background-color: @accent_bg_color;
 }
 
 switch > slider {
-  box-shadow: 0 1px 2px alpha(#000000, 0.28);
+  min-width: 20px;
+  min-height: 20px;
+  margin: 0;
+  border: none;
+  border-radius: 999px;
+  background-color: #ffffff;
+  background-image: none;
+  box-shadow: 0 1px 3px alpha(#000000, 0.28), 0 0 0 0.5px alpha(#000000, 0.08);
 }
 
-check:checked,
-radio:checked {
-  background-color: @accent_bg_color;
-  color: @accent_fg_color;
+switch:disabled {
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+switch:disabled > slider {
+  background-color: alpha(#ffffff, 0.55);
+}
+
+/* ----------------------------------------------------------------- sliders */
+
+scale {
+  padding: 8px 0;
+}
+
+scale > trough {
+  min-height: 4px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.16);
+  box-shadow: none;
 }
 
 scale > trough > highlight {
+  min-height: 4px;
+  border: none;
+  border-radius: 999px;
   background-color: @accent_bg_color;
+  background-image: none;
 }
 
 scale > trough > slider {
-  border-color: @accent_bg_color;
+  min-width: 16px;
+  min-height: 16px;
+  margin: -6px;
+  border: none;
+  border-radius: 999px;
   background-color: #ffffff;
+  background-image: none;
+  box-shadow: 0 1px 4px alpha(#000000, 0.32);
+}
+
+scale > trough > slider:hover {
+  box-shadow: 0 0 0 5px alpha(@accent_bg_color, 0.22), 0 1px 4px alpha(#000000, 0.32);
+}
+
+scale > marks label {
+  color: alpha(@window_fg_color, 0.55);
+  font-size: 12px;
+}
+
+/* --------------------------------------------------------- progress, levels */
+
+progressbar > trough {
+  min-height: 6px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.14);
+  box-shadow: none;
 }
 
 progressbar > trough > progress {
+  min-height: 6px;
+  border: none;
+  border-radius: 999px;
+  background-color: @accent_bg_color;
+  background-image: none;
+}
+
+levelbar > trough {
+  min-height: 6px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.14);
+}
+
+levelbar > trough > block,
+levelbar block {
+  min-height: 6px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.18);
+}
+
+levelbar > trough > block.filled,
+levelbar .block.filled,
+levelbar .block.high {
   background-color: @accent_bg_color;
 }
 
-/* ----------------------------------------------------------- views and lists */
-
-.view,
-treeview.view,
-gridview,
-flowbox,
-columnview,
-listview {
-  background-color: @view_bg_color;
-  color: @view_fg_color;
+spinner {
+  color: @accent_color;
 }
 
+/* ------------------------------------------------------------- views, lists */
+
+list,
+listview,
+gridview,
+columnview,
+flowbox {
+  background-color: transparent;
+  color: @window_fg_color;
+}
+
+listview,
+gridview {
+  background-color: @view_bg_color;
+  border-radius: 16px;
+}
+
+list > row,
+listview > row,
+columnview > listview > row,
+gridview > child,
+flowbox > flowboxchild {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background-color: transparent;
+  color: @window_fg_color;
+  transition: background-color 120ms ease-out;
+}
+
+list > row:hover,
+listview > row:hover,
+columnview > listview > row:hover,
+gridview > child:hover,
+flowbox > flowboxchild:hover {
+  background-color: alpha(@window_fg_color, 0.06);
+}
+
+list > row:selected,
+listview > row:selected,
+columnview > listview > row:selected,
 gridview > child:selected,
 flowbox > flowboxchild:selected {
-  border-radius: 12px;
-  background-color: alpha(@accent_bg_color, 0.28);
-  color: @view_fg_color;
-}
-
-gridview > child:hover:not(:selected),
-flowbox > flowboxchild:hover:not(:selected) {
-  border-radius: 12px;
-  background-color: alpha(@view_fg_color, 0.05);
-}
-
-treeview.view:selected,
-columnview > listview > row:selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
 }
 
-treeview.view header button {
-  border-radius: 0;
-  background-color: @headerbar_bg_color;
-  color: @headerbar_fg_color;
+list > row:selected label,
+listview > row:selected label,
+columnview > listview > row:selected label,
+flowbox > flowboxchild:selected label {
+  color: @accent_fg_color;
 }
 
-/* -------------------------------------------------------- sidebars and cards */
+list > row .title,
+list > row label.title,
+row .title,
+row .heading {
+  color: @window_fg_color;
+  font-weight: 600;
+}
 
-.navigation-sidebar,
+row .subtitle,
+row subtitle,
+row .body {
+  color: alpha(@window_fg_color, 0.58);
+  font-size: 12px;
+}
+
+row:selected .title,
+row:selected .subtitle,
+row:selected label,
+row:selected subtitle {
+  color: @accent_fg_color;
+}
+
+/* Inset grouped cards: 16 px radius, hairline dividers, no outer border. */
+list.boxed-list,
+list.boxed-list-separate,
+preferencesgroup > box,
+preferencesgroup .boxed-list,
+.card,
+.settings-card {
+  background-color: @card_bg_color;
+  color: @card_fg_color;
+  border: none;
+  border-radius: 16px;
+  box-shadow: none;
+  padding: 0;
+}
+
+list.boxed-list > row,
+preferencesgroup > box > row,
+preferencesgroup .boxed-list > row,
+.card > row {
+  min-height: 48px;
+  padding: 8px 14px;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+list.boxed-list > row:hover,
+preferencesgroup > box > row:hover,
+.card > row:hover {
+  background-color: alpha(@window_fg_color, 0.04);
+}
+
+list.boxed-list > row:selected,
+preferencesgroup > box > row:selected,
+.card > row:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+list.boxed-list > row:selected label,
+preferencesgroup > box > row:selected label,
+.card > row:selected label,
+list.boxed-list > row:selected .title,
+list.boxed-list > row:selected .subtitle,
+preferencesgroup > box > row:selected .title,
+preferencesgroup > box > row:selected .subtitle,
+.card > row:selected .title,
+.card > row:selected .subtitle {
+  color: @accent_fg_color;
+}
+
+list.boxed-list > row:not(:last-child),
+preferencesgroup > box > row:not(:last-child),
+.card > row:not(:last-child) {
+  box-shadow: inset 0 -1px 0 alpha(@window_fg_color, 0.07);
+}
+
+list.boxed-list > row image,
+preferencesgroup > box > row image,
+row > box > image {
+  color: alpha(@window_fg_color, 0.72);
+}
+
+preferencesgroup > label,
+preferencesgroup .heading,
+.section-title {
+  margin: 14px 4px 8px;
+  color: alpha(@window_fg_color, 0.62);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+row {
+  background-color: transparent;
+  color: @window_fg_color;
+}
+
+columnview > header,
+columnview > header > box,
+treeview.view header button {
+  background-color: transparent;
+  border: none;
+  box-shadow: inset 0 -1px 0 alpha(@window_fg_color, 0.08);
+  color: alpha(@window_fg_color, 0.55);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+columnview > header > button,
+columnview header button,
+treeview.view header button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  color: alpha(@window_fg_color, 0.55);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+columnview > header > button:hover,
+treeview.view header button:hover {
+  background-color: alpha(@window_fg_color, 0.05);
+  color: @window_fg_color;
+}
+
+/* Sidebars: own soft surface, hairline trailing divider, 10 px rows with an
+   accent-blue capsule for the selected place. */
 .sidebar,
-stacksidebar list,
-placessidebar list {
+navigation-sidebar,
+placessidebar,
+stacksidebar,
+.sidebar-pane {
   background-color: @sidebar_bg_color;
   color: @sidebar_fg_color;
 }
 
-.navigation-sidebar > row,
-stacksidebar row,
-.sidebar row {
-  border-radius: 8px;
-  margin: 1px 6px;
-  padding: 6px 8px;
+placessidebar,
+stacksidebar,
+navigation-sidebar,
+.sidebar-pane {
+  padding: 8px 6px;
+  border-right: 1px solid @sidebar_border_color;
+}
+
+.sidebar list,
+placessidebar list,
+stacksidebar list,
+navigation-sidebar list,
+.sidebar-pane list {
+  background-color: transparent;
   color: @sidebar_fg_color;
 }
 
-.navigation-sidebar > row:hover,
-stacksidebar row:hover,
-.sidebar row:hover {
-  background-color: alpha(@sidebar_fg_color, 0.07);
+.sidebar row,
+placessidebar row,
+stacksidebar row,
+navigation-sidebar row,
+.sidebar-pane row {
+  min-height: 38px;
+  margin: 2px 4px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: @sidebar_fg_color;
+  font-weight: 500;
 }
 
-.navigation-sidebar > row:selected,
+.sidebar row:hover,
+placessidebar row:hover,
+stacksidebar row:hover,
+navigation-sidebar row:hover,
+.sidebar-pane row:hover {
+  background-color: alpha(@window_fg_color, 0.07);
+}
+
+.sidebar row:selected,
+placessidebar row:selected,
 stacksidebar row:selected,
-.sidebar row:selected {
+navigation-sidebar row:selected,
+.sidebar-pane row:selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
+  font-weight: 600;
 }
 
-.navigation-sidebar > row:selected image,
+.sidebar row:selected label,
+placessidebar row:selected label,
+stacksidebar row:selected label,
+navigation-sidebar row:selected label,
+.sidebar row:selected image,
+placessidebar row:selected image,
 stacksidebar row:selected image,
-.sidebar row:selected image {
+navigation-sidebar row:selected image {
   color: @accent_fg_color;
 }
 
-.card,
-list.boxed-list,
-frame > border {
-  border-radius: 12px;
-  border-color: @card_shade_color;
+.sidebar row image,
+placessidebar row image,
+stacksidebar row image,
+navigation-sidebar row image {
+  color: inherit;
+}
+
+.sidebar .heading,
+placessidebar .heading,
+stacksidebar .heading,
+.sidebar label.section,
+.sidebar row.header {
+  min-height: 28px;
+  margin: 10px 10px 4px;
+  padding: 0;
+  color: alpha(@window_fg_color, 0.52);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sidebar row.header:hover {
+  background-color: transparent;
+}
+
+/* ------------------------------------------------------- headerbar widgets */
+
+toolbarview > .top-bar,
+toolbarview > .bottom-bar {
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+  box-shadow: none;
+  border: none;
+}
+
+toolbarview > .bottom-bar {
+  box-shadow: inset 0 1px 0 alpha(@window_fg_color, 0.07);
+}
+
+toolbarview > .top-bar > .raised,
+.bottom-bar > .raised {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+searchbar > revealer > box {
+  min-height: 42px;
+  padding: 4px 8px;
+  background-color: @window_bg_color;
+  color: @window_fg_color;
+  border: none;
+  box-shadow: inset 0 -1px 0 alpha(@window_fg_color, 0.07);
+}
+
+searchbar entry {
+  min-height: 34px;
+  border-radius: 999px;
+}
+
+/* Tabs and view switchers: pill segmented track, raised dark pill selection. */
+viewswitcher,
+tabbar,
+notebook > header {
+  padding: 3px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.06);
+  box-shadow: none;
+}
+
+viewswitcher > button,
+tabbar tab,
+notebook > header tab {
+  min-height: 28px;
+  padding: 2px 14px;
+  border: none;
+  border-radius: 999px;
+  background-color: transparent;
+  color: alpha(@window_fg_color, 0.65);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+viewswitcher > button:hover,
+tabbar tab:hover,
+notebook > header tab:hover {
+  color: @window_fg_color;
+  background-color: alpha(@window_fg_color, 0.06);
+}
+
+viewswitcher > button:checked,
+tabbar tab:selected,
+notebook > header tab:checked {
   background-color: @card_bg_color;
-  color: @card_fg_color;
+  color: @window_fg_color;
+  font-weight: 600;
+  box-shadow: 0 1px 3px alpha(#000000, 0.16);
 }
 
-list.boxed-list > row:not(:last-child) {
-  border-bottom: 1px solid @card_shade_color;
+tabbar tab.needs-attention,
+notebook > header tab.needs-attention {
+  color: @accent_color;
 }
 
-/* ----------------------------------------------------------- menus, popovers */
+tabbar .tab-indicator {
+  background-color: @accent_bg_color;
+  border-radius: 999px;
+}
+
+tabbar tab button.image-button,
+notebook > header tab button {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: transparent;
+}
+
+/* -------------------------------------------------------------- popovers */
+
+popover > arrow,
+popover.background > arrow {
+  background-color: @popover_bg_color;
+  border: none;
+}
 
 popover > contents,
-popover > arrow {
+popover.background > contents {
+  padding: 6px;
+  border: 1px solid alpha(@window_fg_color, 0.08);
+  border-radius: 14px;
   background-color: @popover_bg_color;
   color: @popover_fg_color;
-}
-
-popover > contents {
-  padding: 6px;
-  border: 1px solid @popover_shade_color;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px alpha(#000000, 0.28);
+  box-shadow: 0 10px 28px alpha(#000000, 0.32), 0 2px 6px alpha(#000000, 0.18);
 }
 
 popover > contents > list,
 popover > contents > box,
-popover > contents scrolledwindow {
+popover > contents scrolledwindow,
+popover.background > list,
+popover.background > box {
   background-color: transparent;
   color: @popover_fg_color;
 }
 
 popover separator {
-  background-color: @popover_shade_color;
+  margin: 4px 6px;
+  background-color: alpha(@window_fg_color, 0.08);
 }
 
+popover row,
+popover modelbutton,
 popover button.flat,
-popover modelbutton {
-  min-height: 26px;
-  padding: 4px 10px;
-  border-radius: 8px;
+popover menuitem {
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background-color: transparent;
   color: @popover_fg_color;
+  font-weight: 400;
 }
 
+popover row:hover,
+popover modelbutton:hover,
 popover button.flat:hover,
-popover modelbutton:hover {
-  background-color: alpha(@accent_bg_color, 0.18);
+popover menuitem:hover {
+  background-color: alpha(@window_fg_color, 0.08);
   color: @popover_fg_color;
 }
 
-popover button.flat:selected,
-popover modelbutton:selected {
+popover row:selected,
+popover modelbutton:selected,
+popover button.flat:checked,
+popover menuitem:selected {
   background-color: @accent_bg_color;
   color: @accent_fg_color;
 }
 
-popover row {
-  min-height: 26px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  color: @popover_fg_color;
-}
-
-popover row:hover {
-  background-color: alpha(@popover_fg_color, 0.07);
-}
-
-popover row:selected {
-  background-color: @accent_bg_color;
+popover row:selected label,
+popover row:selected image {
   color: @accent_fg_color;
 }
 
 menu,
 .menu {
-  padding: 4px;
-  border: 1px solid @popover_shade_color;
-  border-radius: 10px;
+  padding: 6px;
+  border: 1px solid alpha(@window_fg_color, 0.08);
+  border-radius: 14px;
   background-color: @popover_bg_color;
   color: @popover_fg_color;
+  box-shadow: 0 10px 28px alpha(#000000, 0.32);
 }
 
 menu menuitem {
-  min-height: 24px;
+  min-height: 30px;
   padding: 5px 10px;
-  border-radius: 6px;
+  border-radius: 10px;
   color: @popover_fg_color;
 }
 
 menu menuitem:hover {
-  background-color: alpha(@accent_bg_color, 0.20);
+  background-color: alpha(@window_fg_color, 0.08);
   color: @popover_fg_color;
 }
 
+menu menuitem:selected {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
 menu menuitem:disabled {
-  color: alpha(@popover_fg_color, 0.45);
+  color: alpha(@window_fg_color, 0.38);
 }
 
 menu separator {
   margin: 4px 6px;
-  background-color: @popover_shade_color;
+  background-color: alpha(@window_fg_color, 0.08);
 }
 
 /* ---------------------------------------------------------------- tooltips */
 
 tooltip,
 tooltip.background {
-  padding: 4px 8px;
-  border: 1px solid alpha(@headerbar_fg_color, 0.08);
-  border-radius: 8px;
+  padding: 5px 10px;
+  border: 1px solid alpha(#ffffff, 0.08);
+  border-radius: 10px;
   background-color: @cf_tooltip_bg;
   background-image: none;
   color: @cf_tooltip_fg;
-  box-shadow: 0 4px 12px alpha(#000000, 0.25);
+  box-shadow: 0 4px 14px alpha(#000000, 0.28);
 }
 
 tooltip *,
@@ -521,13 +1232,15 @@ tooltip label {
 scrollbar {
   background-color: transparent;
   border: none;
+  transition: none;
 }
 
 scrollbar > range > trough {
   margin: 2px;
   border: none;
   border-radius: 999px;
-  background-color: alpha(@window_fg_color, 0.06);
+  background-color: transparent;
+  box-shadow: none;
 }
 
 scrollbar > range > trough > slider {
@@ -536,79 +1249,369 @@ scrollbar > range > trough > slider {
   margin: 2px;
   border: none;
   border-radius: 999px;
-  background-color: alpha(@window_fg_color, 0.28);
+  background-color: alpha(@window_fg_color, 0.26);
+  box-shadow: none;
 }
 
 scrollbar > range > trough > slider:hover {
-  background-color: alpha(@window_fg_color, 0.45);
+  background-color: alpha(@window_fg_color, 0.42);
 }
 
 scrollbar > range > trough > slider:active {
   background-color: @accent_bg_color;
 }
 
-/* ----------------------------------------------------- misc libadwaita views */
-
-toolbarview > .top-bar,
-toolbarview > .bottom-bar {
-  background-color: @window_bg_color;
-  color: @window_fg_color;
+scrollbar.vertical > range > trough > slider {
+  min-height: 36px;
 }
 
-toolbarview > .top-bar {
-  border-bottom: 1px solid @headerbar_border_color;
+scrollbar.horizontal > range > trough > slider {
+  min-width: 36px;
 }
 
-toolbarview > .bottom-bar {
-  border-top: 1px solid @headerbar_border_color;
+scrolledwindow > undershoot,
+scrolledwindow > overshoot {
+  background: none;
+  box-shadow: none;
 }
 
-viewswitcher {
-  background-color: alpha(@window_fg_color, 0.06);
-  border-radius: 10px;
-  padding: 2px;
-}
+/* ------------------------------------------------------ cards, banners, misc */
 
-viewswitcher > button {
-  min-height: 24px;
-  border-radius: 8px;
-  padding: 2px 10px;
-  color: @window_fg_color;
-}
-
-viewswitcher > button:checked {
+frame > border,
+.frame {
+  border: none;
+  border-radius: 16px;
   background-color: @card_bg_color;
-  color: @window_fg_color;
-  box-shadow: 0 1px 2px alpha(#000000, 0.12);
+  box-shadow: none;
 }
 
-tabbar tab,
-notebook > header tab {
-  border-radius: 8px;
-  color: alpha(@window_fg_color, 0.65);
+frame > label {
+  color: alpha(@window_fg_color, 0.62);
+  font-weight: 600;
 }
 
-tabbar tab:selected,
-notebook > header tab:checked {
-  background-color: @card_bg_color;
-  color: @window_fg_color;
+separator {
+  min-width: 1px;
+  min-height: 1px;
+  background-color: alpha(@window_fg_color, 0.08);
 }
 
-infobar > revealer > box {
-  border-radius: 10px;
+paned > separator {
+  min-width: 1px;
+  min-height: 1px;
+  background-color: alpha(@window_fg_color, 0.08);
+  background-image: none;
+}
+
+banner > revealer > box,
+infobar > revealer > box,
+infobar.info > revealer > box {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 14px;
   background-color: alpha(@accent_bg_color, 0.16);
   color: @window_fg_color;
 }
 
+infobar.warning > revealer > box,
+banner.warning > revealer > box {
+  background-color: alpha(@warning_color, 0.18);
+}
+
+infobar.error > revealer > box,
+banner.error > revealer > box {
+  background-color: alpha(@error_color, 0.18);
+}
+
+infobar button,
+banner button {
+  border-radius: 999px;
+}
+
 toast {
-  border: 1px solid @popover_shade_color;
-  border-radius: 12px;
-  background-color: @card_bg_color;
-  color: @card_fg_color;
-  box-shadow: 0 8px 24px alpha(#000000, 0.28);
+  padding: 8px 16px;
+  border: 1px solid alpha(#ffffff, 0.08);
+  border-radius: 999px;
+  background-color: @cf_tooltip_bg;
+  color: @cf_tooltip_fg;
+  box-shadow: 0 8px 24px alpha(#000000, 0.30);
+}
+
+toast button {
+  border-radius: 999px;
+  background-color: alpha(@accent_bg_color, 0.24);
+  color: @accent_fg_color;
 }
 
 statusbar,
 .statusbar {
-  color: alpha(@window_fg_color, 0.60);
+  padding: 2px 10px;
+  color: alpha(@window_fg_color, 0.55);
+  font-size: 12px;
+}
+
+expander > title,
+expander title {
+  padding: 6px 4px;
+  color: @window_fg_color;
+  font-weight: 600;
+}
+
+expander > title arrow,
+expander title arrow {
+  color: alpha(@window_fg_color, 0.55);
+}
+
+/* ---------------------------------------------------------------- calendar */
+
+calendar {
+  border: none;
+  border-radius: 16px;
+  background-color: transparent;
+  color: @window_fg_color;
+}
+
+calendar > header {
+  padding: 4px;
+  background-color: transparent;
+  border: none;
+}
+
+calendar > header > button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+calendar > grid {
+  background-color: transparent;
+}
+
+calendar > grid > label {
+  min-height: 34px;
+  min-width: 38px;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+calendar > grid > label.day-name {
+  color: alpha(@window_fg_color, 0.52);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+calendar > grid > label.day-number {
+  color: @window_fg_color;
+}
+
+calendar > grid > label.day-number:hover {
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+calendar > grid > label.other-month {
+  color: alpha(@window_fg_color, 0.32);
+}
+
+calendar > grid > label.weekend {
+  color: alpha(@window_fg_color, 0.65);
+}
+
+calendar > grid > label.week-number {
+  color: alpha(@window_fg_color, 0.45);
+  background-color: transparent;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+calendar > grid > label.today {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+/* GNOME Calendar month view: quiet cells, no boxed week numbers, accent today
+   circle, soft accent event strips. */
+.month-view,
+.week-view,
+.year-view {
+  background-color: transparent;
+  color: @window_fg_color;
+}
+
+.month-view .day-cell,
+.month-view .day-number,
+.month-view .week-number {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.month-view .week-number,
+.month-view label.week-number,
+.month-view .week-number-row {
+  color: alpha(@window_fg_color, 0.42);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.month-view .day-cell:hover {
+  background-color: alpha(@window_fg_color, 0.05);
+  border-radius: 12px;
+}
+
+.month-view .day-number:hover {
+  background-color: alpha(@window_fg_color, 0.08);
+  border-radius: 999px;
+}
+
+.month-view .other-month {
+  color: alpha(@window_fg_color, 0.32);
+}
+
+.month-view .today,
+.month-view .day-number.today {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.month-view .event,
+.month-view .event-widget,
+.month-view .event-row {
+  border-radius: 8px;
+  background-color: alpha(@accent_bg_color, 0.18);
+  color: @window_fg_color;
+}
+
+.month-view .event:hover {
+  background-color: alpha(@accent_bg_color, 0.28);
+}
+
+.week-view .hour-label,
+.week-view .time-label {
+  color: alpha(@window_fg_color, 0.45);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------- dialogs etc */
+
+.dialog .message-area,
+messagedialog .message-area {
+  padding: 16px;
+}
+
+.dialog .heading,
+messagedialog .heading {
+  color: @window_fg_color;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dialog .body,
+messagedialog .body {
+  color: alpha(@window_fg_color, 0.62);
+}
+
+.dialog button,
+messagedialog button {
+  border-radius: 999px;
+  padding-left: 18px;
+  padding-right: 18px;
+}
+
+.shortcuts-search-entry {
+  border-radius: 999px;
+}
+
+*:link,
+button.link {
+  color: @accent_color;
+}
+
+/* ------------------------------------------- header actions (final pass) */
+/* Kept free of :not() so every GTK 4/libadwaita version matches them; the
+   window-control plate rules above have higher specificity and keep their
+   22 px glass drawing. */
+window headerbar button,
+window headerbar menubutton > button,
+window headerbar splitbutton > button,
+window headerbar dropdown > button,
+window headerbar togglebutton > button {
+  min-width: 32px;
+  min-height: 32px;
+  margin: 4px 2px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 999px;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: @window_fg_color;
+  font-weight: 500;
+}
+
+window headerbar button.image-button,
+window headerbar button.circular,
+window headerbar menubutton > button.image-button,
+window headerbar splitbutton > button.image-button {
+  min-width: 32px;
+  padding: 0;
+  background-color: transparent;
+}
+
+window headerbar button.image-button:hover,
+window headerbar button.circular:hover,
+window headerbar menubutton > button:hover,
+window headerbar togglebutton > button:hover {
+  background-color: alpha(@window_fg_color, 0.08);
+}
+
+window headerbar button.image-button:checked,
+window headerbar button.circular:checked,
+window headerbar togglebutton > button:checked {
+  background-color: alpha(@window_fg_color, 0.15);
+}
+
+window headerbar button.text-button,
+window headerbar button.text-button.flat {
+  min-width: 0;
+  padding: 0 15px;
+  border-radius: 999px;
+  background-color: alpha(@window_fg_color, 0.10);
+  color: @window_fg_color;
+}
+
+window headerbar button.text-button:hover,
+window headerbar button.text-button.flat:hover {
+  background-color: alpha(@window_fg_color, 0.16);
+}
+
+window headerbar button.suggested-action,
+window headerbar button.suggested-action.text-button,
+window headerbar button.text-button.suggested-action,
+window headerbar button.suggested-action.flat {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+
+window headerbar button.suggested-action:hover,
+window headerbar button.suggested-action.text-button:hover {
+  background-color: @accent_bg_color;
+  box-shadow: inset 0 0 0 999px alpha(#ffffff, 0.12);
+}
+
+window headerbar button.destructive-action,
+window headerbar button.destructive-action.text-button {
+  background-color: @destructive_bg_color;
+  color: @destructive_fg_color;
+}
+
+/* Cutefish search and location fields: 34 px pill everywhere. */
+entry.search,
+searchentry {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
 }

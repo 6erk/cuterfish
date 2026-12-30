@@ -21,10 +21,10 @@ HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
 GENERAL_COLORS_LIGHT = """[GeneralColors]
 window.color=#f5f6fa
 inactive.window.color=#f1f3f8
-base.color=#ffffffe6
-inactive.base.color=#fafbfde6
-alt.base.color=#f2f4f5e6
-inactive.alt.base.color=#eef0f3e6
+base.color=#ffffff
+inactive.base.color=#fafbfd
+alt.base.color=#f2f4f5
+inactive.alt.base.color=#eef0f3
 button.color=#ffffff
 light.color=#ffffff
 mid.light.color=#f5f6fa
@@ -52,10 +52,10 @@ progress.indicator.text.color=#ffffff
 GENERAL_COLORS_DARK = """[GeneralColors]
 window.color=#1c1c1d
 inactive.window.color=#18181a
-base.color=#2c2c2de6
-inactive.base.color=#272829e6
-alt.base.color=#3c3c3de6
-inactive.alt.base.color=#353536e6
+base.color=#2c2c2d
+inactive.base.color=#272829
+alt.base.color=#3c3c3d
+inactive.alt.base.color=#353536
 button.color=#2c2c2d
 light.color=#4a4a4d
 mid.light.color=#3c3c3d
@@ -211,7 +211,7 @@ def cutefish_indicator(name: str, cx: float, cy: float, variant: str) -> str:
         f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="url(#cf-plate-sheen)"/>\n'
         f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="url(#cf-plate-lift)"/>\n'
         f'<circle cx="{cx:g}" cy="{cy:g}" r="11" fill="url(#cf-plate-rim)"/>\n'
-        f'<path d="M{cx - 11:g} {cy:g}a11 11 0 1 0 22 0a11 11 0 1 0-22 0Z"\n'
+        f'<path d="M{cx - 11:g} {cy:g}a11 11 0 1 0 22 0a11 11 0 1 0-22 0Z '
         f'M{cx - 10.5:g} {cy:g}a10.5 10.5 0 1 0 21 0a10.5 10.5 0 1 0-21 0Z" '
         f'fill="url(#cf-plate-rimline)" fill-rule="evenodd"/>\n'
         f'<path d="{path}" transform="translate({cx - 7:g},{cy - 7:g})" fill="none" '
@@ -253,40 +253,208 @@ def use_cutefish_titlebar_buttons(svg: str, variant: str, base_name: str) -> str
     return svg
 
 
-def write_config(base_config: Path, target: Path, general_colors: str) -> None:
+def cutefish_surfaces(svg: str, variant: str) -> str:
+    """Flat opaque Cutefish surfaces and accent selection in the Kvantum SVG."""
+    dark = variant == "dark"
+    accent = "#1a76ff"
+    menu = "#3c3c3d" if dark else "#ffffff"
+    lineedit = "#232324" if dark else "#ffffff"
+    tooltip = "#3c3c3d" if dark else "#2c2c2d"
+
+    def set_style_fill(element_id: str, color: str, drop_opacity: bool = False) -> None:
+        nonlocal svg
+        pattern = re.compile(r'<[^>]*\bid="' + re.escape(element_id) + r'"[^>]*>')
+
+        def repl(match: re.Match[str]) -> str:
+            tag = match.group(0)
+            style = re.search(r'style="([^"]*)"', tag)
+            if style:
+                props = [p for p in style.group(1).split(';') if p and not p.startswith('fill:')]
+                if drop_opacity:
+                    props = [p for p in props if not p.startswith('opacity:')]
+                props.insert(0, f"fill:{color}")
+                tag = tag[:style.start()] + f'style="{";".join(props)}"' + tag[style.end():]
+            elif re.search(r'\bfill="[^"]*"', tag):
+                tag = re.sub(r'\bfill="[^"]*"', f'fill="{color}"', tag, count=1)
+            return tag
+
+        svg = pattern.sub(repl, svg)
+
+    set_style_fill("menu-normal", menu, drop_opacity=True)
+    set_style_fill("lineedit-normal", lineedit)
+    set_style_fill("tooltip-normal", tooltip)
+    # Item view selection and toggled rows: solid Cutefish accent capsule.
+    svg = re.sub(
+        r'(<path\b[^>]*?style=")([^"]*)("[^>]*\bid="itemview-(?:pressed|toggled)[^"]*")',
+        lambda m: m.group(1) + re.sub(r'fill:[^;]+', f'fill:{accent}', m.group(2)) + m.group(3),
+        svg,
+    )
+    return svg
+
+
+def config_overrides(dark: bool) -> dict[str, dict[str, str]]:
+    text = "#ffffff" if dark else "#323238"
+    inactive = "#a0a0a3" if dark else "#64646e"
+    return {
+        "[%General]": {
+            "translucent_windows": "false",
+            "blurring": "false",
+            "popup_blurring": "false",
+            "reduce_window_opacity": "0",
+            "reduce_menu_opacity": "0",
+            "menu_shadow_depth": "12",
+            "menu_blur_radius": "0",
+            "tooltip_shadow_depth": "8",
+            "scroll_width": "10",
+            "slider_width": "4",
+            "progressbar_thickness": "4",
+            "layout_spacing": "4",
+            "toolbar_interior_spacing": "4",
+            "spread_menuitems": "true",
+        },
+        "[Hacks]": {
+            "no_selection_tint": "false",
+            "tint_on_mouseover": "0",
+            "transparent_dolphin_view": "true",
+            "transparent_pcmanfm_sidepane": "true",
+            "transparent_pcmanfm_view": "true",
+        },
+        "[ItemView]": {
+            "text.normal.color": "#ffffff",
+            "text.normal.inactive.color": inactive,
+            "text.focus.color": "#ffffff",
+            "text.press.color": "#ffffff",
+            "text.toggle.color": "#ffffff",
+            "text.toggle.inactive.color": "#ffffff",
+            "frame.expansion": "0",
+            "frame.left": "0",
+            "frame.right": "0",
+            "frame.top": "2",
+            "frame.bottom": "2",
+            "text.margin.left": "10",
+            "text.margin.right": "10",
+            "text.margin.top": "4",
+            "text.margin.bottom": "4",
+        },
+        "[PanelButtonCommand]": {
+            "frame.top": "3",
+            "frame.bottom": "3",
+            "frame.left": "3",
+            "frame.right": "3",
+            "text.normal.color": text,
+            "text.normal.inactive.color": inactive,
+            "text.focus.color": text,
+            "text.press.color": "#ffffff",
+            "text.toggle.color": "#ffffff",
+            "text.shadow": "false",
+            "text.margin.top": "4",
+            "text.margin.bottom": "4",
+            "text.margin.left": "8",
+            "text.margin.right": "8",
+        },
+        "[TitleBar]": {
+            "text.normal.color": inactive,
+            "text.focus.color": text,
+            "text.bold": "false",
+            "text.italic": "false",
+            "indicator.size": "12",
+        },
+        "[MenuItem]": {
+            "text.normal.color": text,
+            "text.focus.color": "#ffffff",
+            "text.press.color": "#ffffff",
+            "text.toggle.color": "#ffffff",
+            "frame.top": "4",
+            "frame.bottom": "4",
+            "frame.left": "6",
+            "frame.right": "6",
+            "text.margin.left": "8",
+            "text.margin.right": "8",
+            "text.margin.top": "4",
+            "text.margin.bottom": "4",
+            "text.shadow.alpha": "0",
+        },
+        "[Menu]": {
+            "frame.top": "6",
+            "frame.bottom": "6",
+            "frame.left": "6",
+            "frame.right": "6",
+            "text.normal.color": text,
+            "frame.expansion": "0",
+        },
+        "[ScrollbarSlider]": {
+            "frame.left": "2",
+            "frame.right": "2",
+            "frame.top": "2",
+            "frame.bottom": "2",
+            "indicator.element": "none",
+            "indicator.size": "0",
+        },
+        "[ToolTip]": {
+            "frame.top": "5",
+            "frame.bottom": "5",
+            "frame.left": "8",
+            "frame.right": "8",
+            "text.shadow": "0",
+        },
+    }
+
+
+def write_config(base_config: Path, target: Path, general_colors: str, dark: bool) -> None:
     text = base_config.read_text(encoding="utf-8")
     lines = text.splitlines()
-    out: list[str] = []
-    section = ""
+    overrides = config_overrides(dark)
+    sections: list[tuple[str, list[str]]] = []
     wrote_general_colors = False
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
-            section = stripped
-            if section == "[GeneralColors]":
-                if not wrote_general_colors:
-                    out.append(general_colors.rstrip("\n"))
-                    wrote_general_colors = True
+            if stripped == "[GeneralColors]":
+                sections.append((stripped, general_colors.rstrip("\n").splitlines()))
+                wrote_general_colors = True
                 continue
-            out.append(line)
+            sections.append((stripped, []))
             continue
-        if section == "[GeneralColors]":
+        if not sections:
+            sections.append(("", []))
+        if sections[-1][0] == "[GeneralColors]":
             continue
-        if section == "[%General]":
-            key = stripped.split("=", 1)[0]
-            if key == "author":
-                out.append("author=Cutefish Enhancements")
-                continue
-            if key == "comment":
-                out.append("comment=Cutefish 1.0 glass: cool surfaces, rounded controls, translucent panels")
-                continue
-            if key in {"translucent_windows", "blurring", "popup_blurring"}:
-                out.append(f"{key}=true")
-                continue
-            if key in {"reduce_window_opacity", "reduce_menu_opacity"}:
-                out.append(f"{key}=0")
-                continue
-        out.append(line)
+        sections[-1][1].append(line)
+    if not wrote_general_colors:
+        sections.append(("[GeneralColors]", general_colors.rstrip("\n").splitlines()))
+
+    out: list[str] = []
+    for name, section_lines in sections:
+        if name in overrides:
+            wanted = overrides[name]
+            replaced: set[str] = set()
+            new_lines: list[str] = []
+            for line in section_lines:
+                key = line.strip().split("=", 1)[0]
+                if key in wanted:
+                    if key not in replaced:
+                        new_lines.append(f"{key}={wanted[key]}")
+                        replaced.add(key)
+                else:
+                    new_lines.append(line)
+            for key, value in wanted.items():
+                if key not in replaced:
+                    new_lines.append(f"{key}={value}")
+            section_lines = new_lines
+        if name == "[%General]":
+            fixed: list[str] = []
+            for line in section_lines:
+                key = line.strip().split("=", 1)[0]
+                if key == "author":
+                    fixed.append("author=Cutefish Enhancements")
+                elif key == "comment":
+                    fixed.append("comment=Cutefish 1.0: flat surfaces, accent selection, Cutefish controls")
+                else:
+                    fixed.append(line)
+            section_lines = fixed
+        if name:
+            out.append(name)
+        out.extend(section_lines)
     target.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
@@ -314,8 +482,9 @@ def main() -> int:
     # Recolour first, then put the Cutefish indicator drawing in with its
     # exact plate and ink colours.
     text = use_cutefish_titlebar_buttons(HEX.sub(lambda m: recolour(m, dark), text), args.variant, base_name)
+    text = cutefish_surfaces(text, args.variant)
     out_svg.write_text(text, encoding="utf-8")
-    write_config(config, out / f"{theme_name}.kvconfig", general_colors)
+    write_config(config, out / f"{theme_name}.kvconfig", general_colors, dark)
     (out / "README.txt").write_text(
         f"{theme_name} for Kvantum, generated from the kvantum package's {base_name} base.\n"
         "Rebuild with make-cutefish-glass.py after a kvantum update.\n",

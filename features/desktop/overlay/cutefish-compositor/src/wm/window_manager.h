@@ -498,6 +498,10 @@ private:
     // the last updateTiling(), in output coordinates.
     std::map<const Window *, base::Rect> m_tilingCells;
     std::vector<TilingDivider> m_tilingDividers;
+    // Preferred outer size of each grid window, taken from its size when it
+    // first enters the grid and kept from its minimum size. The layout uses it
+    // for split proportions, so every app gets the share its content needs.
+    std::map<uint64_t, base::Size> m_tilingPreferredSizes;
     // The content size a tiled client last committed, and the content size the
     // tiler last asked it for, per window.
     std::map<const Window *, base::Size> m_tilingContentSizes;
@@ -507,6 +511,7 @@ private:
     static constexpr int kMaxTilingRefits = 4;
     bool tilingShown(const Window *window) const;
     base::Size tiledContentSize(const Window *window) const;
+    base::Size tilingPreferredSize(const Window *window) const;
     base::Rect fittedTilingBounds(const Window *window, const base::Rect &cell,
                                   const base::Size &contentSize) const;
     void fitTiledWindow(Window *window, const base::Rect &cell, const base::Size &contentSize);
