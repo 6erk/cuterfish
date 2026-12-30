@@ -1,0 +1,32 @@
+name: release-sync
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update the Cuterfish 1.0.0 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          curl -fsSL -A "Mozilla/5.0" -o /tmp/cuterfish-1.0.0.tar.gz "https://tmpfiles.org/dl/1798654861.7c043ca73e37ae4e/wIeEwWQ8URtk/cuterfish-1.0.0.tar.gz"
+          gh release upload v1.0.0 /tmp/cuterfish-1.0.0.tar.gz --clobber --repo "${{ github.repository }}"
+          cat > /tmp/notes.md <<'NOTES'
+          Cuterfish 1.0.0
+
+          - Pre-built Debian 13 (trixie, x86_64) packages inside the release archive: the installer installs them with apt and builds nothing from source.
+          - Equal tiling for 2, 4 and 8 windows; apps fit their tile without cut-off content.
+          - Redesigned website with new screenshots and screen recordings, including dragging cached notification images into Drop.
+          - New Cuterfish fish icon, reworked README and docs.
+          - GTK 3, GTK 4/libadwaita and Kvantum apps follow the Cutefish look in light and dark mode and the accent colour.
+          - The automatic screen-off and the login screen no longer leave a black screen: input wakes the session back to the login screen, and the greeter X server's screen saver and DPMS are off.
+          NOTES
+          gh release edit v1.0.0 --title "Cuterfish 1.0.0" --notes-file /tmp/notes.md --repo "${{ github.repository }}"
+          git tag -f v1.0.0 HEAD
+          git push -f origin refs/tags/v1.0.0
