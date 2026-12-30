@@ -105,6 +105,19 @@ EOF
         as_root chmod 755 /usr/share/sddm/scripts/Xsetup
     fi
 
+    # SDDM's X11 greeter runs `sddm-greeter`. On some distros that name is a
+    # Qt5 build whose optional Qt5 libraries are not installed, while the Qt6
+    # greeter the theme needs is `sddm-greeter-qt6`. Point the name at the Qt6
+    # greeter when the default one cannot load its libraries.
+    if [[ -x /usr/bin/sddm-greeter-qt6 ]] && [[ -e /usr/bin/sddm-greeter || -L /usr/bin/sddm-greeter ]] \
+        && ldd /usr/bin/sddm-greeter 2>/dev/null | grep -q 'not found'; then
+        as_root install -d -m 755 /usr/local/share/cutefish-greeter
+        if [[ ! -e /usr/local/share/cutefish-greeter/sddm-greeter.qt5 ]]; then
+            as_root cp -p /usr/bin/sddm-greeter /usr/local/share/cutefish-greeter/sddm-greeter.qt5
+        fi
+        as_root ln -sfn /usr/bin/sddm-greeter-qt6 /usr/bin/sddm-greeter
+    fi
+
     as_root install -d -m 755 /etc/sddm.conf.d
     as_root tee "$CONF_DEST" >/dev/null <<'EOF'
 [General]
@@ -142,7 +155,7 @@ if install_sddm && install_theme; then
     if [[ -x /usr/local/bin/cuterfish-guard ]]; then
         as_root /usr/local/bin/cuterfish-guard forget /etc/cutefish/keep-cutefish-greeter >/dev/null 2>&1 || true
         as_root /usr/local/bin/cuterfish-guard snapshot "$THEME_DEST" /usr/local/bin/cutefish-greeter-sync \
-            /usr/share/sddm/scripts/Xsetup "$CONF_DEST" >/dev/null 2>&1 || true
+            /usr/share/sddm/scripts/Xsetup "$CONF_DEST" /usr/bin/sddm-greeter >/dev/null 2>&1 || true
         # config.js is regenerated at every login screen start: keep it out of the guard.
         as_root /usr/local/bin/cuterfish-guard forget "$THEME_DEST/config.js" >/dev/null 2>&1 || true
         as_root /usr/local/bin/cuterfish-guard forget /etc/sddm.conf.d/99-cutefish-apple.conf \
