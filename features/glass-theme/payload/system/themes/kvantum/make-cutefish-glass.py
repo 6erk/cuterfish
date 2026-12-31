@@ -13,115 +13,130 @@ import colorsys
 import re
 from pathlib import Path
 
-HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
+HEX = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?\b")
 
-# Cutefish light palette (cutefish-toolkit src/ui/theme.cpp, Theme::light):
-# window #f5f6fa, base #ffffff, alternate #f2f4f5, text #323238, disabled
-# #64646e, accent #1a76ff.
-GENERAL_COLORS_LIGHT = """[GeneralColors]
-window.color=#f5f6fa
-inactive.window.color=#f1f3f8
-base.color=#ffffff
-inactive.base.color=#fafbfd
-alt.base.color=#f2f4f5
-inactive.alt.base.color=#eef0f3
-button.color=#ffffff
-light.color=#ffffff
-mid.light.color=#f5f6fa
-dark.color=#d3d7e0
-mid.color=#e4e7ee
-highlight.color=#1a76ff
-inactive.highlight.color=#6ba5ff
-tooltip.base.color=#2c2c2d
-text.color=#323238
-inactive.text.color=#64646e
-window.text.color=#323238
-inactive.window.text.color=#64646e
-button.text.color=#323238
-disabled.text.color=#64646eb0
-tooltip.text.color=#ffffff
-highlight.text.color=#ffffff
-inactive.highlight.text.color=#ffffff
-link.color=#1a76ff
-link.visited.color=#8266ff
-progress.indicator.text.color=#ffffff
-"""
-
-# Cutefish dark palette (Theme::dark): window #1c1c1d, base #2c2c2d,
-# alternate #3c3c3d, text #ffffff, disabled #888888, accent #1a76ff.
-GENERAL_COLORS_DARK = """[GeneralColors]
-window.color=#1c1c1d
-inactive.window.color=#18181a
-base.color=#2c2c2d
-inactive.base.color=#272829
-alt.base.color=#3c3c3d
-inactive.alt.base.color=#353536
-button.color=#2c2c2d
-light.color=#4a4a4d
-mid.light.color=#3c3c3d
-dark.color=#141415
-mid.color=#262628
-highlight.color=#1a76ff
-inactive.highlight.color=#4d8fe6
-tooltip.base.color=#3c3c3d
-text.color=#ffffff
-inactive.text.color=#888888
-window.text.color=#ffffff
-inactive.window.text.color=#888888
-button.text.color=#ffffff
-disabled.text.color=#888888a0
-tooltip.text.color=#ffffff
-highlight.text.color=#ffffff
-inactive.highlight.text.color=#ffffff
-link.color=#1a76ff
-link.visited.color=#8266ff
-progress.indicator.text.color=#ffffff
-"""
+# The accent colours, in the order of the Appearance AccentColor setting
+# (cutefish-toolkit src/ui/theme.h). The suffix names the installed Kvantum
+# theme: the default blue keeps the plain CutefishGlass/CutefishGlassDark name,
+# every other accent has its own copy of both variants.
+ACCENTS = [
+    ("blue", "#1a76ff", ""),
+    ("red", "#ff5c6d", "Red"),
+    ("green", "#35bf56", "Green"),
+    ("purple", "#8266ff", "Purple"),
+    ("pink", "#ca64ac", "Pink"),
+    ("orange", "#fea042", "Orange"),
+    ("grey", "#4f596b", "Grey"),
+]
 
 
 def clamp(value: float) -> int:
     return max(0, min(255, round(value)))
 
 
-def cool_neutral(r: float, g: float, b: float) -> tuple[int, int, int]:
-    # Light bases: keep the luminance and contrast, add the light blue-white
-    # tint of Cutefish's light surfaces (#f5f6fa, #ffffff, #323238).
-    return (
-        clamp(r * 0.965 + 2),
-        clamp(g * 0.970 + 3),
-        clamp(b * 0.975 + 6),
-    )
+def parse_hex(value: str) -> tuple[int, int, int]:
+    h = value.lstrip("#").lower()
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def to_hex(r: float, g: float, b: float) -> str:
+    return f"#{clamp(r):02x}{clamp(g):02x}{clamp(b):02x}"
+
+
+def mix(first: str, second: str, amount: float) -> str:
+    r1, g1, b1 = parse_hex(first)
+    r2, g2, b2 = parse_hex(second)
+    return to_hex(r1 + (r2 - r1) * amount, g1 + (g2 - g1) * amount,
+                  b1 + (b2 - b1) * amount)
+
+
+def accent_tones(accent: str, dark: bool) -> dict[str, str]:
+    """Cutefish accent, hover, pressed and inactive variants."""
+    return {
+        "accent": accent,
+        "hover": mix(accent, "#ffffff", 0.14 if dark else 0.12),
+        "pressed": mix(accent, "#000000", 0.18),
+        "inactive": mix(accent, "#ffffff", 0.28 if dark else 0.35),
+    }
+
+
+# Cutefish's neutral ramp for the light theme: surfaces near the top, text
+# near the bottom. The KvMojave base is a macOS grey-on-grey theme; its greys
+# are mapped onto the Cutefish palette instead of being left as warm greys.
+LIGHT_NEUTRALS = [
+    (0.00, "#000000"),
+    (0.08, "#101114"),
+    (0.20, "#2b2e36"),
+    (0.32, "#454a57"),
+    (0.42, "#5c6373"),
+    (0.55, "#7f8697"),
+    (0.66, "#a3a9b7"),
+    (0.74, "#bcc2cd"),
+    (0.80, "#cfd4dd"),
+    (0.85, "#dde1e8"),
+    (0.89, "#e9ecf1"),
+    (0.94, "#f2f4f5"),
+    (0.97, "#f7f8fb"),
+    (1.00, "#ffffff"),
+]
+
+
+def light_neutral(r: float, g: float, b: float) -> tuple[int, int, int]:
+    lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+    for i in range(1, len(LIGHT_NEUTRALS)):
+        t0, c0 = LIGHT_NEUTRALS[i - 1]
+        t1, c1 = LIGHT_NEUTRALS[i]
+        if lum <= t1:
+            t = 0.0 if t1 == t0 else (lum - t0) / (t1 - t0)
+            r0, g0, b0 = parse_hex(c0)
+            r1_, g1_, b1_ = parse_hex(c1)
+            return clamp(r0 + (r1_ - r0) * t), clamp(g0 + (g1_ - g0) * t), clamp(
+                b0 + (b1_ - b0) * t)
+    return 255, 255, 255
 
 
 def dark_neutral(r: float, g: float, b: float) -> tuple[int, int, int]:
-    # Dark bases: keep the luminance, remove the warm gray tint so the
-    # surfaces become Cutefish's neutral graphite (#1c1c1d, #2c2c2d, #3c3c3d).
+    # Keep the luminance of the dark base, remove its warm grey tint so the
+    # surfaces become Cutefish's neutral graphite.
     lum = 0.299 * r + 0.587 * g + 0.114 * b
-    return (
-        clamp(lum * 0.985),
-        clamp(lum * 0.985),
-        clamp(lum * 0.990 + 1),
-    )
+    return clamp(lum * 0.985), clamp(lum * 0.985), clamp(lum * 0.990 + 1)
 
 
-def accent_blue(r: int, g: int, b: int) -> tuple[int, int, int]:
+BLUE_PRESSED = {"#295e9f", "#245fc4"}
+BLUE_HOVER = {"#77aff1", "#3daee9", "#31a7e8"}
+STATUS_COLORS = {
+    "#f35059": "#ff453a",
+    "#dea708": "#ff9f0a",
+    "#17cf33": "#34c759",
+}
+
+
+def recolour(match: re.Match[str], dark: bool, tones: dict[str, str]) -> str:
+    original = match.group(0)
+    key = original.lower()
+    if len(key) == 4:
+        key = "#" + "".join(c * 2 for c in key[1:])
+    r, g, b = parse_hex(key)
     h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-    # Blue and violet-blue accents become the Cutefish accent family.
-    if 0.52 <= h <= 0.80 and s >= 0.25:
-        s = min(0.90, max(0.55, s * 0.90))
-        rr, gg, bb = colorsys.hsv_to_rgb(217.0 / 360.0, s, min(1.0, max(0.35, v)))
-        return clamp(rr * 255), clamp(gg * 255), clamp(bb * 255)
-    return r, g, b
-
-
-def recolour(match: re.Match[str], dark: bool) -> str:
-    hex_value = match.group(0)
-    r, g, b = int(hex_value[1:3], 16), int(hex_value[3:5], 16), int(hex_value[5:7], 16)
-    if max(r, g, b) - min(r, g, b) <= 16:
-        nr, ng, nb = dark_neutral(r, g, b) if dark else cool_neutral(r, g, b)
-    else:
-        nr, ng, nb = accent_blue(r, g, b)
-    return f"#{nr:02x}{ng:02x}{nb:02x}"
+    if max(r, g, b) - min(r, g, b) <= 18:
+        nr, ng, nb = dark_neutral(r, g, b) if dark else light_neutral(r, g, b)
+        return to_hex(nr, ng, nb)
+    if key == "#b74aff":
+        # KvMojave uses this purple as an invisible shadow-hint colour.
+        return "#000000"
+    if key in STATUS_COLORS:
+        return STATUS_COLORS[key]
+    if 0.50 <= h <= 0.82 and s >= 0.20:
+        # Every blue, cyan and violet accent in the base becomes the Cutefish
+        # accent family, so Qt selections follow the system accent colour.
+        if key in BLUE_PRESSED:
+            return tones["pressed"]
+        if key in BLUE_HOVER:
+            return tones["hover"]
+        return tones["accent"]
+    return to_hex(r, g, b)
 
 
 # Cutefish's window-control design (cutefish-toolkit/data/icons/
@@ -253,13 +268,22 @@ def use_cutefish_titlebar_buttons(svg: str, variant: str, base_name: str) -> str
     return svg
 
 
-def cutefish_surfaces(svg: str, variant: str) -> str:
-    """Flat opaque Cutefish surfaces and accent selection in the Kvantum SVG."""
+def cutefish_surfaces(svg: str, variant: str, tones: dict[str, str]) -> str:
+    """Flat Cutefish surfaces and accent selection in the Kvantum SVG."""
     dark = variant == "dark"
-    accent = "#1a76ff"
-    menu = "#3c3c3d" if dark else "#ffffff"
-    lineedit = "#232324" if dark else "#ffffff"
-    tooltip = "#3c3c3d" if dark else "#2c2c2d"
+    accent = tones["accent"]
+    if dark:
+        window, window_inactive = "#1c1c1d", "#18181a"
+        menu = "#2c2c2d"
+        field = "#3c3c3d"
+        button, button_hover, button_pressed = "#3c3c3d", "#48484a", "#424244"
+        tooltip = "#3c3c3d"
+    else:
+        window, window_inactive = "#f5f6fa", "#f1f3f8"
+        menu = "#ffffff"
+        field = "#f2f4f5"
+        button, button_hover, button_pressed = "#f2f4f5", "#e3e6eb", "#d3d7de"
+        tooltip = "#2c2c2d"
 
     def set_style_fill(element_id: str, color: str, drop_opacity: bool = False) -> None:
         nonlocal svg
@@ -271,7 +295,7 @@ def cutefish_surfaces(svg: str, variant: str) -> str:
             if style:
                 props = [p for p in style.group(1).split(';') if p and not p.startswith('fill:')]
                 if drop_opacity:
-                    props = [p for p in props if not p.startswith('opacity:')]
+                    props = [p for p in props if not p.strip().startswith('opacity:')]
                 props.insert(0, f"fill:{color}")
                 tag = tag[:style.start()] + f'style="{";".join(props)}"' + tag[style.end():]
             elif re.search(r'\bfill="[^"]*"', tag):
@@ -280,9 +304,40 @@ def cutefish_surfaces(svg: str, variant: str) -> str:
 
         svg = pattern.sub(repl, svg)
 
-    set_style_fill("menu-normal", menu, drop_opacity=True)
-    set_style_fill("lineedit-normal", lineedit)
-    set_style_fill("tooltip-normal", tooltip)
+    # Opaque Cutefish window, dialog and menu surfaces (the base is a
+    # translucent macOS grey gradient).
+    for element_id, color in (
+        ("window-normal", window),
+        ("window-normal-inactive", window_inactive),
+        ("dialog-normal", window),
+        ("dialog-normal-inactive", window_inactive),
+        ("menu-normal", menu),
+        ("tooltip-normal", tooltip),
+        ("lineedit-normal", field),
+        ("lineedit-focused", field),
+        ("le-focused", field),
+    ):
+        set_style_fill(element_id, color, drop_opacity=True)
+
+    # Controls: Cutefish buttons and fields are flat AlternateBackground grey;
+    # toggled buttons take the accent colour.
+    for element_id, color in (
+        ("btn-normal", button),
+        ("tbutton-normal", button),
+        ("button-normal", button),
+        ("le-normal", field),
+        ("btn-focused", button_hover),
+        ("tbutton-focused", button_hover),
+        ("button-focused", button_hover),
+        ("btn-pressed", button_pressed),
+        ("tbutton-pressed", button_pressed),
+        ("button-pressed", button_pressed),
+        ("btn-toggled", accent),
+        ("tbutton-toggled", accent),
+        ("button-toggled", accent),
+    ):
+        set_style_fill(element_id, color)
+
     # Item view selection and toggled rows: solid Cutefish accent capsule.
     svg = re.sub(
         r'(<path\b[^>]*?style=")([^"]*)("[^>]*\bid="itemview-(?:pressed|toggled)[^"]*")',
@@ -292,9 +347,10 @@ def cutefish_surfaces(svg: str, variant: str) -> str:
     return svg
 
 
-def config_overrides(dark: bool) -> dict[str, dict[str, str]]:
+def config_overrides(dark: bool, tones: dict[str, str]) -> dict[str, dict[str, str]]:
     text = "#ffffff" if dark else "#323238"
     inactive = "#a0a0a3" if dark else "#64646e"
+    accent = tones["accent"]
     return {
         "[%General]": {
             "translucent_windows": "false",
@@ -315,12 +371,12 @@ def config_overrides(dark: bool) -> dict[str, dict[str, str]]:
         "[Hacks]": {
             "no_selection_tint": "false",
             "tint_on_mouseover": "0",
-            "transparent_dolphin_view": "true",
-            "transparent_pcmanfm_sidepane": "true",
-            "transparent_pcmanfm_view": "true",
+            "transparent_dolphin_view": "false",
+            "transparent_pcmanfm_sidepane": "false",
+            "transparent_pcmanfm_view": "false",
         },
         "[ItemView]": {
-            "text.normal.color": "#ffffff",
+            "text.normal.color": text,
             "text.normal.inactive.color": inactive,
             "text.focus.color": "#ffffff",
             "text.press.color": "#ffffff",
@@ -344,13 +400,29 @@ def config_overrides(dark: bool) -> dict[str, dict[str, str]]:
             "text.normal.color": text,
             "text.normal.inactive.color": inactive,
             "text.focus.color": text,
-            "text.press.color": "#ffffff",
+            "text.press.color": text,
             "text.toggle.color": "#ffffff",
+            "text.toggle.inactive.color": "#ffffff",
             "text.shadow": "false",
             "text.margin.top": "4",
             "text.margin.bottom": "4",
             "text.margin.left": "8",
             "text.margin.right": "8",
+        },
+        "[ToolbarButton]": {
+            "text.normal.color": text,
+            "text.normal.inactive.color": inactive,
+            "text.focus.color": text,
+            "text.press.color": text,
+            "text.toggle.color": "#ffffff",
+            "text.toggle.inactive.color": "#ffffff",
+        },
+        "[LineEdit]": {
+            "text.normal.color": text,
+            "text.normal.inactive.color": inactive,
+            "text.focus.color": text,
+            "text.press.color": text,
+            "text.toggle.color": text,
         },
         "[TitleBar]": {
             "text.normal.color": inactive,
@@ -400,17 +472,80 @@ def config_overrides(dark: bool) -> dict[str, dict[str, str]]:
     }
 
 
-def write_config(base_config: Path, target: Path, general_colors: str, dark: bool) -> None:
+def general_colors(dark: bool, tones: dict[str, str]) -> str:
+    accent = tones["accent"]
+    inactive_accent = tones["inactive"]
+    if dark:
+        return f"""[GeneralColors]
+window.color=#1c1c1d
+inactive.window.color=#18181a
+base.color=#2c2c2d
+inactive.base.color=#272829
+alt.base.color=#3c3c3d
+inactive.alt.base.color=#353536
+button.color=#3c3c3d
+light.color=#4a4a4d
+mid.light.color=#3c3c3d
+dark.color=#141415
+mid.color=#262628
+highlight.color={accent}
+inactive.highlight.color={inactive_accent}
+tooltip.base.color=#3c3c3d
+text.color=#ffffff
+inactive.text.color=#a0a0a3
+window.text.color=#ffffff
+inactive.window.text.color=#a0a0a3
+button.text.color=#ffffff
+disabled.text.color=#888888a0
+tooltip.text.color=#ffffff
+highlight.text.color=#ffffff
+inactive.highlight.text.color=#ffffff
+link.color={accent}
+link.visited.color=#8266ff
+progress.indicator.text.color=#ffffff"""
+    return f"""[GeneralColors]
+window.color=#f5f6fa
+inactive.window.color=#f1f3f8
+base.color=#ffffff
+inactive.base.color=#fafbfd
+alt.base.color=#f2f4f5
+inactive.alt.base.color=#eef0f3
+button.color=#f2f4f5
+light.color=#ffffff
+mid.light.color=#f5f6fa
+dark.color=#d3d7e0
+mid.color=#e4e7ee
+highlight.color={accent}
+inactive.highlight.color={inactive_accent}
+tooltip.base.color=#2c2c2d
+text.color=#323238
+inactive.text.color=#64646e
+window.text.color=#323238
+inactive.window.text.color=#64646e
+button.text.color=#323238
+disabled.text.color=#64646eb0
+tooltip.text.color=#ffffff
+highlight.text.color=#ffffff
+inactive.highlight.text.color=#ffffff
+link.color={accent}
+link.visited.color=#8266ff
+progress.indicator.text.color=#ffffff"""
+
+
+def write_config(base_config: Path, target: Path, general_colors: str, dark: bool,
+                 tones: dict[str, str]) -> None:
     text = base_config.read_text(encoding="utf-8")
     lines = text.splitlines()
-    overrides = config_overrides(dark)
+    overrides = config_overrides(dark, tones)
     sections: list[tuple[str, list[str]]] = []
     wrote_general_colors = False
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             if stripped == "[GeneralColors]":
-                sections.append((stripped, general_colors.rstrip("\n").splitlines()))
+                colors = [line for line in general_colors.rstrip("\n").splitlines()
+                          if line.strip() != "[GeneralColors]"]
+                sections.append((stripped, colors))
                 wrote_general_colors = True
                 continue
             sections.append((stripped, []))
@@ -421,7 +556,9 @@ def write_config(base_config: Path, target: Path, general_colors: str, dark: boo
             continue
         sections[-1][1].append(line)
     if not wrote_general_colors:
-        sections.append(("[GeneralColors]", general_colors.rstrip("\n").splitlines()))
+        colors = [line for line in general_colors.rstrip("\n").splitlines()
+                  if line.strip() != "[GeneralColors]"]
+        sections.append(("[GeneralColors]", colors))
 
     out: list[str] = []
     for name, section_lines in sections:
@@ -462,14 +599,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", choices=("light", "dark"), default="light")
     parser.add_argument("--base", type=Path, default=None)
+    parser.add_argument("--accent", default="0",
+                        help="Accent colour: index 0-6, name (blue, red, green, purple, pink, orange, grey) or hex")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
 
     dark = args.variant == "dark"
     base = args.base or Path("/usr/share/Kvantum/KvMojave" if dark else "/usr/share/Kvantum/KvMojaveLight")
     base_name = "KvMojave" if dark else "KvMojaveLight"
-    theme_name = "CutefishGlassDark" if dark else "CutefishGlass"
-    general_colors = GENERAL_COLORS_DARK if dark else GENERAL_COLORS_LIGHT
+    accent_arg = args.accent.strip().lower()
+    if accent_arg.isdigit() and 0 <= int(accent_arg) < len(ACCENTS):
+        accent_key, accent_hex, suffix = ACCENTS[int(accent_arg)]
+    else:
+        found = next((a for a in ACCENTS if accent_arg in (a[0], a[1].lower())), None)
+        if found:
+            accent_key, accent_hex, suffix = found
+        elif re.fullmatch(r"#[0-9a-f]{6}", accent_arg):
+            accent_key, accent_hex, suffix = accent_arg, accent_arg, accent_arg[1:].upper()
+        else:
+            raise SystemExit(f"Unknown accent colour: {args.accent}")
+    theme_name = ("CutefishGlassDark" if dark else "CutefishGlass") + suffix
+    tones = accent_tones(accent_hex, dark)
+    general = general_colors(dark, tones)
     svg = base / f"{base_name}.svg"
     config = base / f"{base_name}.kvconfig"
     if not svg.is_file() or not config.is_file():
@@ -481,12 +632,14 @@ def main() -> int:
     out_svg = out / f"{theme_name}.svg"
     # Recolour first, then put the Cutefish indicator drawing in with its
     # exact plate and ink colours.
-    text = use_cutefish_titlebar_buttons(HEX.sub(lambda m: recolour(m, dark), text), args.variant, base_name)
-    text = cutefish_surfaces(text, args.variant)
+    text = use_cutefish_titlebar_buttons(
+        HEX.sub(lambda m: recolour(m, dark, tones), text), args.variant, base_name)
+    text = cutefish_surfaces(text, args.variant, tones)
     out_svg.write_text(text, encoding="utf-8")
-    write_config(config, out / f"{theme_name}.kvconfig", general_colors, dark)
+    write_config(config, out / f"{theme_name}.kvconfig", general, dark, tones)
     (out / "README.txt").write_text(
-        f"{theme_name} for Kvantum, generated from the kvantum package's {base_name} base.\n"
+        f"{theme_name} for Kvantum, generated from the kvantum package's {base_name} base,\n"
+        f"with the Cutefish {accent_key} accent.\n"
         "Rebuild with make-cutefish-glass.py after a kvantum update.\n",
         encoding="utf-8",
     )

@@ -33,9 +33,11 @@ bool hasPromotedSurface(const Node &node)
 {
     if (node.isPromotedToOverlay())
         return true;
-    return std::any_of(node.children().begin(), node.children().end(), [](const Node *child) {
-        return hasPromotedSurface(*child);
-    });
+    for (const Node *child : node.children()) {
+        if (hasPromotedSurface(*child))
+            return true;
+    }
+    return false;
 }
 
 void recordPresentation(render::Renderer &renderer, const Node &node)
@@ -80,6 +82,39 @@ base::Rect WindowAnimation::absolutePaintBounds() const
         const double rise = std::max(genieRise(setup), m_genieRise);
         bounds = bounds.united(genieEnvelope(setup, rise).toEnclosingRect());
     }
+    // A resized window or a scaled tile is drawn beyond its old geometry.
+    // Damage tracking and culling must include the stretched snapshot and its
+    // margin, otherwise growth is not repainted and shows the old frame or
+    // the compositor background as bars until the client commits.
+    if (presentedScaled() || animating()) {
+        const base::Rect geometry = absoluteGeometry();
+        const auto scaled = [&](const base::SizeF &scale) {
+            if (geometry.isEmpty() || base::fuzzyCompare(scale, base::SizeF(1, 1)))
+                return base::Rect();
+            const base::PointF anchor(
+                    geometry.x() + std::clamp<double>(m_scaleAnchor.x(), 0, geometry.width()),
+                    geometry.y() + std::clamp<double>(m_scaleAnchor.y(), 0, geometry.height()));
+            const base::RectF body(
+                    anchor.x() + (geometry.x() - anchor.x()) * scale.width(),
+                    anchor.y() + (geometry.y() - anchor.y()) * scale.height(),
+                    geometry.width() * scale.width(), geometry.height() * scale.height());
+            base::RectF painted = body;
+            if (!m_coverage.isEmpty()) {
+                const base::PointF offset = m_coverage.topLeft() - geometry.topLeft();
+                painted = painted.united(base::RectF(
+                        base::PointF(body.x() + offset.x() * scale.width(),
+                                     body.y() + offset.y() * scale.height()),
+                        base::SizeF(m_coverage.width() * scale.width(),
+                                    m_coverage.height() * scale.height())));
+            }
+            return painted.toEnclosingRect();
+        };
+        bounds = bounds.united(scaled(presentationScale()));
+        if (m_scaleTo != presentationScale())
+            bounds = bounds.united(scaled(m_scaleTo));
+        if (m_scaleFrom != presentationScale())
+            bounds = bounds.united(scaled(m_scaleFrom));
+    }
     if (!animating())
         return bounds.united(m_coverage);
     return bounds.united(m_coverage)
@@ -107,6 +142,10 @@ bool WindowAnimation::textureReusable(const base::Rect &coverage, const base::Re
         || scale != m_textureScale || viewport != m_textureViewport
         || sceneRoot(*this).revision() != m_textureRootRevision || hasPromotedSurface(*this))
         return false;
+    // While a window is dragged its snapshot follows the pointer at fractional
+    // positions; setMoving(false) re-snapshots it at the settled pixel phase.
+    if (m_moving && !animating())
+        return true;
     // Only whole device pixel moves keep the texture: it is rasterized at the origin's phase.
     const base::PointF moved = base::PointF(coverage.topLeft() - m_coverage.topLeft()) * scale;
     return base::fuzzyIsNull(moved.x() - std::round(moved.x()))
@@ -145,15 +184,15 @@ bool WindowAnimation::drawsDirectly(bool contentChanged) const
 
 bool WindowAnimation::hasOpaqueSurface() const
 {
-    const std::function<bool(const Node &)> visit = [&](const Node &node) {
+    const auto visit = [&](const auto &self, const Node &node) -> bool {
         for (const Node *child : node.children()) {
             const auto *surface = dynamic_cast<const SurfaceNode *>(child);
-            if ((surface && surface->isOpaque()) || visit(*child))
+            if ((surface && surface->isOpaque()) || self(self, *child))
                 return true;
         }
         return false;
     };
-    return visit(*this);
+    return visit(visit, *this);
 }
 
 bool WindowAnimation::renderSiblingsBelow(render::Renderer &renderer, size_t begin,
@@ -273,30 +312,30 @@ void WindowAnimation::swapStashedTexture(bool blurSuppressed) const
 
 bool WindowAnimation::hasBackgroundBlurs() const
 {
-    const std::function<bool(const Node &)> visit = [&](const Node &node) {
+    const auto visit = [&](const auto &self, const Node &node) -> bool {
         for (const Node *child : node.children()) {
             const auto *surface = dynamic_cast<const SurfaceNode *>(child);
-            if ((surface && surface->hasBackgroundBlur()) || visit(*child))
+            if ((surface && surface->hasBackgroundBlur()) || self(self, *child))
                 return true;
         }
         return false;
     };
-    return visit(*this);
+    return visit(visit, *this);
 }
 
 bool WindowAnimation::readsBackgroundBlurs() const
 {
-    const std::function<bool(const Node &)> visit = [&](const Node &node) {
+    const auto visit = [&](const auto &self, const Node &node) -> bool {
         for (const Node *child : node.children()) {
             const auto *surface = dynamic_cast<const SurfaceNode *>(child);
             if ((surface && (surface->readsBackgroundBlur() || surface->readsSubsurfaceBlur()
                              || surface->readsContentGlass()))
-                || visit(*child))
+                || self(self, *child))
                 return true;
         }
         return false;
     };
-    return visit(*this);
+    return visit(visit, *this);
 }
 
 void WindowAnimation::renderPresented(render::Renderer &renderer,
@@ -349,7 +388,7 @@ void WindowAnimation::drawPresentedBlurs(render::Renderer &renderer, const Sampl
     transform.scale(sx, sy);
     transform.translate(-m_textureBounds.x(), -m_textureBounds.y());
     const bool reveal = isPresentedHidden();
-    const std::function<void(const Node &)> visit = [&](const Node &node) {
+    const auto visit = [&](const auto &self, const Node &node) -> void {
         for (const Node *child : node.children()) {
             const auto *surface = dynamic_cast<const SurfaceNode *>(child);
             if (!child->isVisible() && !(reveal && surface && surface->isHiddenWithWindow()))
@@ -401,10 +440,10 @@ void WindowAnimation::drawPresentedBlurs(render::Renderer &renderer, const Sampl
                                             : shape.translated(geometry.x(), geometry.y()).transformed(transform));
                 }
             }
-            visit(*child);
+            self(self, *child);
         }
     };
-    visit(*this);
+    visit(visit, *this);
 }
 
 void WindowAnimation::render(render::Renderer &renderer) const
@@ -687,6 +726,12 @@ void WindowAnimation::render(render::Renderer &renderer) const
         }
         changed();
     }
+    // The alternate (blur-free) snapshot is only useful while the window is
+    // being dragged, scaled or animated. Drop it once settled so blurred
+    // windows do not keep two full-size textures for the rest of the session.
+    if (m_stashedTexture && !animating() && !m_presentedAt && !presentedScaled() && m_texture
+        && !renderer.suppressBackgroundBlur && !renderer.capturing)
+        m_stashedTexture.reset();
 }
 
 } // namespace cutefish::scene

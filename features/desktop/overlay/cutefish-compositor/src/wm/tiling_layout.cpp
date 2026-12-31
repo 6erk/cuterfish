@@ -11,6 +11,14 @@ namespace cutefish::wm {
 
 struct TilingLayout::Node {
     bool leaf = true;
+    // An equal-share split: its ratio is computed from the leaf counts and the
+    // gaps at layout time, so every leaf gets the same size. setRatio() clears
+    // it when the user drags the divider.
+    bool equal = false;
+    // Number of equal shares this subtree stands for in its parent's equal
+    // split: one per leaf for a column/row split, one per row for the row
+    // stack (a row with fewer windows is still one row high).
+    int units = 1;
     uint64_t windowId = 0;
     bool horizontal = false;
     double ratio = 0.5;
@@ -47,39 +55,46 @@ std::unique_ptr<TilingLayout::Node> TilingLayout::makeSplit(std::unique_ptr<Node
     return node;
 }
 
-double TilingLayout::preferredExtent(uint64_t windowId, bool horizontal,
-                                     const PreferredSize& preferred)
+std::unique_ptr<TilingLayout::Node> TilingLayout::makeEqualSplit(const std::vector<uint64_t>& order,
+                                                                 size_t begin, size_t end,
+                                                                 bool horizontal,
+                                                                 uint64_t& nextSplitId)
 {
-    if (!preferred)
-        return 1.0;
-    const base::Size size = preferred(windowId);
-    const double extent = horizontal ? double(size.width()) : double(size.height());
-    return extent > 0 ? extent : 1.0;
+    const size_t leaves = end - begin;
+    if (leaves == 0)
+        return nullptr;
+    if (leaves == 1)
+        return makeLeaf(order[begin]);
+    const size_t mid = begin + leaves / 2;
+    std::unique_ptr<Node> first = makeEqualSplit(order, begin, mid, horizontal, nextSplitId);
+    std::unique_ptr<Node> second = makeEqualSplit(order, mid, end, horizontal, nextSplitId);
+    const int units = first->units + second->units;
+    std::unique_ptr<Node> node = makeSplit(std::move(first), std::move(second), horizontal,
+                                           double(mid - begin) / double(leaves), nextSplitId++);
+    node->equal = true;
+    node->units = units;
+    return node;
 }
 
-double TilingLayout::splitRatio(double firstWeight, double secondWeight)
+double TilingLayout::equalRatio(const Node& node, int extent, int gap)
 {
-    if (!(firstWeight > 0) || !(secondWeight > 0))
+    if (node.leaf)
         return 0.5;
-    return std::clamp(firstWeight / (firstWeight + secondWeight), 0.2, 0.8);
+    const int first = node.first->units;
+    const int total = first + node.second->units;
+    const int usable = extent - gap;
+    if (total <= 1 || usable <= 1)
+        return 0.5;
+    // Leave one gap between every two neighbouring shares. The first subtree
+    // gets its shares plus its own inner gaps, so all shares end up equal.
+    const double share = std::max(0.0, double(extent - (total - 1) * gap)) / double(total);
+    const double firstExtent = double(first) * share + double(first - 1) * gap;
+    return std::clamp(firstExtent / double(usable), 0.01, 0.99);
 }
 
-double TilingLayout::rangeWeight(const std::vector<uint64_t>& order, size_t begin, size_t end,
-                                 bool horizontal, bool maxOnly, const PreferredSize& preferred)
-{
-    double weight = 0.0;
-    for (size_t i = begin; i < end; ++i) {
-        const double extent = preferredExtent(order[i], horizontal, preferred);
-        weight = maxOnly ? std::max(weight, extent) : weight + extent;
-    }
-    return weight > 0 ? weight : 1.0;
-}
-
-TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order,
-                                      const PreferredSize& preferred)
+TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
 {
     TilingLayout layout;
-    layout.m_preferred = preferred;
     const size_t count = order.size();
     if (count == 0)
         return layout;
@@ -99,115 +114,72 @@ TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order,
     }
     const size_t rows = (count + cols - 1) / cols;
 
-    // A balanced binary split keeps every cell exactly equal when the count
-    // divides evenly: a 4-window grid splits into two halves of two, and an
-    // 8-window grid into four columns over two rows, with exact 0.5 ratios and
-    // no accumulated rounding drift between tiles.
-    const auto halves = [](size_t begin, size_t end) { return begin + (end - begin) / 2; };
-
-    // Each row is a horizontal split with equal shares.
+    // Each row is a horizontal split with equal shares. A full row holds the
+    // same number of leaves as every other full row; only an odd count's last
+    // row is wider per tile, because it spans the whole width.
     std::vector<std::unique_ptr<Node>> rowNodes;
     rowNodes.reserve(rows);
     for (size_t row = 0; row < rows; ++row) {
         const size_t begin = row * cols;
         const size_t end = std::min(count, begin + cols);
-        std::function<std::unique_ptr<Node>(size_t, size_t)> buildRow
-                = [&](size_t from, size_t to) -> std::unique_ptr<Node> {
-            if (to - from == 1)
-                return makeLeaf(order[from]);
-            const size_t mid = halves(from, to);
-            std::unique_ptr<Node> first = buildRow(from, mid);
-            std::unique_ptr<Node> second = buildRow(mid, to);
-            const double ratio = splitRatio(rangeWeight(order, from, mid, true, false, preferred),
-                                            rangeWeight(order, mid, to, true, false, preferred));
-            return makeSplit(std::move(first), std::move(second), true, ratio,
-                             layout.m_nextSplitId++);
-        };
-        rowNodes.push_back(buildRow(begin, end));
+        std::unique_ptr<Node> node = makeEqualSplit(order, begin, end, true, layout.m_nextSplitId);
+        // A row is one share high even when its last row holds fewer windows.
+        node->units = 1;
+        rowNodes.push_back(std::move(node));
     }
 
-    // The rows are stacked vertically with equal shares.
+    // The rows are stacked with equal heights, split by row count and gaps so
+    // three rows are equal thirds rather than halves of halves.
     std::function<std::unique_ptr<Node>(size_t, size_t)> buildRows
             = [&](size_t from, size_t to) -> std::unique_ptr<Node> {
         if (to - from == 1)
             return std::move(rowNodes[from]);
-        const size_t mid = halves(from, to);
+        const size_t mid = from + (to - from) / 2;
         std::unique_ptr<Node> first = buildRows(from, mid);
         std::unique_ptr<Node> second = buildRows(mid, to);
-        const double firstWeight = rangeWeight(order, from * cols,
-                                               std::min(count, mid * cols), false, true, preferred);
-        const double secondWeight = rangeWeight(order, mid * cols,
-                                                std::min(count, to * cols), false, true, preferred);
-        const double ratio = splitRatio(firstWeight, secondWeight);
-        return makeSplit(std::move(first), std::move(second), false, ratio,
-                         layout.m_nextSplitId++);
+        const double ratio = double(mid - from) / double(to - from);
+        const int units = first->units + second->units;
+        std::unique_ptr<Node> node = makeSplit(std::move(first), std::move(second), false, ratio,
+                                               layout.m_nextSplitId++);
+        node->equal = true;
+        node->units = units;
+        return node;
     };
-    std::unique_ptr<Node> root = buildRows(0, rowNodes.size());
-    layout.m_root = std::move(root);
+    layout.m_root = buildRows(0, rowNodes.size());
     return layout;
-}
-
-std::unique_ptr<TilingLayout::Node> TilingLayout::makeWeightedSplit(const std::vector<uint64_t>& order,
-                                                                  bool horizontal,
-                                                                  uint64_t& nextSplitId,
-                                                                  const PreferredSize& preferred)
-{
-    if (order.size() == 1)
-        return makeLeaf(order.front());
-    const size_t mid = order.size() / 2;
-    const std::vector<uint64_t> firstOrder(order.begin(), order.begin() + mid);
-    const std::vector<uint64_t> secondOrder(order.begin() + mid, order.end());
-    std::unique_ptr<Node> first = makeWeightedSplit(firstOrder, horizontal, nextSplitId, preferred);
-    std::unique_ptr<Node> second = makeWeightedSplit(secondOrder, horizontal, nextSplitId, preferred);
-    const double ratio = splitRatio(
-            rangeWeight(order, 0, mid, horizontal, false, preferred),
-            rangeWeight(order, mid, order.size(), horizontal, false, preferred));
-    return makeSplit(std::move(first), std::move(second), horizontal, ratio, nextSplitId++);
 }
 
 TilingLayout TilingLayout::sideBySide(uint64_t pinned, const std::vector<uint64_t>& others,
-                                      bool pinnedFirst, const PreferredSize& preferred)
+                                      bool pinnedFirst)
 {
     TilingLayout layout;
-    layout.m_preferred = preferred;
     if (others.empty()) {
         layout.m_root = makeLeaf(pinned);
         return layout;
     }
-    const double pinnedWidth = preferredExtent(pinned, true, preferred);
-    double othersWidth = 0.0;
-    for (uint64_t id : others)
-        othersWidth = std::max(othersWidth, preferredExtent(id, true, preferred));
+    // Half for the pinned window, half shared equally by the others: two
+    // windows are a 50/50 split, never a weighted one.
     std::unique_ptr<Node> pinnedNode = makeLeaf(pinned);
-    std::unique_ptr<Node> othersNode = makeWeightedSplit(others, false, layout.m_nextSplitId,
-                                                         preferred);
+    std::unique_ptr<Node> othersNode = makeEqualSplit(others, 0, others.size(), false,
+                                                      layout.m_nextSplitId);
     const uint64_t splitId = layout.allocateSplitId();
-    const double ratio = pinnedFirst ? splitRatio(pinnedWidth, othersWidth)
-                                     : splitRatio(othersWidth, pinnedWidth);
     layout.m_root = pinnedFirst
-            ? makeSplit(std::move(pinnedNode), std::move(othersNode), true, ratio, splitId)
-            : makeSplit(std::move(othersNode), std::move(pinnedNode), true, ratio, splitId);
+            ? makeSplit(std::move(pinnedNode), std::move(othersNode), true, 0.5, splitId)
+            : makeSplit(std::move(othersNode), std::move(pinnedNode), true, 0.5, splitId);
     return layout;
 }
 
-TilingLayout TilingLayout::topRow(uint64_t pinned, const std::vector<uint64_t>& others,
-                                  const PreferredSize& preferred)
+TilingLayout TilingLayout::topRow(uint64_t pinned, const std::vector<uint64_t>& others)
 {
     TilingLayout layout;
-    layout.m_preferred = preferred;
     if (others.empty()) {
         layout.m_root = makeLeaf(pinned);
         return layout;
     }
-    const double pinnedHeight = preferredExtent(pinned, false, preferred);
-    double othersHeight = 0.0;
-    for (uint64_t id : others)
-        othersHeight = std::max(othersHeight, preferredExtent(id, false, preferred));
-    std::unique_ptr<Node> othersNode = makeWeightedSplit(others, true, layout.m_nextSplitId,
-                                                         preferred);
+    std::unique_ptr<Node> othersNode = makeEqualSplit(others, 0, others.size(), true,
+                                                      layout.m_nextSplitId);
     const uint64_t splitId = layout.allocateSplitId();
-    layout.m_root = makeSplit(makeLeaf(pinned), std::move(othersNode), false,
-                              splitRatio(pinnedHeight, othersHeight), splitId);
+    layout.m_root = makeSplit(makeLeaf(pinned), std::move(othersNode), false, 0.5, splitId);
     return layout;
 }
 
@@ -303,7 +275,11 @@ void TilingLayout::collectCells(const Node& node, const base::Rect& rect, int ga
         return;
     }
 
-    const double ratio = std::clamp(node.ratio, kMinRatio, kMaxRatio);
+    // Only setRatio() clamps a user drag. An equal-share split gets its ratio
+    // from the leaf counts and the gaps so every tile has the same size.
+    const int extent = node.horizontal ? rect.width() : rect.height();
+    const double ratio = node.equal ? equalRatio(node, extent, gap)
+                                    : std::clamp(node.ratio, 0.01, 0.99);
     base::Rect firstRect;
     base::Rect secondRect;
     base::Rect dividerRect;
@@ -364,6 +340,7 @@ bool TilingLayout::setRatioFor(Node& node, uint64_t splitId, double ratio)
     if (node.leaf)
         return false;
     if (node.splitId == splitId) {
+        node.equal = false;
         node.ratio = ratio;
         return true;
     }
@@ -438,7 +415,9 @@ void TilingLayout::chooseLeaf(Node& node, const base::Rect& rect, int gap, Node*
         }
         return;
     }
-    const double ratio = std::clamp(node.ratio, kMinRatio, kMaxRatio);
+    const int extent = node.horizontal ? rect.width() : rect.height();
+    const double ratio = node.equal ? equalRatio(node, extent, gap)
+                                    : std::clamp(node.ratio, 0.01, 0.99);
     if (node.horizontal) {
         const int usable = rect.width() - gap;
         if (usable <= 1)
@@ -479,12 +458,10 @@ bool TilingLayout::insert(uint64_t windowId)
     // The leaf becomes the first child of a new split along its longer side.
     const uint64_t existing = leaf->windowId;
     const bool horizontal = leafRect.width() >= leafRect.height();
-    const double existingWeight = preferredExtent(existing, horizontal, m_preferred);
-    const double newWeight = preferredExtent(windowId, horizontal, m_preferred);
     leaf->leaf = false;
     leaf->windowId = 0;
     leaf->horizontal = horizontal;
-    leaf->ratio = splitRatio(existingWeight, newWeight);
+    leaf->ratio = 0.5;
     leaf->splitId = allocateSplitId();
     leaf->first = makeLeaf(existing);
     leaf->second = makeLeaf(windowId);
@@ -502,13 +479,10 @@ bool TilingLayout::moveBeside(uint64_t moved, uint64_t target, Side side)
         return false;
     const bool horizontal = side == Side::Left || side == Side::Right;
     const bool before = side == Side::Left || side == Side::Top;
-    const double movedWeight = preferredExtent(moved, horizontal, m_preferred);
-    const double targetWeight = preferredExtent(target, horizontal, m_preferred);
     leaf->leaf = false;
     leaf->windowId = 0;
     leaf->horizontal = horizontal;
-    leaf->ratio = before ? splitRatio(movedWeight, targetWeight)
-                         : splitRatio(targetWeight, movedWeight);
+    leaf->ratio = 0.5;
     leaf->splitId = allocateSplitId();
     if (before) {
         leaf->first = makeLeaf(moved);

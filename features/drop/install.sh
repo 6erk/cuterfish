@@ -26,12 +26,25 @@ DROP_FILES=(/usr/bin/cutefish-drop
             /usr/share/applications/cutefish-drop.desktop
             /usr/share/icons/hicolor/512x512/apps/cutefish-drop.png)
 
+# The Flutter engine and the Rust library ship with debug symbols that are
+# never used at runtime. Stripping them removes about 30 MB from the bundle,
+# which is less to read on every cold start.
+strip_drop_libraries() {
+    command -v strip >/dev/null 2>&1 || return 0
+    local engine=/usr/lib/cutefish-drop/lib/libflutter_linux_gtk.so
+    local rust=/usr/lib/cutefish-drop/lib/librust_lib_localsend_app.so
+    [[ -f $engine ]] && as_root strip --strip-debug "$engine" 2>/dev/null || true
+    [[ -f $rust ]] && as_root strip --strip-unneeded "$rust" 2>/dev/null || true
+}
+
 # Debian 13 x86_64: install the pre-built cutefish-drop package (no Flutter build).
 if prebuilt_enabled; then
     prebuilt_dir=$(prebuilt_ensure)
     init_root
     prebuilt_install "$prebuilt_dir" drop
     [[ -x /usr/bin/cutefish-drop ]] || die "The cutefish-drop package did not install /usr/bin/cutefish-drop."
+    init_root
+    strip_drop_libraries
     if [[ -x /usr/local/bin/cuterfish-guard ]]; then
         as_root /usr/local/bin/cuterfish-guard snapshot "${DROP_FILES[@]}" >/dev/null 2>&1 || true
     fi
@@ -110,6 +123,25 @@ if ! command -v cargo >/dev/null 2>&1; then
 fi
 command -v cargo >/dev/null 2>&1 || die "cargo is missing: install Rust (https://rustup.rs), then run the feature again (or drop --skip-deps)."
 
+# --- startup optimizations ---------------------------------------------------
+# The pre-built package already contains these. A source build applies the
+# startup patch (lazy tray/i18n/fonts, native minimum size, a private short
+# fontconfig fallback list) and adds the bundled Inter fonts to the checkout.
+if [[ -f $FEATURE_DIR/drop-startup.patch && -d $src/.git ]]; then
+    if git -C "$src" apply --reverse --check "$FEATURE_DIR/drop-startup.patch" >/dev/null 2>&1; then
+        : # already applied
+    elif git -C "$src" apply --check "$FEATURE_DIR/drop-startup.patch" >/dev/null 2>&1; then
+        info "Applying Drop startup optimizations to the source checkout"
+        git -C "$src" apply "$FEATURE_DIR/drop-startup.patch" || die "Could not apply drop-startup.patch."
+    else
+        warn "The Drop source changed since drop-startup.patch; building it without the patch."
+    fi
+fi
+if [[ -d $FEATURE_DIR/fonts && -f $src/app/pubspec.yaml ]]; then
+    mkdir -p "$src/app/assets/fonts"
+    cp -f "$FEATURE_DIR"/fonts/* "$src/app/assets/fonts/"
+fi
+
 # --- build ------------------------------------------------------------------
 bundle=${CUTEFISH_DROP_BUNDLE:-}
 if [[ -z $bundle ]]; then
@@ -131,6 +163,7 @@ cp -a "$bundle/." "$tmp_bundle/"
 as_root install -d /usr/lib/cutefish-drop
 as_root cp -a "$tmp_bundle/." /usr/lib/cutefish-drop/
 rm -rf "$tmp_bundle"
+strip_drop_libraries
 as_root install -d /usr/bin
 as_root ln -sfn ../lib/cutefish-drop/cutefish-drop /usr/bin/cutefish-drop
 

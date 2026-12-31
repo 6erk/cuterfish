@@ -626,6 +626,8 @@ void Window::setDraggedInternal(bool dragged)
     if (dragged == m_dragged)
         return;
     m_dragged = dragged;
+    if (auto *animation = dynamic_cast<scene::WindowAnimation *>(m_node))
+        animation->setMoving(dragged);
     forEachObserver(this, m_observers, [this, dragged](WindowObserver *observer) {
         observer->onWindowDragStateChanged(this, dragged);
     });

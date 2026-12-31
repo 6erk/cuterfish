@@ -95,6 +95,8 @@ public:
                                  const base::Rect &clip, const GlassParams &glass = {},
                                  uint64_t owner = 0) override;
     void drawTexture(Texture *texture, const base::Rect &target, float alpha) override;
+    void drawGooReveal(Texture *texture, const base::RectF &target, const base::PointF &origin,
+                       float radius, float alpha) override;
     void drawTextureMapped(Texture *texture, const base::Rect &target, float alpha,
                            const base::AffineTransform &mapping) override;
     void drawTextureGrid(Texture *texture, const std::vector<base::PointF> &points, int columns,
@@ -216,6 +218,16 @@ private:
         GLint blend = -1;
         GLint alpha = -1;
     };
+    struct GooRevealUniforms {
+        GLint texture = -1;
+        GLint transform = -1;
+        GLint bounds = -1;
+        GLint flags = -1;
+        GLint target = -1;
+        GLint origin = -1;
+        GLint radius = -1;
+        GLint alpha = -1;
+    };
     void resolveTextureUniforms(TextureUniforms &uniforms, const GlProgram &program);
     void drawTextureMappedF(Texture *texture, const base::RectF &target, float alpha,
                             const base::AffineTransform &mapping, const base::AffineTransform &geometry = base::AffineTransform());
@@ -256,6 +268,7 @@ private:
     GlProgram m_colorProgram;
     GlProgram m_textureProgram;
     GlProgram m_crossFadeProgram;
+    GlProgram m_gooRevealProgram;
     GlProgram m_externalProgram;
     // Reused by drawTextureGrid() from frame to frame.
     std::vector<float> m_gridVertices;
@@ -267,6 +280,7 @@ private:
     GLint m_colorUniform = -1;
     TextureUniforms m_textureUniforms;
     CrossFadeUniforms m_crossFadeUniforms;
+    GooRevealUniforms m_gooRevealUniforms;
     TextureUniforms m_externalUniforms;
     RoundedShape m_outlineShape;
     double m_outlineWidth = 0;

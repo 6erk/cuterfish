@@ -4,6 +4,9 @@
     <method name="logout">
       <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
     </method>
+    <method name="logoutToGreeter">
+      <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
+    </method>
     <method name="reboot">
       <annotation name="org.freedesktop.DBus.Method.NoReply" value="true"/>
     </method>

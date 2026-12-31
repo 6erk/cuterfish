@@ -115,6 +115,9 @@ env_vars=(
     # GTK apps ask xdg-desktop-portal for file dialogs, which routes them to
     # Cutefish's native file picker instead of GTK's built-in chooser.
     GTK_USE_PORTAL=1
+    # One icon/theme source for every GLib app, including those started
+    # outside the Cutefish session (systemd user units, launchers).
+    GSETTINGS_BACKEND=keyfile
 )
 # Keys that caused a second titlebar or double header bar, or force the
 # system titlebar on Aeri, if they are present from an older setup. GTK_CSD=0
@@ -317,9 +320,77 @@ for target in /usr/share/icons/hicolor/scalable/actions/show-sidebar.svg \
     fi
 done
 
-# GTK looks the glyphs up through each theme's icon-theme.cache. A cache built
-# before the glyphs were installed makes GTK show empty header buttons on the
-# desktop (GSETTINGS_BACKEND=keyfile, icon theme Cutefish), so rebuild it now.
+# Cutefish icon pack: aliases for common third-party GTK/Qt apps and Adwaita
+# in the fallback chain, so non-Cutefish apps get native Cutefish icons and no
+# standard symbolic icon turns up blank or transparent. No app-specific icons
+# are added to the Cutefish pack itself.
+if [[ -d /usr/share/icons/Cutefish ]]; then
+    icon_index=/usr/share/icons/Cutefish/index.theme
+    if [[ -f $icon_index ]]; then
+        python3 - "$icon_index" "$stage/index.theme" <<'ICONPY'
+import sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
+out, replaced = [], False
+for line in text:
+    if line.strip().startswith("Inherits="):
+        if not replaced:
+            out.append("Inherits=hicolor,breeze,Adwaita")
+            replaced = True
+        continue
+    out.append(line)
+if not replaced:
+    out.insert(1, "Inherits=hicolor,breeze,Adwaita")
+open(sys.argv[2], "w", encoding="utf-8").write("\n".join(out) + "\n")
+ICONPY
+        if ! cmp -s "$icon_index" "$stage/index.theme"; then
+            backup_any "$icon_index"
+            as_root install -Dm644 "$stage/index.theme" "$icon_index"
+        fi
+    fi
+
+    while read -r alias target; do
+        [[ -n $alias && -f /usr/share/icons/Cutefish/apps/scalable/$target ]] || continue
+        link="/usr/share/icons/Cutefish/apps/scalable/$alias"
+        if [[ ! -e $link && ! -L $link ]]; then
+            as_root ln -sfn "$target" "$link"
+        fi
+    done <<'ICONALIAS'
+org.gnome.Nautilus.svg system-file-manager.svg
+nautilus.svg system-file-manager.svg
+org.kde.dolphin.svg system-file-manager.svg
+dolphin.svg system-file-manager.svg
+org.gnome.Calendar.svg calendar.svg
+org.gnome.Calendar.Devel.svg calendar.svg
+org.gnome.TextEditor.svg accessories-text-editor.svg
+org.gnome.gedit.svg accessories-text-editor.svg
+gedit.svg accessories-text-editor.svg
+org.gnome.Terminal.svg utilities-terminal.svg
+org.gnome.Console.svg utilities-terminal.svg
+kgx.svg utilities-terminal.svg
+org.kde.konsole.svg utilities-terminal.svg
+konsole.svg utilities-terminal.svg
+org.kde.kate.svg accessories-text-editor.svg
+kate.svg accessories-text-editor.svg
+org.gnome.Evince.svg accessories-document-viewer.svg
+org.gnome.Papers.svg accessories-document-viewer.svg
+org.kde.okular.svg accessories-document-viewer.svg
+vlc.svg multimedia-video-player.svg
+org.gnome.Rhythmbox3.svg cutefish-music.svg
+spotify.svg cutefish-music.svg
+org.gnome.Settings.svg preferences-system.svg
+gnome-control-center.svg preferences-system.svg
+org.gnome.Software.svg system-software-install.svg
+org.gnome.DiskUtility.svg gnome-disks.svg
+org.gnome.SystemMonitor.svg utilities-system-monitor.svg
+org.gnome.NautilusPreviewer.svg cutefish-preview.svg
+anytype.svg accessories-text-editor.svg
+localsend.svg network-workgroup.svg
+ICONALIAS
+fi
+
+# GTK looks icons up through each theme's icon-theme.cache. A cache built
+# before icons were installed makes GTK and the toolkit show empty slots, so
+# rebuild it after every icon change (Cutefish, hicolor and user hicolor).
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     for theme_dir in /usr/share/icons/Cutefish /usr/share/icons/Cutefish-dark /usr/share/icons/hicolor; do
         [[ -d $theme_dir ]] || continue
@@ -501,39 +572,64 @@ fi
 #    Qt default for all users and new apps.
 # ---------------------------------------------------------------------------
 info "Setting Kvantum CutefishGlass/CutefishGlassDark as the Qt default for all users"
+accent_specs=("blue #1a76ff" "red #ff5c6d" "green #35bf56" "purple #8266ff" "pink #ca64ac" "orange #fea042" "grey #4f596b")
 for variant in light dark; do
     if [[ $variant == dark ]]; then
         kv_base=/usr/share/Kvantum/KvMojave
         kv_base_name=KvMojave
-        kv_theme_name=CutefishGlassDark
+        kv_prefix=CutefishGlassDark
     else
         kv_base=/usr/share/Kvantum/KvMojaveLight
         kv_base_name=KvMojaveLight
-        kv_theme_name=CutefishGlass
+        kv_prefix=CutefishGlass
     fi
-    kv_theme="/usr/share/Kvantum/$kv_theme_name"
-    if [[ -f "$kv_base/$kv_base_name.svg" && -f "$kv_base/$kv_base_name.kvconfig" ]]; then
-        # Rebuild every run, as 60-apply-theme.sh does, so a rerun of this script
-        # alone picks up a changed make-cutefish-glass.py.
-        python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --variant "$variant" \
-            --base "$kv_base" --out "$stage/$kv_theme_name" || \
-            die "Could not build the $kv_theme_name Kvantum theme."
-        as_root rm -rf "$kv_theme"
-        as_root install -d "$kv_theme"
-        as_root cp -a "$stage/$kv_theme_name/." "$kv_theme/"
-    elif [[ ! -f "$kv_theme/$kv_theme_name.kvconfig" ]]; then
-        warn "Kvantum base ($kv_base) is not installed. Run 60-apply-theme.sh first; skipping $kv_theme_name."
-    fi
+    for spec in "${accent_specs[@]}"; do
+        read -r accent_name accent_hex <<< "$spec"
+        accent_suffix=""
+        [[ $accent_name != blue ]] && accent_suffix="${accent_name^}"
+        kv_theme_name="$kv_prefix$accent_suffix"
+        kv_theme="/usr/share/Kvantum/$kv_theme_name"
+        if [[ -f "$kv_base/$kv_base_name.svg" && -f "$kv_base/$kv_base_name.kvconfig" ]]; then
+            # Rebuild every run, as 60-apply-theme.sh does, so a rerun of this script
+            # alone picks up a changed make-cutefish-glass.py.
+            python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --variant "$variant" \
+                --accent "$accent_hex" --base "$kv_base" --out "$stage/$kv_theme_name" || \
+                die "Could not build the $kv_theme_name Kvantum theme."
+            as_root rm -rf "$kv_theme"
+            as_root install -d "$kv_theme"
+            as_root cp -a "$stage/$kv_theme_name/." "$kv_theme/"
+        elif [[ ! -f "$kv_theme/$kv_theme_name.kvconfig" ]]; then
+            warn "Kvantum base ($kv_base) is not installed. Run 60-apply-theme.sh first; skipping $kv_theme_name."
+        fi
+    done
 done
 
-# Pick the theme for the current dark mode setting (light when unset).
+# Pick the theme for the current dark mode and accent (light and blue when unset).
 services_conf="$TARGET_HOME/.config/cutefish/services.conf"
-dark_mode=$(awk -F= '
-    /^\[/ { in_section = ($0 == "[Appearance]"); next }
-    in_section && $1 == "DarkMode" { sub(/^[^=]*=/, ""); print; exit }
-' "$services_conf" 2>/dev/null || true)
+services_value() {
+    awk -F= -v key="$2" '
+        /^\[/ { in_section = ($0 == "[Appearance]"); next }
+        in_section && $1 == key { sub(/^[^=]*=/, ""); print; exit }
+    ' "$services_conf" 2>/dev/null || true
+}
+dark_mode=$(services_value "$services_conf" DarkMode)
+accent_index=$(services_value "$services_conf" AccentColor)
+case ${accent_index:-0} in
+    1) accent_suffix=Red ;;
+    2) accent_suffix=Green ;;
+    3) accent_suffix=Purple ;;
+    4) accent_suffix=Pink ;;
+    5) accent_suffix=Orange ;;
+    6) accent_suffix=Grey ;;
+    *) accent_suffix="" ;;
+esac
 kv_theme_name=CutefishGlass
 [[ ${dark_mode:-false} == true ]] && kv_theme_name=CutefishGlassDark
+kv_theme_name+="$accent_suffix"
+if [[ ! -f "/usr/share/Kvantum/$kv_theme_name/$kv_theme_name.kvconfig" ]]; then
+    kv_theme_name=CutefishGlass
+    [[ ${dark_mode:-false} == true ]] && kv_theme_name=CutefishGlassDark
+fi
 [[ -f "/usr/share/Kvantum/$kv_theme_name/$kv_theme_name.kvconfig" ]] || kv_theme_name=CutefishGlass
 
 if [[ -f "/usr/share/Kvantum/$kv_theme_name/$kv_theme_name.kvconfig" ]]; then
@@ -624,6 +720,25 @@ for policy_file in /etc/firefox/policies/policies.json /etc/librewolf/policies/p
 done
 
 bash "$SCRIPT_DIR/apply-firefox.sh" "$backup"
+
+# ---------------------------------------------------------------------------
+# 5b. theme-injector: the universal Cutefish injector. Installs the assets
+#     and applies the Cutefish icon pack, palette, accent and theme settings to
+#     GTK, Qt/Kvantum, Firefox, Chromium/Electron and Flatpak apps.
+# ---------------------------------------------------------------------------
+if [[ -x $SCRIPT_DIR/theme-injector ]]; then
+    as_root install -Dm755 "$SCRIPT_DIR/theme-injector" /usr/share/cutefish-enhancements/theme-injector
+    as_root install -Dm755 "$SCRIPT_DIR/theme-injector" /usr/local/bin/theme-injector
+    for f in user.js userChrome.css userContent.css; do
+        [[ -f $SYSTEM_THEMES_DIR/firefox/$f ]] || continue
+        as_root install -Dm644 "$SYSTEM_THEMES_DIR/firefox/$f" "/usr/share/cutefish-enhancements/firefox/$f"
+    done
+    if python3 "$SCRIPT_DIR/theme-injector" --home "$TARGET_HOME"; then
+        info "theme-injector applied the Cutefish design and icon pack to all app configs."
+    else
+        warn "theme-injector failed; app configs were not fully injected."
+    fi
+fi
 
 # ---------------------------------------------------------------------------
 # 6. Aeri (ytm-rs): no extra titlebar strip on top. Aeri draws its own

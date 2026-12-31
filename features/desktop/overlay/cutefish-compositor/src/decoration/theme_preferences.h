@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,7 +35,13 @@ public:
     // The font size signal carries no value, so it is read back from the service.
     void reloadCaptionPointSize();
 
+    // Called just before a visual appearance change is applied to the theme,
+    // so the compositor can keep the outgoing frame for the switch animation.
+    // Never called during construction or for a value that is already set.
+    std::function<void()> willChangeTheme;
+
 private:
+    void notifyWillChange();
     Theme &m_theme;
     base::Settings m_settings;
     base::FileWatch m_watch;

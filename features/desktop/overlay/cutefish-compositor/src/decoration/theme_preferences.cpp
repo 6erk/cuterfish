@@ -6,6 +6,7 @@
 #include "core/main_loop.h"
 #include "core/preferences.h"
 #include "decoration/decoration_theme.h"
+#include "render/rounded_shape.h"
 #include <filesystem>
 
 namespace cutefish::decoration {
@@ -100,33 +101,58 @@ void ThemePreferences::setCaptionPointSize(double points)
         m_theme.setCaptionPointSize(points);
 }
 
+void ThemePreferences::notifyWillChange()
+{
+    if (willChangeTheme)
+        willChangeTheme();
+}
+
 void ThemePreferences::setContinuousCorners(bool continuous)
 {
+    if (continuous == render::continuousCorners())
+        return;
+    notifyWillChange();
     m_theme.setContinuousCorners(continuous);
 }
 
 void ThemePreferences::setReduceTransparency(bool reduce)
 {
+    if (reduce == m_theme.reduceTransparency())
+        return;
+    notifyWillChange();
     m_theme.setReduceTransparency(reduce);
 }
 
 void ThemePreferences::setColoredWindowControls(bool colored)
 {
+    if (colored == m_theme.coloredWindowControls())
+        return;
+    notifyWillChange();
     m_theme.setColoredWindowControls(colored);
 }
 
 void ThemePreferences::setAccentColor(int index)
 {
+    if (index == m_theme.accentColor())
+        return;
+    notifyWillChange();
     m_theme.setAccentColor(index);
 }
 
 void ThemePreferences::setLook(const std::string &id)
 {
-    m_theme.setLook(readLook(id));
+    const Look look = readLook(id);
+    if (look == m_theme.look())
+        return;
+    notifyWillChange();
+    m_theme.setLook(look);
 }
 
 void ThemePreferences::setDarkMode(bool dark)
 {
+    if (dark == m_theme.darkMode())
+        return;
+    notifyWillChange();
     m_theme.setDarkMode(dark);
 }
 

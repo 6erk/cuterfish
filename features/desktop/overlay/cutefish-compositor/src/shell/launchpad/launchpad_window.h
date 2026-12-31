@@ -31,9 +31,12 @@ public:
     Launchpad &launchpad() { return *m_launchpad; }
     ShellWindow *window() const { return m_window.get(); }
     LaunchpadView *view() const { return m_view; }
-    LaunchpadWallpaper &wallpaper() { return *m_wallpaper; }
+    LaunchpadWallpaper *wallpaper() const { return m_wallpaper.get(); }
 
 private:
+    // Built on the first open, so the app grid, icon preloads and wallpaper
+    // decode cost nothing while the launchpad has never been shown.
+    void ensureCreated();
     void showWindow();
     void hideWindow();
     void updateGeometry();
@@ -43,6 +46,7 @@ private:
     Shell *m_shell;
     std::unique_ptr<Launchpad> m_launchpad;
     Dock *m_dock;
+    Wallpaper *m_wallpaperSource = nullptr;
     std::unique_ptr<LaunchpadWallpaper> m_wallpaper;
     std::unique_ptr<ShellWindow> m_window;
     LaunchpadView *m_view = nullptr;

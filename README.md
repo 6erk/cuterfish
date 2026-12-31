@@ -42,9 +42,14 @@ Run the installer as your normal user. It calls `sudo` when a feature needs root
 ./install.sh --features macos-cursors,aeri
 ./install.sh --all
 ./install.sh --default
+./install.sh --default --exclude drop,aeri   # install the defaults without these
+./install.sh --all --exclude greeter,firefox-glass   # any selection can leave features out
+./install.sh --all --exclude desktop --exclude spotlight   # repeatable; excludes win
 ./install.sh --remove aeri          # features that ship a remove.sh
 ./install.sh --help
 ```
+
+`--exclude` accepts a comma list or repeats, alone or with `--all`, `--default` or `--features`. An excluded feature always stays out. If a kept feature needs an excluded one, the installer stops and names both.
 
 Log out and back in (or reboot) after an install, so the desktop, the theme and the login screen pick up the new files.
 
@@ -131,7 +136,7 @@ State lives in `~/.config/cuterfish/features.state` (one line per installed feat
 ## Repository layout
 
 ```
-install.sh                 feature manager (menu, --features, --all, --default, --list, --remove, --dry-run)
+install.sh                 feature manager (menu, --features, --all, --default, --exclude, --list, --remove, --dry-run)
 lib/common.sh              shared helpers: output, packages, root, backups, feature state, feature.conf reader
 features/<id>/feature.conf manifest: title, summary, category, depends, default, needs
 features/<id>/install.sh   installs the feature (standalone or through install.sh)

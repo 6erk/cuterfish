@@ -176,6 +176,7 @@ void Application::exportSession()
 
     m_sessionObject = std::make_unique<dbus::Object>(bus, "/Session", "org.cutefish.Session");
     m_sessionObject->addMethod("logout", [this] { logout(); });
+    m_sessionObject->addMethod("logoutToGreeter", [this] { logoutToGreeter(); });
     m_sessionObject->addMethod("reboot", [this] { reboot(); });
     m_sessionObject->addMethod("powerOff", [this] { powerOff(); });
     m_sessionObject->addMethod("suspend", [this] { return suspend(); }, {{}, {"result"}});

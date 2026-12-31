@@ -43,10 +43,12 @@ public:
     ShellWindow *window() const { return m_window.get(); }
 
 private:
+    void ensureCreated();
     void updateGeometry();
     void applyGlass(bool force);
 
     Shell *m_shell;
+    ClipboardHistory *m_clipboard = nullptr;
     SpotlightView *m_view = nullptr;
     std::unique_ptr<ShellWindow> m_window;
     std::unique_ptr<base::dbus::Object> m_object;

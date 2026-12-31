@@ -30,18 +30,18 @@ base::Rect Scene::viewportFor(const render::OutputRenderContext &context) const
 
 bool Scene::requiresFullRepaint(const base::Rect &viewport) const
 {
-    const std::function<bool(const Node &)> visit = [&](const Node &node) {
+    const auto visit = [&](const auto &self, const Node &node) -> bool {
         if (!node.isVisible())
             return false;
         if (node.requiresFullRepaint() && node.absoluteGeometry().intersects(viewport))
             return true;
         for (const Node *child : node.children()) {
-            if (visit(*child))
+            if (self(self, *child))
                 return true;
         }
         return false;
     };
-    return visit(*m_root);
+    return visit(visit, *m_root);
 }
 
 bool Scene::hasDamage(const render::OutputRenderContext &context) const

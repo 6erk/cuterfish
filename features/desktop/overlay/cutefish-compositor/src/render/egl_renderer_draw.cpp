@@ -312,6 +312,80 @@ void EglRenderer::drawCrossFade(Texture *from, const base::RectF &fromTarget, Te
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+void EglRenderer::drawGooReveal(Texture *texture, const base::RectF &target,
+                                const base::PointF &origin, float radius, float alpha)
+{
+    auto *glTexture = dynamic_cast<GlTexture *>(texture);
+    if (!m_current || !m_gooRevealProgram || !glTexture || target.isEmpty()
+        || glTexture->target() != GL_TEXTURE_2D) {
+        Renderer::drawGooReveal(texture, target, origin, radius, alpha);
+        return;
+    }
+
+    float cx = 0;
+    float cy = 0;
+    float cw = 1;
+    float ch = 1;
+    if (!glTexture->contentPixels.isEmpty()) {
+        cx = float(glTexture->contentPixels.x() / glTexture->size().width());
+        cy = float(glTexture->contentPixels.y() / glTexture->size().height());
+        cw = float(glTexture->contentPixels.width() / glTexture->size().width());
+        ch = float(glTexture->contentPixels.height() / glTexture->size().height());
+    }
+    float transform[4];
+    float uvBounds[4];
+    transform[0] = cw;
+    transform[2] = cx;
+    uvBounds[0] = cx;
+    uvBounds[2] = cx + cw;
+    if (glTexture->inverted) {
+        transform[1] = -ch;
+        transform[3] = 1.0f - cy;
+        uvBounds[1] = 1.0f - (cy + ch);
+        uvBounds[3] = 1.0f - cy;
+    } else {
+        transform[1] = ch;
+        transform[3] = cy;
+        uvBounds[1] = cy;
+        uvBounds[3] = cy + ch;
+    }
+
+    float vertices[8];
+    quadFor(target.translated(-m_pass.offset()), vertices);
+    static constexpr float kTexCoords[8] = {0, 0, 1, 0, 0, 1, 1, 1};
+
+    glUseProgram(m_gooRevealProgram);
+    applyRoundedClip(m_gooRevealProgram);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, glTexture->name());
+    glUniform4fv(m_gooRevealUniforms.transform, 1, transform);
+    glUniform4fv(m_gooRevealUniforms.bounds, 1, uvBounds);
+    const float swizzle = pixelFormatIsBgr(glTexture->format()) ? 1.0f : 0.0f;
+    const float hasAlpha =
+            pixelFormatHasAlpha(glTexture->format()) && !glTexture->contentOpaque ? 1.0f : 0.0f;
+    glUniform2f(m_gooRevealUniforms.flags, swizzle, hasAlpha);
+    glUniform4f(m_gooRevealUniforms.target, float(target.x()), float(target.y()),
+                float(target.width()), float(target.height()));
+    glUniform2f(m_gooRevealUniforms.origin, float(origin.x()), float(origin.y()));
+    glUniform1f(m_gooRevealUniforms.radius, std::max(0.0f, radius));
+    glUniform1f(m_gooRevealUniforms.alpha, alpha);
+
+    const GLuint positionAttr = GlProgram::kPositionAttribute;
+    const GLuint coordAttr = GlProgram::kTexCoordAttribute;
+    glVertexAttribPointer(positionAttr, 2, GL_FLOAT, GL_FALSE, 0, vertices);
+    glEnableVertexAttribArray(positionAttr);
+    glVertexAttribPointer(coordAttr, 2, GL_FLOAT, GL_FALSE, 0, kTexCoords);
+    glEnableVertexAttribArray(coordAttr);
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisable(GL_BLEND);
+    glDisableVertexAttribArray(positionAttr);
+    glDisableVertexAttribArray(coordAttr);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void EglRenderer::drawTextureTransformed(Texture *texture, const base::RectF &target,
                                          const base::AffineTransform &transform, float alpha)
 {

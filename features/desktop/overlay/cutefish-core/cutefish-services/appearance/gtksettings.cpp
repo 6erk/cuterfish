@@ -173,6 +173,11 @@ const char *accentHex(int index)
     return kAccents[std::clamp(index, 0, int(std::size(kAccents)) - 1)];
 }
 
+// The suffix of the installed Kvantum theme for each accent, in the same
+// order as kAccents. The theme generator builds CutefishGlass[Dark] plus one
+// copy per accent.
+const char *const kAccentSuffixes[] = {"", "Red", "Green", "Purple", "Pink", "Orange", "Grey"};
+
 std::string rgbList(const std::string &hex, double factor = 1.0)
 {
     auto channel = [&](size_t at) {
@@ -304,27 +309,93 @@ std::string paletteCss(const GtkSettings &gtk)
     return css;
 }
 
+// Writes the Kvantum theme choice into the plain [General] section that
+// Kvantum itself reads. Qt's Settings class calls the general section
+// [%General], so writing "General/theme" there left Kvantum on its old theme
+// after dark mode or the accent changed. The old [%General] theme line is
+// removed as well.
+bool writeKvantumTheme(const std::string &path, const std::string &theme)
+{
+    std::string text;
+    if (const auto previous = file::read(path))
+        text = *previous;
+    struct Section {
+        std::string header;
+        std::vector<std::string> lines;
+    };
+    std::vector<Section> sections;
+    for (const std::string &line : split(text, '\n')) {
+        const std::string_view t = trimmed(line);
+        if (t.size() >= 2 && t.front() == '[' && t.back() == ']')
+            sections.push_back({std::string(t), {}});
+        else if (!sections.empty())
+            sections.back().lines.push_back(line);
+        else if (!t.empty())
+            sections.push_back({"", {line}});
+    }
+    std::vector<std::string> generalLines;
+    for (const Section &section : sections) {
+        if (section.header != "[General]")
+            continue;
+        for (const std::string &line : section.lines) {
+            if (!startsWith(trimmed(line), "theme=") && !trimmed(line).empty())
+                generalLines.push_back(line);
+        }
+    }
+    std::string out = "[General]\ntheme=" + theme + "\n";
+    for (const std::string &line : generalLines)
+        out += line + "\n";
+    for (const Section &section : sections) {
+        if (section.header == "[General]")
+            continue;
+        std::vector<std::string> lines;
+        for (const std::string &line : section.lines) {
+            // Kvantum reads the theme from [General]; a theme key under
+            // [%General] is only an old wrong copy.
+            if (section.header == "[%General]" && startsWith(trimmed(line), "theme="))
+                continue;
+            lines.push_back(line);
+        }
+        while (!lines.empty() && trimmed(lines.back()).empty())
+            lines.pop_back();
+        if (lines.empty())
+            continue;
+        if (!section.header.empty()) {
+            out += '\n';
+            out += section.header + '\n';
+        }
+        for (const std::string &line : lines)
+            out += line + '\n';
+    }
+    std::error_code error;
+    fs::create_directories(fs::path(path).parent_path(), error);
+    return file::writeAtomically(path, out);
+}
+
 // Kvantum and KDE read their own files; keep them in step with the appearance
 // settings so Dolphin and other Qt apps follow dark mode and the accent colour.
 void writeQtColors(const GtkSettings &gtk)
 {
     const std::string config = paths::configHome();
 
-    // Kvantum theme: CutefishGlassDark in dark mode, CutefishGlass in light.
-    std::string kvTheme = gtk.darkMode ? "CutefishGlassDark" : "CutefishGlass";
+    // Kvantum theme: CutefishGlassDark/CutefishGlass with the accent's theme
+    // variant, falling back to the plain theme when an accent copy is missing.
+    std::string kvTheme = std::string(gtk.darkMode ? "CutefishGlassDark" : "CutefishGlass")
+            + kAccentSuffixes[std::clamp(gtk.accentColor, 0, int(std::size(kAccentSuffixes)) - 1)];
     auto kvInstalled = [](const std::string &name) {
         return fs::exists("/usr/share/Kvantum/" + name + "/" + name + ".kvconfig");
     };
     if (!kvInstalled(kvTheme)) {
-        if (!kvInstalled("CutefishGlass"))
+        const std::string plain = gtk.darkMode ? "CutefishGlassDark" : "CutefishGlass";
+        if (kvInstalled(plain))
+            kvTheme = plain;
+        else if (kvInstalled("CutefishGlass"))
+            kvTheme = "CutefishGlass";
+        else
             return;
-        kvTheme = "CutefishGlass";
     }
-    {
-        Settings kv(config + "/Kvantum/kvantum.kvconfig");
-        kv.setValue("General/theme", kvTheme);
-        kv.sync();
-    }
+    if (!writeKvantumTheme(config + "/Kvantum/kvantum.kvconfig", kvTheme))
+        CF_WARNING(services::log()) << "Cannot write the Kvantum theme choice";
 
     const std::string accent = accentHex(gtk.accentColor);
     const std::string selection = rgbList(accent);

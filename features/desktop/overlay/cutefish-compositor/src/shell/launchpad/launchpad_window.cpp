@@ -24,27 +24,32 @@ LaunchpadWindow::LaunchpadWindow(Shell *shell, std::unique_ptr<Launchpad> launch
     : m_shell(shell)
     , m_launchpad(std::move(launchpad))
     , m_dock(dock)
-    , m_wallpaper(std::make_unique<LaunchpadWallpaper>(wallpaper))
+    , m_wallpaperSource(wallpaper)
 {
-    m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Launchpad);
-    auto view = std::make_unique<LaunchpadView>(*m_launchpad, *m_wallpaper, shell->badges(), shell->host());
+    m_launchpad->showWindow = [this] { showWindow(); };
+    m_launchpad->hideWindow = [this] { hideWindow(); };
+    LaunchpadModel &model = m_launchpad->applications();
+    model.clearNewInstalled(m_launchpad->takeOpenedApplications());
+    m_subscriptions.push_back(model.applicationLaunched.connect([this] { m_launchpad->hide(); }));
+}
+
+void LaunchpadWindow::ensureCreated()
+{
+    if (m_window)
+        return;
+    m_wallpaper = std::make_unique<LaunchpadWallpaper>(m_wallpaperSource);
+    m_window = std::make_unique<ShellWindow>(m_shell, wm::WindowRole::Launchpad);
+    auto view = std::make_unique<LaunchpadView>(*m_launchpad, *m_wallpaper, m_shell->badges(), m_shell->host());
     m_view = view.get();
     m_window->setContentView(std::move(view));
     m_window->window()->setBackgroundColor(ui::Color {0, 0, 0, 0});
     m_window->window()->onActiveChanged = [this] { activeChanged(); };
     m_window->onCloseRequested = [this] { m_launchpad->hide(); };
 
-    m_launchpad->showWindow = [this] { showWindow(); };
-    m_launchpad->hideWindow = [this] { hideWindow(); };
-    LaunchpadModel &model = m_launchpad->applications();
-    model.clearNewInstalled(m_launchpad->takeOpenedApplications());
-    m_subscriptions.push_back(model.applicationLaunched.connect([this] { m_launchpad->hide(); }));
     m_subscriptions.push_back(m_view->dismissRequested.connect([this] { m_launchpad->hide(); }));
     m_subscriptions.push_back(m_shell->outputsChanged.connect([this] { updateGeometry(); }));
     if (m_dock)
         m_subscriptions.push_back(m_dock->primaryGeometryChanged.connect([this] { updateGeometry(); }));
-
-    updateGeometry();
 }
 
 LaunchpadWindow::~LaunchpadWindow()
@@ -60,6 +65,8 @@ LaunchpadWindow::~LaunchpadWindow()
 
 void LaunchpadWindow::updateGeometry()
 {
+    if (!m_window || !m_view || !m_wallpaper)
+        return;
     const Shell::Output *output = m_shell->output({});
     if (!output)
         return;
@@ -93,6 +100,7 @@ void LaunchpadWindow::updateGeometry()
 
 void LaunchpadWindow::showWindow()
 {
+    ensureCreated();
     updateGeometry();
     m_view->setShown(true);
     m_window->show();
@@ -101,6 +109,8 @@ void LaunchpadWindow::showWindow()
 
 void LaunchpadWindow::hideWindow()
 {
+    if (!m_window || !m_view)
+        return;
     m_view->setShown(false);
     m_window->hide();
     m_shell->releaseFreedMemorySoon();
@@ -108,7 +118,7 @@ void LaunchpadWindow::hideWindow()
 
 bool LaunchpadWindow::keepsShownWhileInactive() const
 {
-    if (m_launchpad->isDragging() || m_view->isMenuOpen())
+    if (!m_view || m_launchpad->isDragging() || m_view->isMenuOpen())
         return true;
     const auto &windows = m_shell->windowManager()->windows();
     return std::any_of(windows.begin(), windows.end(), [](const wm::Window *window) {
@@ -118,6 +128,8 @@ bool LaunchpadWindow::keepsShownWhileInactive() const
 
 void LaunchpadWindow::activeChanged()
 {
+    if (!m_window)
+        return;
     ui::Window *window = m_window->window();
     if (!window || window->isActive() || !m_launchpad->isShown() || keepsShownWhileInactive())
         return;
@@ -125,7 +137,7 @@ void LaunchpadWindow::activeChanged()
     // one of the launchpad's own.
     std::weak_ptr<bool> alive = m_alive;
     core::mainLoop()->post([this, alive] {
-        if (alive.expired())
+        if (alive.expired() || !m_window)
             return;
         ui::Window *window = m_window->window();
         if (!window || window->isActive() || !m_launchpad->isShown() || keepsShownWhileInactive())

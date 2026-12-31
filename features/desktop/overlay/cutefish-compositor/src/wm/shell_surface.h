@@ -62,6 +62,14 @@ public:
         // Maximize is offered only to a resizable window.
         bool maximizable = true;
         bool suspended = false;
+        // A window that fills a tiling-grid cell is tiled on every side: the
+        // client is told so with the xdg-shell tiled states, which lets
+        // toolkits (Cutefish, GTK, Qt) accept the cell size without clamping
+        // it to their floating minimum size.
+        bool tiledLeft = false;
+        bool tiledRight = false;
+        bool tiledTop = false;
+        bool tiledBottom = false;
     };
 
     // Returns the serial to acknowledge, or 0 when no configure was sent.

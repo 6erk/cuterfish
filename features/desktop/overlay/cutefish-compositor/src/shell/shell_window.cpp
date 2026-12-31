@@ -391,6 +391,9 @@ void ShellWindow::show()
 {
     if (m_shown || m_size.isEmpty() || !m_window)
         return;
+    // A hidden window drops its panel texture and buffer; render it fresh.
+    if (!m_texture)
+        m_texture = std::make_unique<toolkit::PanelTexture>(m_window);
     m_shown = true;
     if (m_grab)
         m_shellSurface->grab();
@@ -411,6 +414,14 @@ void ShellWindow::hide()
     m_surface->attach(nullptr, {});
     m_surface->commit();
     observeWindow();
+    // Keep no GPU or CPU pixels while hidden: panels such as the launchpad,
+    // spotlight, clipboard and notification centre are large and most stay
+    // closed. show() makes a new PanelTexture and renders the first frame.
+    const bool large = m_window && m_texture && m_size.width() * m_size.height() >= 200 * 200;
+    m_buffer.reset();
+    m_texture.reset();
+    if (large)
+        m_shell->releaseFreedMemorySoon();
 }
 
 void ShellWindow::place()
@@ -477,6 +488,8 @@ void ShellWindow::produceFrame(render::Renderer &renderer, uint64_t frameTimeNs)
 {
     if (!m_shown || m_size.isEmpty())
         return;
+    if (!m_texture)
+        m_texture = std::make_unique<toolkit::PanelTexture>(m_window);
     m_texture->setFrameTime(frameTimeNs);
     m_producing = true;
     if (m_window && m_shell->host())

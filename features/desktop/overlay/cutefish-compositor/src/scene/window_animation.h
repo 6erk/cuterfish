@@ -69,6 +69,11 @@ public:
 
     Style style() const { return m_style; }
 
+    // True while the window is dragged: its snapshot is kept and drawn at the
+    // moved position instead of being redrawn every frame, and at the end of
+    // the drag it is drawn again at the new pixel phase.
+    void setMoving(bool moving);
+
     // A no-op unless a DragBounds animation is running.
     void setDragTarget(const base::Rect &bounds);
 
@@ -318,6 +323,7 @@ private:
     mutable bool m_firstFrame = true;
     bool m_closing = false;
     bool m_boundsContentReady = true;
+    bool m_moving = false;
     float m_startOpacity = 1;
     float m_opacity = 1;
     mutable base::SizeF m_scaleFrom {1, 1};

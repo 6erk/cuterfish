@@ -439,6 +439,18 @@ void WindowAnimation::drawExteriorMorph(render::Renderer &renderer, const Sample
                            outline * value.opacity);
 }
 
+void WindowAnimation::setMoving(bool moving)
+{
+    if (m_moving == moving)
+        return;
+    m_moving = moving;
+    // One fresh snapshot at the drag start and one at the settled pixel phase;
+    // between them the kept snapshot follows the pointer without re-rendering.
+    m_textureReusable = false;
+    m_directBackdrop = false;
+    changed();
+}
+
 void WindowAnimation::setDragTarget(const base::Rect &bounds)
 {
     if (m_type != Type::DragBounds || !m_running || bounds.isEmpty()
@@ -760,7 +772,7 @@ bool WindowAnimation::occludesViewport(const base::Rect &viewport) const
                 return false;
         }
     }
-    const std::function<bool(const Node &)> covers = [&](const Node &node) {
+    const auto covers = [&](const auto &self, const Node &node) -> bool {
         for (const Node *child : node.children()) {
             if (!child->isVisible())
                 continue;
@@ -775,12 +787,12 @@ bool WindowAnimation::occludesViewport(const base::Rect &viewport) const
             if (child->content() == Content::Opaque && dynamic_cast<const SurfaceNode *>(child)
                 && child->absoluteGeometry().contains(viewport))
                 return true;
-            if (covers(*child))
+            if (self(self, *child))
                 return true;
         }
         return false;
     };
-    return covers(*this);
+    return covers(covers, *this);
 }
 
 } // namespace cutefish::scene

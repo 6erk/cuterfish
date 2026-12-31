@@ -24,9 +24,16 @@ const base::LogCategory cfSpotlight("cutefish.shell.spotlight");
 
 SpotlightWindow::SpotlightWindow(Shell *shell, ClipboardHistory *clipboard)
     : m_shell(shell)
+    , m_clipboard(clipboard)
 {
-    m_window = std::make_unique<ShellWindow>(shell, wm::WindowRole::Picker);
-    auto view = std::make_unique<SpotlightView>(*shell, clipboard);
+}
+
+void SpotlightWindow::ensureCreated()
+{
+    if (m_window)
+        return;
+    m_window = std::make_unique<ShellWindow>(m_shell, wm::WindowRole::Picker);
+    auto view = std::make_unique<SpotlightView>(*m_shell, m_clipboard);
     m_view = view.get();
     m_view->onCloseRequested = [this] { close(); };
     m_view->onContentChanged = [this] { updateGeometry(); };
@@ -41,12 +48,10 @@ SpotlightWindow::SpotlightWindow(Shell *shell, ClipboardHistory *clipboard)
         }
     };
     m_window->onCloseRequested = [this] { close(); };
-
     m_subscriptions.push_back(m_shell->outputsChanged.connect([this] {
         if (isOpen())
             updateGeometry();
     }));
-    updateGeometry();
 }
 
 SpotlightWindow::~SpotlightWindow()
@@ -90,7 +95,10 @@ bool SpotlightWindow::isOpen() const
 
 void SpotlightWindow::show(SpotlightView::Mode mode)
 {
-    if (!m_window || !m_shell)
+    if (!m_shell)
+        return;
+    ensureCreated();
+    if (!m_window)
         return;
     if (isOpen()) {
         m_view->setMode(mode);

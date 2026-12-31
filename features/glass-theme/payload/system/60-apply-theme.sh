@@ -103,28 +103,37 @@ fi
 # ---------------------------------------------------------------------------
 info "Building and installing the CutefishGlass and CutefishGlassDark Kvantum themes"
 stage=$(mktemp -d)
+# One theme per system accent for both variants; services switches between them
+# when the accent or dark mode changes.
+accent_specs=("blue #1a76ff" "red #ff5c6d" "green #35bf56" "purple #8266ff" "pink #ca64ac" "orange #fea042" "grey #4f596b")
 for variant in light dark; do
     if [[ $variant == dark ]]; then
         kv_base=/usr/share/Kvantum/KvMojave
         kv_base_name=KvMojave
-        kv_theme=CutefishGlassDark
+        kv_prefix=CutefishGlassDark
     else
         kv_base=/usr/share/Kvantum/KvMojaveLight
         kv_base_name=KvMojaveLight
-        kv_theme=CutefishGlass
+        kv_prefix=CutefishGlass
     fi
-    if [[ -f "$kv_base/$kv_base_name.svg" && -f "$kv_base/$kv_base_name.kvconfig" ]]; then
-        if python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --variant "$variant" \
-                --base "$kv_base" --out "$stage/$kv_theme"; then
-            as_root rm -rf "/usr/share/Kvantum/$kv_theme"
-            as_root install -d "/usr/share/Kvantum/$kv_theme"
-            as_root cp -a "$stage/$kv_theme/." "/usr/share/Kvantum/$kv_theme/"
-        else
-            warn "Could not build the $kv_theme Kvantum theme."
+    for spec in "${accent_specs[@]}"; do
+        read -r accent_name accent_hex <<< "$spec"
+        accent_suffix=""
+        [[ $accent_name != blue ]] && accent_suffix="${accent_name^}"
+        kv_theme="$kv_prefix$accent_suffix"
+        if [[ -f "$kv_base/$kv_base_name.svg" && -f "$kv_base/$kv_base_name.kvconfig" ]]; then
+            if python3 "$SYSTEM_THEMES_DIR/kvantum/make-cutefish-glass.py" --variant "$variant" \
+                    --accent "$accent_hex" --base "$kv_base" --out "$stage/$kv_theme"; then
+                as_root rm -rf "/usr/share/Kvantum/$kv_theme"
+                as_root install -d "/usr/share/Kvantum/$kv_theme"
+                as_root cp -a "$stage/$kv_theme/." "/usr/share/Kvantum/$kv_theme/"
+            else
+                warn "Could not build the $kv_theme Kvantum theme."
+            fi
+        elif [[ ! -f "/usr/share/Kvantum/$kv_theme/$kv_theme.kvconfig" ]]; then
+            warn "Kvantum base theme is missing: $kv_base. Skipping $kv_theme; install the Kvantum theme package and rerun."
         fi
-    else
-        warn "Kvantum base theme is missing: $kv_base. Skipping $kv_theme; install the Kvantum theme package and rerun."
-    fi
+    done
 done
 rm -rf "$stage"
 
@@ -148,8 +157,22 @@ case ${accent_index:-0} in
     6) accent_rgb="79,89,107" ;;
     *) accent_rgb="26,118,255" ;;
 esac
+case ${accent_index:-0} in
+    1) accent_suffix=Red ;;
+    2) accent_suffix=Green ;;
+    3) accent_suffix=Purple ;;
+    4) accent_suffix=Pink ;;
+    5) accent_suffix=Orange ;;
+    6) accent_suffix=Grey ;;
+    *) accent_suffix="" ;;
+esac
 kv_theme=CutefishGlass
 [[ ${dark_mode:-false} == true ]] && kv_theme=CutefishGlassDark
+kv_theme+="$accent_suffix"
+if [[ ! -f "/usr/share/Kvantum/$kv_theme/$kv_theme.kvconfig" ]]; then
+    kv_theme=CutefishGlass
+    [[ ${dark_mode:-false} == true ]] && kv_theme=CutefishGlassDark
+fi
 [[ -f "/usr/share/Kvantum/$kv_theme/$kv_theme.kvconfig" ]] || kv_theme=CutefishGlass
 color_scheme=$kv_theme
 

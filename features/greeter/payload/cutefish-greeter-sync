@@ -142,7 +142,11 @@ def network_status():
         if radio in ("enabled", "disabled"):
             wifi = 0 if radio == "enabled" else -1
             if radio == "enabled":
-                out = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SIGNAL", "dev", "wifi"],
+                # `device wifi list --rescan no` reads NetworkManager's cached
+                # scan: plain `dev wifi` starts a scan and blocks for seconds
+                # while SDDM waits for Xsetup before it can show the greeter.
+                out = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SIGNAL", "dev", "wifi",
+                                      "list", "--rescan", "no"],
                                      capture_output=True, text=True, timeout=2).stdout
                 for line in out.splitlines():
                     parts = line.split(":")
@@ -386,6 +390,9 @@ def apply_xscreen_saver():
     xset = shutil.which("xset")
     if not xset:
         return False
+    # The greeter theme runs on Xorg. Turn off both the X screen saver and
+    # DPMS so the login screen never goes dark on its own, including after
+    # SDDM restarts its display server when a session ends.
     auths = []
     env_auth = os.environ.get("XAUTHORITY", "")
     if env_auth:

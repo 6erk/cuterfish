@@ -1,0 +1,624 @@
+diff --git a/app/lib/config/init.dart b/app/lib/config/init.dart
+index 4a97863..3b14f2d 100644
+--- a/app/lib/config/init.dart
++++ b/app/lib/config/init.dart
+@@ -28,7 +28,6 @@ import 'package:localsend_app/provider/version_provider.dart';
+ import 'package:localsend_app/provider/whats_new_provider.dart';
+ import 'package:localsend_app/provider/window_dimensions_provider.dart';
+ import 'package:localsend_app/util/changelog.dart';
+-import 'package:localsend_app/util/i18n.dart';
+ import 'package:localsend_app/util/native/autostart_helper.dart';
+ import 'package:localsend_app/util/native/cache_helper.dart';
+ import 'package:localsend_app/util/native/channel/android_channel.dart';
+@@ -39,6 +38,7 @@ import 'package:localsend_app/util/native/exit_helper.dart';
+ import 'package:localsend_app/util/native/macos_channel.dart';
+ import 'package:localsend_app/util/native/platform_check.dart';
+ import 'package:localsend_app/util/native/tray_helper.dart';
++import 'package:localsend_app/util/startup_timing.dart';
+ import 'package:localsend_app/util/notification_strings.dart';
+ import 'package:localsend_app/util/ui/dynamic_colors.dart';
+ import 'package:localsend_app/util/ui/snackbar.dart';
+@@ -70,6 +70,7 @@ Future<RefenaContainer> preInit(List<String> args) async {
+     WidgetsFlutterBinding.ensureInitialized();
+   }
+ 
++  logStartup('binding ready');
+   initLogger(args.contains('-v') || args.contains('--verbose') ? Level.ALL : Level.INFO);
+ 
+   if (checkPlatform([TargetPlatform.linux])) {
+@@ -80,9 +81,11 @@ Future<RefenaContainer> preInit(List<String> args) async {
+     }
+   }
+ 
++  logStartup('wayland checked');
+   MapperContainer.globals.use(const FileDtoMapper());
+ 
+   await initRustLib();
++  logStartup('rust lib loaded');
+ 
+   if (kDebugMode) {
+     try {
+@@ -93,17 +96,18 @@ Future<RefenaContainer> preInit(List<String> args) async {
+   }
+ 
+   final dynamicColors = await getDynamicColors();
++  logStartup('dynamic colors');
+ 
+   final persistenceService = await PersistenceService.initialize(
+     supportsDynamicColors: dynamicColors != null,
+   );
+ 
++  logStartup('persistence ready');
+   if (persistenceService.isFirstAppStart && !persistenceService.isPortableMode()) {
+     await enableContextMenu();
+   }
+ 
+-  await initI18n();
+-
++  logStartup('i18n ready');
+   TransferNotification.init(notificationStrings);
+ 
+   bool startHidden = false;
+@@ -118,23 +122,19 @@ Future<RefenaContainer> preInit(List<String> args) async {
+       showToken: persistenceService.getShowToken(),
+       args: args,
+     );
++    logStartup('instance check done handedOver=$handedOver');
+     if (handedOver) {
+       await exitApp(); // Another instance does exist
+     }
+ 
+-    // initialize tray AFTER i18n has been initialized
+-    try {
+-      await initTray();
+-    } catch (e) {
+-      _logger.warning('Initializing tray failed: $e');
+-    }
+-
+     // initialize size and position
+     await WindowManager.instance.ensureInitialized();
++    logStartup('window manager ready');
+     if (checkPlatformIsNotWaylandDesktop()) {
+       await windowManager.setAlwaysOnTop(persistenceService.getAlwaysOnTop());
+     }
+     await WindowDimensionsController(persistenceService).initDimensionsConfiguration();
++    logStartup('dimensions ready');
+     if (args.contains(startHiddenFlag)) {
+       // keep this app hidden
+       startHidden = true;
+@@ -153,6 +153,7 @@ Future<RefenaContainer> preInit(List<String> args) async {
+     }
+   }
+ 
++  logStartup('before container');
+   setDefaultRouteTransition();
+ 
+   final container = RefenaContainer(
+@@ -168,6 +169,7 @@ Future<RefenaContainer> preInit(List<String> args) async {
+     platformHint: RefenaScope.getPlatformHint(), // help Refena know the correct platform
+   );
+ 
++  logStartup('container created');
+   // compatibility for Routerino. TODO: Remove Routerino
+   Routerino.navigatorKey = container.read(navigationProvider).key;
+ 
+@@ -197,6 +199,7 @@ Future<RefenaContainer> preInit(List<String> args) async {
+   );
+ 
+   await container.redux(parentIsolateProvider).dispatchAsync(IsolateSetupAction());
++  logStartup('isolates ready');
+ 
+   return container;
+ }
+@@ -205,7 +208,14 @@ StreamSubscription? _sharedMediaSubscription;
+ 
+ /// Will be called when home page has been initialized
+ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
++  logStartup('postInit enter');
+   await updateSystemOverlayStyle(context);
++  logStartup('overlay style done');
++
++  // The tray icon is not needed for the first frame. Loading the tray plugin
++  // and its menu after the window is on screen keeps it off the startup path.
++  unawaited(initTray());
++  logStartup('tray kicked off');
+ 
+   if (checkPlatform([TargetPlatform.android])) {
+     // On some TVs, requesting a high refresh rate can trigger HDMI resync and blank the display when entering or leaving the app.
+@@ -230,13 +240,17 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
+   }
+ 
+   try {
++    logStartup('server start call');
+     await ref.notifier(serverProvider).startServerFromSettings();
++    logStartup('server start done');
+   } catch (e) {
++    logStartup('server start failed $e');
+     if (context.mounted) {
+       context.showSnackBar(e.toString());
+     }
+   }
+ 
++  logStartup('discovery listener call');
+   try {
+     ref.redux(nearbyDevicesProvider).dispatchAsync(StartDiscoveryListener()); // ignore: unawaited_futures
+   } catch (e) {
+diff --git a/app/lib/config/theme.dart b/app/lib/config/theme.dart
+index e9d41a8..f825513 100644
+--- a/app/lib/config/theme.dart
++++ b/app/lib/config/theme.dart
+@@ -336,7 +336,7 @@ ThemeData buildCutefishTheme({
+   bool oled = false,
+ }) {
+   final palette = CutefishPalette(brightness: brightness, accent: accent, oled: oled);
+-  final fontFamily = CutefishSystemConfig.current.fontFamily ?? 'Noto Sans';
++  final fontFamily = CutefishSystemConfig.current.fontFamily ?? 'Inter';
+   final highlight = palette.highlight;
+   final onHighlight = palette.onHighlight;
+   final text = palette.text;
+diff --git a/app/lib/main.dart b/app/lib/main.dart
+index 5dc5e3b..bf3a435 100644
+--- a/app/lib/main.dart
++++ b/app/lib/main.dart
+@@ -12,6 +12,7 @@ import 'package:localsend_app/provider/network/server/server_provider.dart';
+ import 'package:localsend_app/provider/settings_provider.dart';
+ import 'package:localsend_app/provider/tv_provider.dart';
+ import 'package:localsend_app/util/native/platform_check.dart';
++import 'package:localsend_app/util/startup_timing.dart';
+ import 'package:localsend_app/util/ui/dynamic_colors.dart';
+ import 'package:localsend_app/widget/tv_text_field_shortcuts.dart';
+ import 'package:localsend_app/widget/watcher/life_cycle_watcher.dart';
+@@ -26,9 +27,11 @@ import 'package:routerino/routerino.dart';
+ import 'package:system_date_time_format/system_date_time_format.dart';
+ 
+ Future<void> main(List<String> args) async {
++  logStartup('main enter');
+   final RefenaContainer container;
+   try {
+     container = await preInit(args);
++    logStartup('preInit done');
+   } catch (e, stackTrace) {
+     showInitErrorApp(
+       error: e,
+@@ -37,6 +40,7 @@ Future<void> main(List<String> args) async {
+     return;
+   }
+ 
++  WidgetsBinding.instance.addPostFrameCallback((_) => logStartup('first frame'));
+   runApp(
+     RefenaScope.withContainer(
+       container: container,
+@@ -114,10 +118,13 @@ class LocalSendApp extends StatelessWidget {
+               builder: (context, child) => WindowBrightnessWatcher(child: TvTextFieldShortcuts(child: child!)),
+               navigatorKey: context.read(navigationProvider).key,
+               home: RouterinoHome(
+-                builder: () => const HomePage(
+-                  initialTab: HomeTab.receive,
+-                  appStart: true,
+-                ),
++                builder: () {
++                  logStartup('home build');
++                  return const HomePage(
++                    initialTab: HomeTab.receive,
++                    appStart: true,
++                  );
++                },
+               ),
+             ),
+           ),
+diff --git a/app/lib/pages/home_page.dart b/app/lib/pages/home_page.dart
+index 7515287..f596fd2 100644
+--- a/app/lib/pages/home_page.dart
++++ b/app/lib/pages/home_page.dart
+@@ -14,6 +14,7 @@ import 'package:localsend_app/provider/selection/selected_sending_files_provider
+ import 'package:localsend_app/provider/settings_provider.dart';
+ import 'package:localsend_app/util/native/cross_file_converters.dart';
+ import 'package:localsend_app/util/native/platform_check.dart';
++import 'package:localsend_app/util/startup_timing.dart';
+ import 'package:localsend_app/widget/cutefish.dart';
+ import 'package:localsend_app/widget/responsive_builder.dart';
+ import 'package:localsend_app/widget/tv_side_menu_focus.dart';
+@@ -64,15 +65,20 @@ class _HomePageState extends State<HomePage> with Refena {
+   @override
+   void initState() {
+     super.initState();
++    logStartup('home initState');
+ 
+     ensureRef((ref) async {
++      logStartup('home ensureRef enter');
+       ref.redux(homePageControllerProvider).dispatch(ChangeTabAction(widget.initialTab));
++      logStartup('home tab dispatched');
+       await postInit(context, ref, widget.appStart);
++      logStartup('postInit returned');
+     });
+   }
+ 
+   @override
+   Widget build(BuildContext context) {
++    logStartup('home build');
+     Translations.of(context); // rebuild on locale change
+     final vm = context.watch(homePageControllerProvider);
+     final palette = CutefishPalette.of(context);
+diff --git a/app/lib/pages/language_page.dart b/app/lib/pages/language_page.dart
+index 70c67b7..9bc13f0 100644
+--- a/app/lib/pages/language_page.dart
++++ b/app/lib/pages/language_page.dart
+@@ -36,11 +36,7 @@ class LanguagePage extends StatelessWidget {
+                 autofocus: isTv && locale == null,
+                 onTap: () async {
+                   await context.ref.notifier(settingsProvider).setLocale(locale);
+-                  if (locale == null) {
+-                    await LocaleSettings.useDeviceLocale();
+-                  } else {
+-                    await LocaleSettings.setLocale(locale);
+-                  }
++                  await setLocaleWithResolver(locale);
+                 },
+                 title: Row(
+                   children: [
+diff --git a/app/lib/provider/network/server/server_provider.dart b/app/lib/provider/network/server/server_provider.dart
+index 546bb1b..ca04a09 100644
+--- a/app/lib/provider/network/server/server_provider.dart
++++ b/app/lib/provider/network/server/server_provider.dart
+@@ -11,6 +11,7 @@ import 'package:localsend_app/provider/network/server/server_utils.dart';
+ import 'package:localsend_app/provider/settings_provider.dart';
+ import 'package:localsend_app/util/alias_generator.dart';
+ import 'package:localsend_app/util/native/web_pages_loader.dart';
++import 'package:localsend_app/util/startup_timing.dart';
+ import 'package:localsend_isolates/constants.dart';
+ import 'package:localsend_isolates/isolate.dart';
+ import 'package:localsend_isolates/model/dto/multicast_dto.dart';
+@@ -100,7 +101,9 @@ class ServerService extends Notifier<ServerState?> {
+ 
+   /// Starts the server from user settings.
+   Future<ServerState?> startServerFromSettings() async {
++    logStartup('startServerFromSettings enter');
+     final settings = ref.read(settingsProvider);
++    logStartup('settings read');
+     return startServer(
+       alias: settings.alias,
+       port: settings.port,
+@@ -118,6 +121,7 @@ class ServerService extends Notifier<ServerState?> {
+     required bool https,
+     WebShareState? web,
+   }) async {
++    logStartup('startServer enter');
+     if (state != null) {
+       _logger.info('Server already running.');
+       return null;
+@@ -143,6 +147,7 @@ class ServerService extends Notifier<ServerState?> {
+     // A custom error-403.html replaces the built-in 403 page even while no web
+     // share is active; client certificates stay mandatory in that mode.
+     final customWebPages = await loadCustomWebPages();
++    logStartup('custom web pages loaded');
+     final events = ref
+         .redux(parentIsolateProvider)
+         .dispatchTakeResult(
+diff --git a/app/lib/provider/persistence_provider.dart b/app/lib/provider/persistence_provider.dart
+index d9fa086..870c09c 100644
+--- a/app/lib/provider/persistence_provider.dart
++++ b/app/lib/provider/persistence_provider.dart
+@@ -14,6 +14,7 @@ import 'package:localsend_app/provider/window_dimensions_provider.dart';
+ import 'package:localsend_app/util/alias_generator.dart';
+ import 'package:localsend_app/util/native/autostart_helper.dart';
+ import 'package:localsend_app/util/native/context_menu_helper.dart';
++import 'package:localsend_app/util/i18n.dart';
+ import 'package:localsend_app/util/native/platform_check.dart';
+ import 'package:localsend_app/util/security_helper.dart';
+ import 'package:localsend_app/util/shared_preferences/shared_preferences_file.dart';
+@@ -157,11 +158,15 @@ class PersistenceService {
+       }
+     }
+ 
+-    // Locale configuration upon persistence initialisation to prevent unlocalised Alias generation
++    // Locale configuration upon persistence initialisation to prevent unlocalised Alias generation.
++    // Only the active locale's plural resolver is prepared; the other locales
++    // stay lazy and load when the user switches to them.
+     final persistedLocale = prefs.getString(_localeKey);
+     if (persistedLocale == null) {
++      await prepareLocalePluralResolver(AppLocaleUtils.findDeviceLocale());
+       await LocaleSettings.useDeviceLocale();
+     } else {
++      await prepareLocalePluralResolver(AppLocaleUtils.parse(persistedLocale));
+       await LocaleSettings.setLocaleRaw(persistedLocale);
+     }
+ 
+diff --git a/app/lib/provider/window_dimensions_provider.dart b/app/lib/provider/window_dimensions_provider.dart
+index 89b2e36..f301c24 100644
+--- a/app/lib/provider/window_dimensions_provider.dart
++++ b/app/lib/provider/window_dimensions_provider.dart
+@@ -2,6 +2,7 @@ import 'dart:ui';
+ import 'package:flutter/foundation.dart';
+ import 'package:localsend_app/provider/persistence_provider.dart';
+ import 'package:localsend_app/util/native/macos_channel.dart' as macos_channel;
++import 'package:localsend_app/util/native/platform_check.dart';
+ import 'package:refena_flutter/refena_flutter.dart';
+ import 'package:screen_retriever/screen_retriever.dart';
+ import 'package:window_manager/window_manager.dart';
+@@ -32,7 +33,11 @@ class WindowDimensionsController {
+ 
+   /// Sets window position & size according to saved settings.
+   Future<void> initDimensionsConfiguration() async {
+-    await WindowManager.instance.setMinimumSize(_minimalSize);
++    // On Linux the GTK runner already sets the 400x500 minimum as window
++    // geometry hints before the first frame; skip the extra channel call.
++    if (!checkPlatform([TargetPlatform.linux])) {
++      await WindowManager.instance.setMinimumSize(_minimalSize);
++    }
+ 
+     final useSavedPlacement = _service.getSaveWindowPlacement();
+     if (_usesNativeWindowFrameAutosave) {
+@@ -44,7 +49,11 @@ class WindowDimensionsController {
+ 
+   Future<void> _restorePersistedDimensions({required bool useSavedPlacement}) async {
+     final persistedDimensions = _service.getWindowLastDimensions();
+-    if (useSavedPlacement && persistedDimensions != null && await isInScreenBounds(persistedDimensions.position, persistedDimensions.size)) {
++    // Wayland lets the compositor place toplevel windows; a saved on-screen
++    // position check and setPosition would only wait on ignored requests.
++    if (useSavedPlacement &&
++        persistedDimensions != null &&
++        (!checkPlatformIsNotWaylandDesktop() || await isInScreenBounds(persistedDimensions.position, persistedDimensions.size))) {
+       await _applyDimensions(persistedDimensions);
+     } else {
+       await _setDefaultDimensions();
+@@ -68,7 +77,9 @@ class WindowDimensionsController {
+ 
+   Future<void> _applyDimensions(WindowDimensions dimensions) async {
+     await WindowManager.instance.setSize(dimensions.size);
+-    await WindowManager.instance.setPosition(dimensions.position);
++    if (checkPlatformIsNotWaylandDesktop()) {
++      await WindowManager.instance.setPosition(dimensions.position);
++    }
+   }
+ 
+   Future<void> _setDefaultDimensions() async {
+diff --git a/app/lib/util/i18n.dart b/app/lib/util/i18n.dart
+index ce47bd1..b2db9cd 100644
+--- a/app/lib/util/i18n.dart
++++ b/app/lib/util/i18n.dart
+@@ -1,30 +1,49 @@
+ import 'package:localsend_app/gen/strings.g.dart';
+ 
+-Future<void> initI18n() async {
+-  // Register default plural resolver
+-  for (final locale in AppLocale.values) {
+-    if ([AppLocale.en, AppLocale.de].contains(locale)) {
+-      continue;
++/// Plural resolver for the locales slang has no built-in rules for.
++/// Registered lazily for one locale at a time: registering every locale at
++/// startup loaded all 59 deferred translation libraries and cost ~200 ms
++/// before the first frame.
++PluralResolver _cardinalResolver(AppLocale locale) {
++  return (n, {zero, one, two, few, many, other}) {
++    if (n == 0) {
++      return zero ?? other ?? n.toString();
+     }
++    if (n == 1) {
++      return one ?? other ?? n.toString();
++    }
++    if (locale == AppLocale.he && n == 2) {
++      return two ?? other ?? n.toString();
++    }
++    return other ?? n.toString();
++  };
++}
++
++String _ordinalResolver(num n, {String? zero, String? one, String? two, String? few, String? many, String? other}) {
++  return other ?? n.toString();
++}
++
++/// Loads [locale]'s plural resolver before its translations are built.
++/// English and German use slang's built-in resolvers.
++Future<void> prepareLocalePluralResolver(AppLocale locale) async {
++  if (locale == AppLocale.en || locale == AppLocale.de) {
++    return;
++  }
++  await LocaleSettings.setPluralResolver(
++    locale: locale,
++    cardinalResolver: _cardinalResolver(locale),
++    ordinalResolver: _ordinalResolver,
++  );
++}
+ 
+-    await LocaleSettings.setPluralResolver(
+-      locale: locale,
+-      cardinalResolver: (n, {zero, one, two, few, many, other}) {
+-        if (n == 0) {
+-          return zero ?? other ?? n.toString();
+-        }
+-        if (n == 1) {
+-          return one ?? other ?? n.toString();
+-        }
+-        if (locale == AppLocale.he && n == 2) {
+-          return two ?? other ?? n.toString();
+-        }
+-        return other ?? n.toString();
+-      },
+-      ordinalResolver: (n, {zero, one, two, few, many, other}) {
+-        return other ?? n.toString();
+-      },
+-    );
++/// Switches the UI language with its plural resolver in place.
++Future<void> setLocaleWithResolver(AppLocale? locale) async {
++  final target = locale ?? AppLocaleUtils.findDeviceLocale();
++  await prepareLocalePluralResolver(target);
++  if (locale == null) {
++    await LocaleSettings.useDeviceLocale();
++  } else {
++    await LocaleSettings.setLocale(locale);
+   }
+ }
+ 
+diff --git a/app/lib/util/startup_timing.dart b/app/lib/util/startup_timing.dart
+new file mode 100644
+index 0000000..7201d2d
+--- /dev/null
++++ b/app/lib/util/startup_timing.dart
+@@ -0,0 +1,10 @@
++import 'package:flutter/foundation.dart';
++
++/// Milliseconds since the Dart entry point started, for startup profiling.
++final Stopwatch startupWatch = Stopwatch()..start();
++
++void logStartup(String label) {
++  if (const bool.fromEnvironment('drop.startup.timing')) {
++    debugPrint('[Startup] ${startupWatch.elapsedMilliseconds}ms $label epoch=${DateTime.now().millisecondsSinceEpoch}');
++  }
++}
+diff --git a/app/linux/my_application.cc b/app/linux/my_application.cc
+index ea575ea..ab00a85 100644
+--- a/app/linux/my_application.cc
++++ b/app/linux/my_application.cc
+@@ -13,6 +13,7 @@
+ 
+ #include <errno.h>
+ #include <fcntl.h>
++#include <signal.h>
+ #include <glib/gstdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -34,6 +35,19 @@ struct _MyApplication {
+ 
+ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+ 
++// The render check file of this launch while it still owns one. A session
++// logout or a kill within the first seconds after the first frame sends
++// SIGTERM/SIGHUP; without this handler the file would stay behind and the
++// next launch would wrongly switch to the software renderer.
++static char* g_render_check_signal_path = nullptr;
++
++static void release_render_check_on_signal(int sig) {
++  if (g_render_check_signal_path != nullptr) {
++    unlink(g_render_check_signal_path);
++  }
++  _exit(128 + sig);
++}
++
+ // Software rendering (https://github.com/localsend/localsend/issues/3233).
+ //
+ // The Flutter engine reads FLUTTER_LINUX_RENDERER when it is created, so the
+@@ -143,6 +157,7 @@ static void release_render_check(MyApplication* self) {
+     unlink(self->render_check_path);
+   }
+   close(fd);
++  g_clear_pointer(&g_render_check_signal_path, g_free);
+ }
+ 
+ static bool arm_render_check(MyApplication* self) {
+@@ -170,6 +185,8 @@ static bool arm_render_check(MyApplication* self) {
+   }
+ 
+   self->render_check_fd = fd;
++  g_free(g_render_check_signal_path);
++  g_render_check_signal_path = g_strdup(self->render_check_path);
+   return true;
+ }
+ 
+@@ -259,6 +276,56 @@ static void platform_method_call_cb(FlMethodChannel* channel,
+   fl_method_call_respond(method_call, response, nullptr);
+ }
+ 
++// Skia's platform font fallback asks fontconfig to match every fallback family.
++// With hundreds of installed fonts this blocks the first frame for seconds.
++// The UI text uses the bundled Inter and MaterialIcons fonts, so point
++// fontconfig at a short list of common fallback directories (CJK, emoji,
++// DejaVu/Liberation) to keep fallback instant without losing foreign scripts.
++static void configure_font_fallback() {
++  if (g_getenv("FONTCONFIG_FILE") != nullptr) {
++    return;
++  }
++  static const char* const kDirs[] = {
++      "/usr/share/fonts/noto-cjk",
++      "/usr/share/fonts/opentype/noto",
++      "/usr/share/fonts/truetype/noto-cjk",
++      "/usr/share/fonts/truetype/dejavu",
++      "/usr/share/fonts/truetype/liberation",
++      "/usr/share/fonts/liberation",
++      "/usr/share/fonts/truetype/apple-emoji",
++      "/usr/share/fonts/truetype/noto-color-emoji",
++      "/usr/share/fonts/truetype/noto-emoji",
++      nullptr,
++  };
++  g_autofree gchar* config_dir =
++      g_build_filename(g_get_user_cache_dir(), APPLICATION_ID, nullptr);
++  if (g_mkdir_with_parents(config_dir, 0700) != 0) {
++    return;
++  }
++  g_autofree gchar* path = g_build_filename(config_dir, "fonts.conf", nullptr);
++  g_autofree gchar* cache_dir =
++      g_build_filename(config_dir, "fontconfig", nullptr);
++  GString* xml = g_string_new(
++      "<?xml version=\"1.0\"?>\n"
++      "<!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n"
++      "<fontconfig>\n");
++  for (int i = 0; kDirs[i] != nullptr; ++i) {
++    if (g_file_test(kDirs[i], G_FILE_TEST_IS_DIR)) {
++      g_autofree gchar* escaped = g_markup_escape_text(kDirs[i], -1);
++      g_string_append_printf(xml, "  <dir>%s</dir>\n", escaped);
++    }
++  }
++  g_autofree gchar* escaped_cache = g_markup_escape_text(cache_dir, -1);
++  g_string_append_printf(xml, "  <cachedir>%s</cachedir>\n</fontconfig>\n",
++                         escaped_cache);
++  gboolean written =
++      g_file_set_contents(path, xml->str, (gssize)xml->len, nullptr);
++  g_string_free(xml, TRUE);
++  if (written) {
++    g_setenv("FONTCONFIG_FILE", path, TRUE);
++  }
++}
++
+ // Implements GApplication::activate.
+ static void my_application_activate(GApplication* application) {
+   MyApplication* self = MY_APPLICATION(application);
+@@ -285,6 +352,14 @@ static void my_application_activate(GApplication* application) {
+   gtk_window_set_decorated(window, FALSE);
+ 
+   gtk_window_set_default_size(window, 400, 500);
++  // Same minimum as WindowDimensionsController._minimalSize, set here so the
++  // window has its limits before the first frame without a Dart round trip.
++  GdkGeometry geometry = {};
++  geometry.min_width = 400;
++  geometry.min_height = 500;
++  gtk_window_set_geometry_hints(window, nullptr, &geometry, GDK_HINT_MIN_SIZE);
++
++  configure_font_fallback();
+ 
+   g_autoptr(FlDartProject) project = fl_dart_project_new();
+   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);
+@@ -380,6 +455,9 @@ MyApplication* my_application_new() {
+   g_set_prgname(APPLICATION_ID);
+   // Use a readable application name for the system tray.
+   g_set_application_name("Drop");
++  signal(SIGTERM, release_render_check_on_signal);
++  signal(SIGINT, release_render_check_on_signal);
++  signal(SIGHUP, release_render_check_on_signal);
+ 
+   return MY_APPLICATION(g_object_new(my_application_get_type(),
+                                      "application-id", APPLICATION_ID,
+diff --git a/app/pubspec.yaml b/app/pubspec.yaml
+index d629d68..7a927cb 100644
+--- a/app/pubspec.yaml
++++ b/app/pubspec.yaml
+@@ -120,5 +120,21 @@ flutter:
+     - assets/img/
+     - assets/CHANGELOG.md
+ 
++  # Inter is bundled so the first text layout never has to ask the system
++  # fontconfig for it. On a desktop with a large font set, Skia's fontconfig
++  # family lookup took seconds on the first frame; the bundled weights render
++  # the same Cutefish typography immediately.
++  fonts:
++    - family: Inter
++      fonts:
++        - asset: assets/fonts/Inter-Regular.ttf
++          weight: 400
++        - asset: assets/fonts/Inter-Medium.ttf
++          weight: 500
++        - asset: assets/fonts/Inter-SemiBold.ttf
++          weight: 600
++        - asset: assets/fonts/Inter-Bold.ttf
++          weight: 700
++
+ flutter_gen:
+   line_length: 150

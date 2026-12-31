@@ -290,6 +290,8 @@ CompositorShell::CompositorShell(const CompositorOptions &options)
               m_scene.root()->addChild(std::make_unique<scene::Node>("secure")))
     , m_startupCover(static_cast<scene::ScreenTransitionNode *>(
               m_scene.root()->addChild(std::make_unique<scene::ScreenTransitionNode>())))
+    , m_themeTransition(static_cast<scene::ThemeTransitionNode *>(
+              m_scene.root()->addChild(std::make_unique<scene::ThemeTransitionNode>())))
     , m_cursorContainer(
               m_scene.root()->addChild(std::make_unique<scene::Node>("cursor")))
     , m_compositor(m_surfaceContainer)
@@ -332,6 +334,7 @@ CompositorShell::CompositorShell(const CompositorOptions &options)
     m_windowManager.setFrameProvider(&m_decorationProvider);
     m_windowManager.setVisualStyle(m_decorationTheme.visualStyle());
     m_decorationTheme.addObserver(this);
+    m_themePreferences.willChangeTheme = [this] { beginThemeTransition(); };
     m_compositorSubscriptions.push_back(
             m_compositor.frameStarted.connect([this](double frameTimeMs) {
                 m_dockLayout.advance(frameTimeMs);
@@ -597,6 +600,34 @@ void CompositorShell::onThemeChanged()
 {
     m_windowManager.setVisualStyle(m_decorationTheme.visualStyle());
     // Shadows and silhouettes are shaped at paint time, so the whole scene repaints.
+    m_scene.root()->notifyChanged();
+}
+
+void CompositorShell::beginThemeTransition()
+{
+    if (m_options.login || !m_displayRuntime || !m_themeTransition
+        || m_sessionController.state() != session::SessionState::Active)
+        return;
+    // A batch of appearance signals for one click belongs to the transition
+    // already running; the live scene under it keeps updating to the last one.
+    if (m_themeTransition->isActive())
+        return;
+    // The same layers the startup cover keeps: the whole session, without the
+    // cursor (it stays live above the transition) or the transition itself.
+    const auto paint = [this](render::Renderer &renderer) {
+        renderer.clear(m_scene.background());
+        m_surfaceContainer->render(renderer);
+        m_inputMethodContainer->render(renderer);
+        m_switcherContainer->render(renderer);
+        m_screenTransition->render(renderer);
+        m_secureContainer->render(renderer);
+    };
+    auto outgoing = m_displayRuntime->captureOutputs(paint);
+    if (outgoing.empty())
+        return;
+    // The pointer is still on the control that triggered the switch, which is
+    // the point the new theme spreads from.
+    m_themeTransition->start(std::move(outgoing), m_inputManager.pointerPosition());
     m_scene.root()->notifyChanged();
 }
 
@@ -1347,6 +1378,7 @@ bool CompositorShell::initDisplay()
             m_server->display(), m_compositor, m_inputManager, m_windowManager, m_scene, m_cursor,
             m_cursorRouter.get(), m_updatingOutput);
     m_displayRuntime->carryOverWhileSecure = m_options.login;
+    m_displayRuntime->setThemeTransition(m_themeTransition);
     m_displayRuntime->setStartupCover(
             m_startupCover,
             {m_surfaceContainer, m_inputMethodContainer, m_switcherContainer, m_screenTransition,
@@ -1377,12 +1409,17 @@ bool CompositorShell::initDisplay()
         m_secureScene.finishTransition();
     };
     // Display off for idleness: when someone comes back, the session ends and the
-    // login screen (the MacShell greeter, started by greetd) takes over instead of
-    // Cutefish's own lock screen. A failed request keeps the lock screen.
+    // login screen (SDDM's Cutefish greeter) takes over instead of Cutefish's own
+    // lock screen. The panel stays dark until the greeter lights it, so there is
+    // no flash of the lock shield before the handover. If the handover cannot be
+    // sent at all, the outputs wake as usual and the lock screen stays up.
     m_displayRuntime->handoverOnWake = [this] {
         if (m_options.login || m_sessionController.state() == session::SessionState::Login)
-            return;
-        m_sleepLock.endSessionToGreeter();
+            return false;
+        return m_sleepLock.endSessionToGreeter([this] {
+            if (m_displayRuntime)
+                m_displayRuntime->wakeDisplaysForInputFallback();
+        });
     };
 #ifdef CUTEFISH_MACSHELL_GREETER
     // The MacShell greeter is the lock screen: every lock request (power

@@ -29,14 +29,16 @@ public:
 
     bool holdsInhibitor() const { return m_inhibitor.isValid(); }
 
-    // Ends this session through logind. greetd then shows the login screen (the
-    // MacShell greeter) again. Used for every lock request in a MacShell greeter
-    // build (power button, lock shortcuts, ScreenSaver Lock, idle lock, wake from
-    // display-off): the session is not kept behind Cutefish's own lock screen.
-    // Returns false when logind cannot be asked; the built-in lock screen then
-    // takes over.
-    // onFailed runs when logind rejects the request, so the caller can fall back
-    // to the built-in lock screen.
+    // Ends this session so the login screen (the MacShell greeter) shows again.
+    // Used for every lock request in a MacShell greeter build (power button,
+    // lock shortcuts, ScreenSaver Lock, idle lock, wake from display-off): the
+    // session is not kept behind Cutefish's own lock screen. The session ends
+    // itself through cutefish-session so its process exits cleanly and SDDM
+    // restarts its greeter; logind Terminate is the fallback.
+    // Returns false when the session cannot be asked; the built-in lock screen
+    // then takes over.
+    // onFailed runs when the request fails, so the caller can fall back to the
+    // built-in lock screen.
     bool endSessionToGreeter(const std::function<void()> &onFailed = {});
 
     void onSessionStateChanged(SessionState state) override;
@@ -51,8 +53,10 @@ private:
     base::dbus::Connection *m_bus;
     base::dbus::Proxy m_manager;
     base::dbus::Proxy m_logindSession;
+    base::dbus::Proxy m_sessionService;
     base::dbus::Match m_prepareForSleep;
     base::dbus::PendingCall m_inhibiting;
+    base::dbus::PendingCall m_endingCall;
     base::dbus::UnixFd m_inhibitor;
     // Not from inside the controller's own state change.
     base::Timer m_relock;

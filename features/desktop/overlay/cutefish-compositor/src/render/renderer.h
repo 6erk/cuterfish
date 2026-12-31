@@ -245,6 +245,16 @@ public:
 
     virtual void drawTexture(Texture *texture, const base::Rect &target, float alpha = 1.0f) = 0;
 
+    // Draws `texture` only where it lies outside a gooey circular front of
+    // `radius` around `origin` (both in the target's logical coordinates), for
+    // the theme-switch reveal. A renderer without the shader keeps the whole
+    // texture, which is the unanimated outgoing frame.
+    virtual void drawGooReveal(Texture *texture, const base::RectF &target, const base::PointF &origin,
+                               float radius, float alpha = 1.0f)
+    {
+        drawTextureF(texture, target, alpha);
+    }
+
     // `transform` maps logical coordinates, so `target` can be rotated or scaled.
     virtual void drawTextureTransformed(Texture *texture, const base::RectF &target,
                                         const base::AffineTransform &transform, float alpha = 1.0f)

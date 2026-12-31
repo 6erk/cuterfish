@@ -1,8 +1,9 @@
 /* Cutefish look for GTK 3 apps.
    The palette is the Cutefish one (cutefish-toolkit src/ui/theme.cpp): the
    app's own header row on the window background (no separate title bar),
-   18 px rounded windows, 22 px glass plate window controls at the top left
-   (close, minimize, maximize), 32 px round header actions, pill fields,
+   18 px rounded windows, 22 px round glass plate window controls at the top
+   left (close, minimize, maximize) that follow the system theme, 32 px round
+   header actions, pill fields,
    12 px controls and cards, and the Cutefish blue accent for selection,
    switches, focus rings and primary actions. All colours come from named
    colours (theme_bg_color, cf_*, ...), so light mode, dark mode and the
@@ -153,8 +154,12 @@ headerbar searchentry image {
   color: alpha(@theme_fg_color, 0.55);
 }
 
-/* Cutefish window controls: 22 px dark glass plates with the toolkit glyphs,
-   6 px apart, in the app's own header. */
+/* Cutefish window controls: 22 px round glass plates with the toolkit glyphs,
+   6 px apart, inside the app's own header (close, minimize, maximize on the
+   left). The plate tokens come from cutefish-services' gtk-colors.css, so the
+   plate follows the system theme: clear light glass with ink glyphs in light
+   mode, dark glass with white edge light and glyphs in dark mode. Always as
+   wide as it is tall, so the button is a circle, never a pill. */
 window headerbar button.titlebutton.titlebutton,
 window headerbar button.titlebutton.titlebutton.close,
 window headerbar button.titlebutton.titlebutton.minimize,
@@ -171,17 +176,21 @@ window headerbar button.titlebutton.titlebutton:backdrop {
   color: @cf_plate_glyph;
   -gtk-icon-shadow: none;
   text-shadow: none;
+  outline: none;
   box-shadow: inset 0 0 0 0.5px @cf_plate_line, 0 1.32px 4.4px @cf_plate_shadow;
   background-color: transparent;
   background-image:
-    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, rgba(255,255,255,0) 70%),
-    linear-gradient(to bottom, @cf_plate_lift 0%, rgba(255,255,255,0) 42%),
     linear-gradient(to bottom,
       @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
-      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
-      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
-      rgba(255,255,255,0) 11%, rgba(255,255,255,0) 100%),
-    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
+      @cf_plate_rim2 7%, @cf_plate_rim3 12%,
+      alpha(#ffffff, 0) 25%, alpha(#ffffff, 0) 85%,
+      @cf_plate_rim3 93%, @cf_plate_rim2 95.5%,
+      @cf_plate_rim1 97%, @cf_plate_rim1 100%),
+    linear-gradient(to bottom,
+      alpha(#ffffff, 0) 30%, @cf_plate_lift 75%),
+    linear-gradient(to right,
+      alpha(@cf_plate_sheen, 0.2) 0%, @cf_plate_sheen 50%,
+      alpha(@cf_plate_sheen, 0.2) 100%);
 }
 
 window headerbar button.titlebutton.titlebutton image,
@@ -204,17 +213,22 @@ window headerbar button.titlebutton.titlebutton.minimize:hover,
 window headerbar button.titlebutton.titlebutton.maximize:hover,
 window .titlebar:not(headerbar) button.titlebutton.titlebutton:hover {
   color: @cf_plate_glyph;
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line,
+    inset 0 0 0 999px alpha(@theme_fg_color, 0.04),
+    0 1.32px 4.4px @cf_plate_shadow;
+  background-color: transparent;
   background-image:
-    linear-gradient(to bottom, rgba(255,255,255,0.06), rgba(255,255,255,0.06)),
-    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, rgba(255,255,255,0) 70%),
-    linear-gradient(to bottom, @cf_plate_lift 0%, rgba(255,255,255,0) 42%),
     linear-gradient(to bottom,
       @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
-      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
-      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
-      rgba(255,255,255,0) 11%, rgba(255,255,255,0) 100%),
-    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
-  box-shadow: inset 0 0 0 0.5px @cf_plate_line, inset 0 0 0 999px rgba(255,255,255,0.06);
+      @cf_plate_rim2 7%, @cf_plate_rim3 12%,
+      alpha(#ffffff, 0) 25%, alpha(#ffffff, 0) 85%,
+      @cf_plate_rim3 93%, @cf_plate_rim2 95.5%,
+      @cf_plate_rim1 97%, @cf_plate_rim1 100%),
+    linear-gradient(to bottom,
+      alpha(#ffffff, 0) 30%, @cf_plate_lift 75%),
+    linear-gradient(to right,
+      alpha(@cf_plate_sheen, 0.2) 0%, @cf_plate_sheen 50%,
+      alpha(@cf_plate_sheen, 0.2) 100%);
 }
 
 window headerbar button.titlebutton.titlebutton:active,
@@ -223,16 +237,22 @@ window headerbar button.titlebutton.titlebutton.minimize:active,
 window headerbar button.titlebutton.titlebutton.maximize:active,
 window .titlebar:not(headerbar) button.titlebutton.titlebutton:active {
   color: @cf_plate_glyph;
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line,
+    inset 0 0 0 999px alpha(@theme_fg_color, 0.08),
+    0 1.32px 4.4px @cf_plate_shadow;
+  background-color: transparent;
   background-image:
-    linear-gradient(to bottom, rgba(0,0,0,0.14), rgba(0,0,0,0.14)),
-    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, rgba(255,255,255,0) 70%),
-    linear-gradient(to bottom, @cf_plate_lift 0%, rgba(255,255,255,0) 42%),
     linear-gradient(to bottom,
       @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
-      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
-      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
-      rgba(255,255,255,0) 11%, rgba(255,255,255,0) 100%),
-    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
+      @cf_plate_rim2 7%, @cf_plate_rim3 12%,
+      alpha(#ffffff, 0) 25%, alpha(#ffffff, 0) 85%,
+      @cf_plate_rim3 93%, @cf_plate_rim2 95.5%,
+      @cf_plate_rim1 97%, @cf_plate_rim1 100%),
+    linear-gradient(to bottom,
+      alpha(#ffffff, 0) 30%, @cf_plate_lift 75%),
+    linear-gradient(to right,
+      alpha(@cf_plate_sheen, 0.2) 0%, @cf_plate_sheen 50%,
+      alpha(@cf_plate_sheen, 0.2) 100%);
 }
 
 window headerbar button.titlebutton.titlebutton:backdrop,
@@ -244,8 +264,11 @@ window headerbar button.titlebutton.titlebutton.maximize:backdrop {
 
 /* ----------------------------------------------------------------- buttons */
 
+/* GTK 3 adds padding around min-height, so a 22 px content height plus
+   5 px padding gives the same 32 px button as GTK 4 (where min-height is
+   the whole box). */
 button {
-  min-height: 32px;
+  min-height: 22px;
   padding: 5px 14px;
   border: none;
   border-radius: 12px;
@@ -321,8 +344,8 @@ button.suggested-action:active {
 }
 
 button.destructive-action {
-  background-color: #ff5c6d;
-  color: #ffffff;
+  background-color: @destructive_bg_color;
+  color: @destructive_fg_color;
 }
 
 button.destructive-action:hover {
@@ -401,7 +424,7 @@ button.sidebar-button:checked {
 /* ----------------------------------------------------------------- fields */
 
 entry {
-  min-height: 34px;
+  min-height: 22px;
   padding: 6px 12px;
   border: none;
   border-radius: 12px;
@@ -447,12 +470,12 @@ entry progress {
 }
 
 entry.error {
-  box-shadow: inset 0 0 0 2px #ff5c6d;
-  color: #ff5c6d;
+  box-shadow: inset 0 0 0 2px @error_color;
+  color: @error_color;
 }
 
 entry.warning {
-  box-shadow: inset 0 0 0 2px #fea042;
+  box-shadow: inset 0 0 0 2px @warning_color;
 }
 
 spinbutton {
@@ -503,7 +526,7 @@ textview border {
 
 combobox button.combo,
 combobox > box > button.combo {
-  min-height: 32px;
+  min-height: 24px;
   padding: 4px 12px;
   border: none;
   border-radius: 10px;
@@ -575,8 +598,8 @@ radiobutton radio:disabled {
 /* ---------------------------------------------------------- switches */
 
 switch {
-  min-width: 42px;
-  min-height: 24px;
+  min-width: 38px;
+  min-height: 20px;
   padding: 2px;
   border: none;
   border-radius: 999px;
@@ -694,13 +717,14 @@ notebook {
 
 notebook > header {
   padding: 3px;
-  background-color: transparent;
+  background-color: alpha(@theme_fg_color, 0.06);
   border: none;
+  border-radius: 999px;
 }
 
 notebook > header tab {
-  min-height: 28px;
-  padding: 4px 14px;
+  min-height: 24px;
+  padding: 2px 14px;
   border: none;
   border-radius: 999px;
   background-color: transparent;
@@ -753,7 +777,7 @@ treeview.view:hover:not(:selected) {
 }
 
 treeview header button {
-  min-height: 32px;
+  min-height: 24px;
   padding: 4px 10px;
   border: none;
   border-radius: 0;
@@ -769,9 +793,15 @@ treeview.view.expander {
   color: alpha(@theme_fg_color, 0.55);
 }
 
+list,
+listbox {
+  background-color: transparent;
+  color: @theme_text_color;
+}
+
 list row,
 list > row {
-  min-height: 44px;
+  min-height: 32px;
   padding: 6px 10px;
   border-radius: 10px;
   background-color: transparent;
@@ -784,6 +814,13 @@ list row:hover {
 
 list row:selected {
   background-color: @theme_selected_bg_color;
+  color: @theme_selected_fg_color;
+}
+
+list row:selected label,
+row:selected label,
+row:selected .title,
+row:selected .subtitle {
   color: @theme_selected_fg_color;
 }
 
@@ -896,7 +933,7 @@ popover separator {
 popover modelbutton,
 popover list row,
 popover menuitem {
-  min-height: 32px;
+  min-height: 22px;
   padding: 5px 10px;
   border-radius: 10px;
   color: @theme_fg_color;
@@ -934,7 +971,7 @@ menu,
 
 menu menuitem,
 .menu menuitem {
-  min-height: 30px;
+  min-height: 20px;
   padding: 5px 10px;
   border-radius: 10px;
   color: @theme_fg_color;
@@ -1103,11 +1140,11 @@ infobar.info {
 }
 
 infobar.warning {
-  background-color: alpha(#fea042, 0.18);
+  background-color: alpha(@warning_color, 0.18);
 }
 
 infobar.error {
-  background-color: alpha(#ff5c6d, 0.18);
+  background-color: alpha(@error_color, 0.18);
 }
 
 infobar button {
@@ -1245,7 +1282,7 @@ window headerbar button.image-button,
 window headerbar button.circular,
 window headerbar menubutton > button.image-button {
   min-width: 32px;
-  padding: 0;
+  padding: 0 6px;
   background-color: transparent;
 }
 

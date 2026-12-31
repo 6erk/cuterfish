@@ -34,6 +34,7 @@
 #include "input/seat.h"
 #include "scene/scene.h"
 #include "scene/screen_transition_node.h"
+#include "scene/theme_transition_node.h"
 #include "session/applications_service.h"
 #include "session/window_debug_service.h"
 #include "session/power_button.h"
@@ -148,6 +149,8 @@ public:
 
 private:
     void onThemeChanged() override;
+    // Keeps the current frame so the new theme can spread over it.
+    void beginThemeTransition();
 
     bool initWayland();
     bool initHeadless();
@@ -246,6 +249,9 @@ private:
     scene::Node *m_secureContainer = nullptr;
     // The previous DRM master's last frame; only the cursor is above it.
     scene::ScreenTransitionNode *m_startupCover = nullptr;
+    // The outgoing theme frame, revealed away from a theme switch point.
+    // Above every surface and shell window, below the cursor.
+    scene::ThemeTransitionNode *m_themeTransition = nullptr;
     scene::Node *m_cursorContainer = nullptr;
 
     compositor::Compositor m_compositor;

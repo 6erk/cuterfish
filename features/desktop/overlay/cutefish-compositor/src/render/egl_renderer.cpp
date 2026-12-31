@@ -35,8 +35,8 @@ EglRenderer::EglRenderer(std::shared_ptr<EglContext> context, gbm_device *device
 
 EglRenderer::~EglRenderer()
 {
-    if (!m_colorProgram && !m_textureProgram && !m_crossFadeProgram && !m_externalProgram
-        && !m_backdrop && !m_dropShadow && !textureCacheSize())
+    if (!m_colorProgram && !m_textureProgram && !m_crossFadeProgram && !m_gooRevealProgram
+        && !m_externalProgram && !m_backdrop && !m_dropShadow && !textureCacheSize())
         return;
     ScopedEglCurrent current(*m_context);
     if (!current.valid())
@@ -48,6 +48,7 @@ EglRenderer::~EglRenderer()
     m_colorProgram.reset();
     m_textureProgram.reset();
     m_crossFadeProgram.reset();
+    m_gooRevealProgram.reset();
     m_externalProgram.reset();
 }
 
@@ -87,6 +88,11 @@ bool EglRenderer::initPrograms(const char *fragmentOverride, const char *externa
                                        clippedFragment(shaders::crossfade_fragment_shader).c_str());
     if (!color || !texture || !crossFade)
         return false;
+    // Optional: without it a theme switch falls back to the plain new frame.
+    auto gooReveal = GlProgram::create(shaders::texture_vertex_shader,
+                                       clippedFragment(shaders::theme_goo_fragment_shader).c_str());
+    if (!gooReveal)
+        CF_WARNING(cfRender) << "Theme reveal shader is unavailable; theme switches do not animate";
     auto external =
             GlProgram::create(shaders::texture_vertex_shader,
                               (externalOverride ? std::string(externalOverride)
@@ -111,6 +117,7 @@ bool EglRenderer::initPrograms(const char *fragmentOverride, const char *externa
     m_colorProgram = std::move(color);
     m_textureProgram = std::move(texture);
     m_crossFadeProgram = std::move(crossFade);
+    m_gooRevealProgram = std::move(gooReveal);
     m_externalProgram = std::move(external);
     // A deleted program's name can come back on a new one.
     m_clipUniforms.clear();
@@ -129,6 +136,18 @@ bool EglRenderer::initPrograms(const char *fragmentOverride, const char *externa
     glUseProgram(m_crossFadeProgram);
     glUniform1i(m_crossFadeUniforms.fromTexture, 0);
     glUniform1i(m_crossFadeUniforms.toTexture, 1);
+    if (m_gooRevealProgram) {
+        m_gooRevealUniforms.texture = m_gooRevealProgram.uniform("uTexture");
+        m_gooRevealUniforms.transform = m_gooRevealProgram.uniform("uTransform");
+        m_gooRevealUniforms.bounds = m_gooRevealProgram.uniform("uBounds");
+        m_gooRevealUniforms.flags = m_gooRevealProgram.uniform("uFlags");
+        m_gooRevealUniforms.target = m_gooRevealProgram.uniform("uTarget");
+        m_gooRevealUniforms.origin = m_gooRevealProgram.uniform("uOrigin");
+        m_gooRevealUniforms.radius = m_gooRevealProgram.uniform("uRadius");
+        m_gooRevealUniforms.alpha = m_gooRevealProgram.uniform("uAlpha");
+        glUseProgram(m_gooRevealProgram);
+        glUniform1i(m_gooRevealUniforms.texture, 0);
+    }
     if (m_externalProgram)
         resolveTextureUniforms(m_externalUniforms, m_externalProgram);
     return true;

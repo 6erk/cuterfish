@@ -29,6 +29,8 @@ SleepLock::SleepLock(SessionController *session, base::dbus::Connection *bus)
     , m_bus(bus ? bus : base::dbus::Connection::system(core::mainLoop()))
     , m_manager(m_bus, service, path, manager)
     , m_logindSession(m_bus, service, sessionPath, sessionInterface)
+    , m_sessionService(base::dbus::Connection::session(core::mainLoop()),
+                       "org.cutefish.Session", "/Session", "org.cutefish.Session")
     , m_relock(core::mainLoop())
 {
     m_relock.setSingleShot(true);
@@ -73,24 +75,55 @@ bool SleepLock::endSessionToGreeter(const std::function<void()> &onFailed)
 {
     if (m_ending)
         return true;
-    if (!m_logindSession.isValid()) {
-        CF_WARNING(logs()) << "Cannot end the session for the login screen: no system bus";
+    if (!m_sessionService.isValid() && !m_logindSession.isValid()) {
+        CF_WARNING(logs()) << "Cannot end the session for the login screen: no session bus";
         return false;
     }
     m_ending = true;
-    m_logindSession.callAsync(
-            "Terminate",
-            [this, onFailed](const base::dbus::Reply &reply) {
-                if (!reply.isError())
-                    return;
-                m_ending = false;
-                CF_WARNING(logs()) << "Cannot end the session for the login screen:"
-                                   << reply.error().message;
-                // Wake from display-off tries again on the next input; a lock
-                // request falls back to the built-in lock screen.
-                if (onFailed)
-                    onFailed();
-            });
+
+    // Asking logind to terminate the session sends SIGTERM to sddm-helper too,
+    // and SDDM treats a helper that exits with code 1 as a crashed login: no
+    // greeter starts and the display stays black after wake. Ask
+    // cutefish-session to end itself so it exits with status 0 and SDDM
+    // restarts its greeter. Older sessions without that method fall back to
+    // logind Terminate.
+    const std::function<void()> terminate = [this, onFailed] {
+        if (!m_logindSession.isValid()) {
+            m_ending = false;
+            CF_WARNING(logs()) << "Cannot end the session for the login screen: no system bus";
+            if (onFailed)
+                onFailed();
+            return;
+        }
+        m_endingCall = m_logindSession.callAsync(
+                "Terminate",
+                [this, onFailed](const base::dbus::Reply &reply) {
+                    if (!reply.isError())
+                        return;
+                    m_ending = false;
+                    CF_WARNING(logs()) << "Cannot end the session for the login screen:"
+                                       << reply.error().message;
+                    // Wake from display-off tries again on the next input; a
+                    // lock request falls back to the built-in lock screen.
+                    if (onFailed)
+                        onFailed();
+                });
+    };
+
+    if (m_sessionService.isValid()) {
+        m_endingCall = m_sessionService.callAsync(
+                "logoutToGreeter",
+                [terminate](const base::dbus::Reply &reply) {
+                    if (!reply.isError())
+                        return;
+                    CF_WARNING(base::LogCategory::defaultCategory())
+                            << "cutefish-session cannot end for the login screen:"
+                            << reply.error().message;
+                    terminate();
+                });
+        return true;
+    }
+    terminate();
     return true;
 }
 

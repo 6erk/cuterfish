@@ -24,6 +24,10 @@ public:
     int exec() { return m_loop.run(); }
 
     void logout() { m_processManager->logout(); }
+    // Ends the session for the login screen without waiting for applications
+    // that ask questions: the session exits cleanly with status 0 so SDDM
+    // starts its greeter again instead of seeing its helper killed.
+    void logoutToGreeter() { m_processManager->endSession(); }
     void reboot();
     void powerOff();
     bool suspend();

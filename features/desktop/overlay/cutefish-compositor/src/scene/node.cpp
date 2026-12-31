@@ -229,9 +229,12 @@ bool Node::subtreeOccludesOutput(const render::Renderer &renderer) const
         return false;
     if (occludesOutput(renderer))
         return true;
-    return std::any_of(m_childOrder.begin(), m_childOrder.end(), [&renderer](const Node *child) {
-        return child->subtreeOccludesOutput(renderer);
-    });
+    // Topmost first: an opaque window above usually answers at once.
+    for (auto it = m_childOrder.rbegin(); it != m_childOrder.rend(); ++it) {
+        if ((*it)->subtreeOccludesOutput(renderer))
+            return true;
+    }
+    return false;
 }
 
 void Node::render(render::Renderer &renderer) const

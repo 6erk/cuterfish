@@ -39,6 +39,8 @@ Choose features:
   --all                 Select every feature.
   --default             Select the features marked as default.
   --features a,b,c      Select these features (plus what they depend on).
+  --exclude a,b,c       Do not install these features, even when --all, --default
+                        or --features selects them. Repeatable and stackable.
   --remove a,b,c        Remove installed features that ship a remove script.
   --list, --status      Show every feature, its category, what it needs and
                         whether it is installed.
@@ -85,6 +87,7 @@ EOF
 ACTION=menu
 SELECTION=()
 REMOVE=()
+EXCLUDE=()
 OPT_ALL=0
 OPT_DEFAULT=0
 OPT_LIST=0
@@ -101,6 +104,18 @@ while (( $# > 0 )); do
         --features=*)
             IFS=',' read -r -a SELECTION <<< "${1#*=}"
             ACTION=select
+            ;;
+        --exclude)
+            (( $# >= 2 )) && [[ -n $2 && $2 != -* ]] || die "$1 needs a value."
+            IFS=',' read -r -a _excluded <<< "$2"
+            EXCLUDE+=("${_excluded[@]}")
+            shift
+            ;;
+        --exclude=*)
+            _exclude_value=${1#*=}
+            [[ -n $_exclude_value ]] || die "--exclude needs a value."
+            IFS=',' read -r -a _excluded <<< "$_exclude_value"
+            EXCLUDE+=("${_excluded[@]}")
             ;;
         --remove)
             (( $# >= 2 )) || die "$1 needs a value."
@@ -251,6 +266,41 @@ add_with_depends() {
     done
 }
 
+# --exclude names features to leave out whatever --all, --default, --features
+# or the menu picked. Unknown names fail like unknown --features names.
+declare -A EXCLUDED
+EXCLUDE_COUNT=0
+exclude_ids() {
+    local id
+    for id in "${EXCLUDE[@]:-}"; do
+        [[ -z $id ]] && continue
+        id=$(normalize_feature_id "$id")
+        feature_exists "$id" || die "Unknown feature to exclude: $id (see --list)."
+        [[ -n ${EXCLUDED[$id]:-} ]] && continue
+        EXCLUDED[$id]=1
+        (( ++EXCLUDE_COUNT ))
+    done
+}
+apply_excludes() {
+    local id dep
+    (( EXCLUDE_COUNT > 0 )) || return 0
+    for id in "${ORDER[@]}"; do
+        if [[ -n ${SELECTED[$id]:-} && -n ${EXCLUDED[$id]:-} ]]; then unset 'SELECTED[$id]'; fi
+    done
+    # A kept feature whose dependency was excluded cannot work without it.
+    for id in "${ORDER[@]}"; do
+        [[ -n ${SELECTED[$id]:-} ]] || continue
+        for dep in ${DEPENDS[$id]}; do
+            dep=$(normalize_feature_id "$dep")
+            if [[ -n ${EXCLUDED[$dep]:-} ]]; then
+                die "$id needs $dep, but --exclude leaves $dep out. Do not exclude $dep, or exclude $id too."
+            fi
+        done
+    done
+}
+
+exclude_ids
+
 if [[ $ACTION == select ]]; then
     if (( OPT_ALL )); then select_all; fi
     if (( OPT_DEFAULT )); then select_default; fi
@@ -258,6 +308,7 @@ if [[ $ACTION == select ]]; then
         [[ -z $id ]] && continue
         add_with_depends "$id"
     done
+    apply_excludes
 fi
 
 if [[ $ACTION == menu ]]; then
@@ -300,6 +351,7 @@ EOF
                 ;;
         esac
     done
+    apply_excludes
 fi
 
 # ---------------------------------------------------------------------------
@@ -308,8 +360,11 @@ fi
 
 if [[ $ACTION == remove ]]; then
     (( ${#REMOVE[@]} > 0 )) || die "--remove needs at least one feature."
+    local_removed=0
     for id in "${REMOVE[@]}"; do
         id=$(normalize_feature_id "$id")
+        [[ -n ${EXCLUDED[$id]:-} ]] && continue
+        (( ++local_removed ))
         feature_exists "$id" || die "Unknown feature: $id (see --list)."
         dir="$(feature_dir "$id")"
         if [[ ! -f $dir/remove.sh ]]; then
@@ -328,6 +383,7 @@ if [[ $ACTION == remove ]]; then
             warn "$id was not removed completely."
         fi
     done
+    (( local_removed > 0 )) || info "No features to remove after --exclude: nothing to do."
     exit 0
 fi
 

@@ -8,8 +8,10 @@
    Design rules (Cutefish 1.0):
    - No separate title bar: the app's own header row sits on the window
      background, with the round window buttons inline at the top left.
-   - Window buttons are Cutefish glass plates: 22 px, 6 px apart, dark glass in
-     dark mode, white glyphs (close, minimize, maximize on the left).
+   - Window buttons are Cutefish glass plates: 22 px circles, 6 px apart.
+     Light mode uses the clear light glass plate with ink glyphs; dark mode
+     uses the dark glass disc with white glyphs (close, minimize, maximize on
+     the left). The plate tokens come from the system palette.
    - The app name is not printed in the header; the content carries the title.
    - 18 px window corners, 16 px cards, 12 px controls, pill buttons/fields,
      one blue accent for selection, switches, focus rings and primary actions. */
@@ -163,21 +165,39 @@ headerbar entry > text > placeholder {
 }
 
 /* Cutefish window controls. The buttons keep the app's own header and are
-   drawn as 22 px dark glass plates with the toolkit's glyphs (installed in
-   the Cutefish/hicolor icon themes, recoloured to the button colour). */
+   drawn as true 22 px round Cutefish glass plates with the toolkit's glyphs
+   (installed in the Cutefish/hicolor icon themes, recoloured to the button
+   colour). The plate colours are the cf_plate_* tokens from cutefish-services'
+   gtk-colors.css, which is rewritten when the system theme or accent changes:
+   a light window gets the clear light plate with a white rim and ink glyph,
+   a dark window gets the dark glass disc with white edge light and glyphs.
+   The button is always exactly as wide as it is tall, so it is a circle. */
 window headerbar windowcontrols > button,
+window headerbar windowcontrols > button.image-button,
+window headerbar windowcontrols > button.image-button.close,
+window headerbar windowcontrols > button.image-button.minimize,
+window headerbar windowcontrols > button.image-button.maximize,
 window headerbar windowcontrols > button.close,
 window headerbar windowcontrols > button.minimize,
 window headerbar windowcontrols > button.maximize,
 windowcontrols > button,
+windowcontrols > button.image-button,
+windowcontrols > button.image-button.close,
+windowcontrols > button.image-button.minimize,
+windowcontrols > button.image-button.maximize,
 headerbar windowcontrols > button,
+headerbar windowcontrols > button.image-button,
 windowcontrols > button.close,
 windowcontrols > button.minimize,
 windowcontrols > button.maximize {
   min-width: 22px;
   min-height: 22px;
+  /* GTK 4 gives the window control row 32 px of height, and the buttons
+     fill it. 5 px top and bottom margins leave a 22 px square, so the
+     rounded plate is a circle, never a tall pill. 3 px side margins make
+     the 6 px spacing of the toolkit controls. */
+  margin: 5px 3px;
   padding: 0;
-  margin: 0;
   border: none;
   border-radius: 999px;
   color: @cf_plate_glyph;
@@ -188,18 +208,23 @@ windowcontrols > button.maximize {
   box-shadow: inset 0 0 0 0.5px @cf_plate_line, 0 1.32px 4.4px @cf_plate_shadow;
   background-color: transparent;
   background-image:
-    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, alpha(#ffffff, 0) 70%),
-    linear-gradient(to bottom, @cf_plate_lift 0%, alpha(#ffffff, 0) 42%),
     linear-gradient(to bottom,
       @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
-      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
-      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
-      alpha(#ffffff, 0) 11%, alpha(#ffffff, 0) 100%),
-    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
+      @cf_plate_rim2 7%, @cf_plate_rim3 12%,
+      alpha(#ffffff, 0) 25%, alpha(#ffffff, 0) 85%,
+      @cf_plate_rim3 93%, @cf_plate_rim2 95.5%,
+      @cf_plate_rim1 97%, @cf_plate_rim1 100%),
+    linear-gradient(to bottom,
+      alpha(#ffffff, 0) 30%, @cf_plate_lift 75%),
+    linear-gradient(to right,
+      alpha(@cf_plate_sheen, 0.2) 0%, @cf_plate_sheen 50%,
+      alpha(@cf_plate_sheen, 0.2) 100%);
 }
 
 window headerbar windowcontrols > button > image,
+window headerbar windowcontrols > button.image-button > image,
 windowcontrols > button > image,
+windowcontrols > button.image-button > image,
 headerbar windowcontrols > button > image {
   min-width: 14px;
   min-height: 14px;
@@ -215,44 +240,69 @@ headerbar windowcontrols > button > image {
 }
 
 window headerbar windowcontrols > button:hover,
+window headerbar windowcontrols > button.image-button:hover,
+window headerbar windowcontrols > button.image-button.close:hover,
+window headerbar windowcontrols > button.image-button.minimize:hover,
+window headerbar windowcontrols > button.image-button.maximize:hover,
 windowcontrols > button:hover,
+windowcontrols > button.image-button:hover,
 headerbar windowcontrols > button:hover {
   color: @cf_plate_glyph;
-  box-shadow: inset 0 0 0 0.5px @cf_plate_line, inset 0 0 0 999px alpha(#ffffff, 0.06);
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line,
+    inset 0 0 0 999px alpha(@window_fg_color, 0.04),
+    0 1.32px 4.4px @cf_plate_shadow;
+  background-color: transparent;
   background-image:
-    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, alpha(#ffffff, 0) 70%),
-    linear-gradient(to bottom, @cf_plate_lift 0%, alpha(#ffffff, 0) 42%),
     linear-gradient(to bottom,
       @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
-      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
-      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
-      alpha(#ffffff, 0) 11%, alpha(#ffffff, 0) 100%),
-    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
+      @cf_plate_rim2 7%, @cf_plate_rim3 12%,
+      alpha(#ffffff, 0) 25%, alpha(#ffffff, 0) 85%,
+      @cf_plate_rim3 93%, @cf_plate_rim2 95.5%,
+      @cf_plate_rim1 97%, @cf_plate_rim1 100%),
+    linear-gradient(to bottom,
+      alpha(#ffffff, 0) 30%, @cf_plate_lift 75%),
+    linear-gradient(to right,
+      alpha(@cf_plate_sheen, 0.2) 0%, @cf_plate_sheen 50%,
+      alpha(@cf_plate_sheen, 0.2) 100%);
 }
 
 window headerbar windowcontrols > button:active,
+window headerbar windowcontrols > button.image-button:active,
+window headerbar windowcontrols > button.image-button.close:active,
+window headerbar windowcontrols > button.image-button.minimize:active,
+window headerbar windowcontrols > button.image-button.maximize:active,
 windowcontrols > button:active,
+windowcontrols > button.image-button:active,
 headerbar windowcontrols > button:active {
   color: @cf_plate_glyph;
-  box-shadow: inset 0 0 0 0.5px @cf_plate_line, inset 0 0 0 999px alpha(#000000, 0.14);
+  box-shadow: inset 0 0 0 0.5px @cf_plate_line,
+    inset 0 0 0 999px alpha(@window_fg_color, 0.08),
+    0 1.32px 4.4px @cf_plate_shadow;
+  background-color: transparent;
   background-image:
-    radial-gradient(36% 90% at 18% 0%, @cf_plate_sheen 0%, alpha(#ffffff, 0) 70%),
-    linear-gradient(to bottom, @cf_plate_lift 0%, alpha(#ffffff, 0) 42%),
     linear-gradient(to bottom,
       @cf_plate_rim1 0%, @cf_plate_rim1 3.5%,
-      @cf_plate_rim2 3.5%, @cf_plate_rim2 6.5%,
-      @cf_plate_rim3 6.5%, @cf_plate_rim3 11%,
-      alpha(#ffffff, 0) 11%, alpha(#ffffff, 0) 100%),
-    linear-gradient(to bottom, #4a4a4d 0%, #262628 45%, #151516 100%);
+      @cf_plate_rim2 7%, @cf_plate_rim3 12%,
+      alpha(#ffffff, 0) 25%, alpha(#ffffff, 0) 85%,
+      @cf_plate_rim3 93%, @cf_plate_rim2 95.5%,
+      @cf_plate_rim1 97%, @cf_plate_rim1 100%),
+    linear-gradient(to bottom,
+      alpha(#ffffff, 0) 30%, @cf_plate_lift 75%),
+    linear-gradient(to right,
+      alpha(@cf_plate_sheen, 0.2) 0%, @cf_plate_sheen 50%,
+      alpha(@cf_plate_sheen, 0.2) 100%);
 }
 
 window headerbar windowcontrols > button:backdrop,
+window headerbar windowcontrols > button.image-button:backdrop,
 windowcontrols > button:backdrop,
+windowcontrols > button.image-button:backdrop,
 headerbar windowcontrols > button:backdrop {
   color: @cf_plate_glyph_backdrop;
 }
 
 window headerbar windowcontrols > button:backdrop > image,
+window headerbar windowcontrols > button.image-button:backdrop > image,
 headerbar windowcontrols > button:backdrop > image {
   color: @cf_plate_glyph_backdrop;
 }
@@ -809,6 +859,7 @@ row:selected .subtitle,
 row:selected label,
 row:selected subtitle {
   color: @accent_fg_color;
+  opacity: 1;
 }
 
 /* Inset grouped cards: 16 px radius, hairline dividers, no outer border. */

@@ -48,6 +48,7 @@ namespace scene {
 class Node;
 class Scene;
 class ScreenTransitionNode;
+class ThemeTransitionNode;
 } // namespace scene
 
 namespace cursor {
@@ -90,10 +91,15 @@ public:
     }
 
     std::function<void()> lockRequested;
-    // Called after the outputs were woken by user input, so the session can hand
-    // the seat to the login screen (the MacShell greeter) instead of keeping the
-    // compositor's own lock screen.
-    std::function<void()> handoverOnWake;
+    // Called when user input arrives while the outputs are off. Returning true
+    // means the session is handing the seat to the login screen: the outputs
+    // stay dark in this compositor so the desktop/lock shield is never flashed
+    // before the greeter takes over and lights the panel itself. Returning
+    // false (or a failed handover) wakes the outputs as usual and keeps the
+    // built-in lock screen.
+    std::function<bool()> handoverOnWake;
+    // Wakes the outputs from input, used when a handover could not be started.
+    void wakeDisplaysForInputFallback();
     // A rotation's transition waits for it as for the desktop window.
     std::function<bool()> backgroundReady;
     std::function<bool(const std::string &)> capturePending;
@@ -117,6 +123,9 @@ public:
     // `layers` are what `transition` covers, painted in order.
     void setScreenTransition(scene::ScreenTransitionNode *transition,
                              std::vector<scene::Node *> layers);
+    // Covers each output with its outgoing frame while a theme switch spreads
+    // the new theme; the node is placed in the scene by the shell.
+    void setThemeTransition(scene::ThemeTransitionNode *transition);
     // Keyed by output name.
     std::map<std::string, std::unique_ptr<render::Texture>>
     captureOutputs(const std::function<void(render::Renderer &)> &paint);
@@ -180,6 +189,7 @@ private:
     bool &updatingOutput;
     std::unordered_map<DisplayId, NativeDisplayDelegate::PowerState> powerStates;
     scene::ScreenTransitionNode *screenTransition = nullptr;
+    scene::ThemeTransitionNode *themeTransition = nullptr;
     std::vector<scene::Node *> transitionLayers;
     base::Timer transitionDeadline {core::mainLoop()};
     scene::ScreenTransitionNode *startupCover = nullptr;

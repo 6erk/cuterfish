@@ -24,6 +24,7 @@
 #include "render/renderer.h"
 #include "scene/scene.h"
 #include "scene/screen_transition_node.h"
+#include "scene/theme_transition_node.h"
 #include "wayland/protocols/wl_output.h"
 #include "wayland/server_util.h"
 #include "wm/window.h"
@@ -82,14 +83,13 @@ DisplayRuntime::DisplayRuntime(DisplayManager &manager, backend::DrmBackend *nat
     activityConnection = inputManager.userActivity.connect([this] {
         if (wakeOnInput.empty())
             return;
-        const auto result = setPower({wakeOnInput.begin(), wakeOnInput.end()},
-                                     NativeDisplayDelegate::PowerState::On);
-        if (!result.succeeded)
-            CF_WARNING(base::LogCategory::defaultCategory())
-                    << "Unable to wake displays:" << result.error.message;
-        // The outputs are on again; the session may hand over to the login screen.
-        if (handoverOnWake)
-            handoverOnWake();
+        // A session that hands over to the login screen on wake keeps the panel
+        // dark here: SDDM's greeter takes DRM master and lights it once the
+        // greeter is ready. Powering it on first shows one frame of the desktop
+        // or lock shield, then black until the greeter appears (the flash).
+        if (handoverOnWake && handoverOnWake())
+            return;
+        wakeDisplaysForInputFallback();
     });
     identity.seed(displayManager.hardware()->displays);
     transitionDeadline.setSingleShot(true);
@@ -137,6 +137,8 @@ DisplayRuntime::~DisplayRuntime()
     // The readiness check refers to this runtime.
     if (screenTransition)
         screenTransition->releaseRenderResources();
+    if (themeTransition)
+        themeTransition->releaseRenderResources();
 }
 
 HardwareSnapshot DisplayRuntime::discover(backend::DrmBackend *backend,
@@ -404,6 +406,22 @@ void DisplayRuntime::setScreenTransition(scene::ScreenTransitionNode *transition
 {
     screenTransition = transition;
     transitionLayers = std::move(layers);
+}
+
+void DisplayRuntime::setThemeTransition(scene::ThemeTransitionNode *transition)
+{
+    themeTransition = transition;
+    if (!themeTransition)
+        return;
+    base::Rect desktop;
+    const auto &applied = displayManager.applied();
+    if (applied) {
+        for (const auto &logical : applied->logicalDisplays)
+            desktop = desktop.united(logical.bounds);
+    }
+    if (desktop.isEmpty())
+        desktop = base::Rect(base::Point(), scene.size());
+    themeTransition->setGeometry(desktop);
 }
 
 std::map<std::string, std::unique_ptr<render::Texture>>
@@ -992,6 +1010,17 @@ ConfigurationResult DisplayRuntime::configureExact(const DisplayConfiguration &c
     return cutefish::display::ConfigurationResult {true, false, {}, std::nullopt};
 }
 
+void DisplayRuntime::wakeDisplaysForInputFallback()
+{
+    if (wakeOnInput.empty())
+        return;
+    const auto result = setPower({wakeOnInput.begin(), wakeOnInput.end()},
+                                 NativeDisplayDelegate::PowerState::On);
+    if (!result.succeeded)
+        CF_WARNING(base::LogCategory::defaultCategory())
+                << "Unable to wake displays:" << result.error.message;
+}
+
 ConfigurationResult DisplayRuntime::setPower(const std::vector<DisplayId> &displays,
                                              NativeDisplayDelegate::PowerState state)
 {
@@ -1225,6 +1254,8 @@ void DisplayRuntime::publish()
         screenTransition->setGeometry(rotating.isEmpty() ? desktop : rotating);
     if (startupCover)
         startupCover->setGeometry(carried.isEmpty() ? desktop : carried);
+    if (themeTransition)
+        themeTransition->setGeometry(desktop);
     if (cursorRouter && backend) {
         std::vector<cutefish::cursor::OutputCursorRouter::Target> targets;
         for (int index = 0; index < models.size() && index < int(backend->allOutputs().size());

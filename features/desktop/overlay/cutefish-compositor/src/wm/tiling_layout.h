@@ -46,9 +46,6 @@ class TilingLayout
 {
 public:
     enum class Side { Left, Right, Top, Bottom };
-    // Preferred outer size of a window for the layout's proportions. Empty
-    // falls back to equal shares.
-    using PreferredSize = std::function<base::Size(uint64_t)>;
 
     TilingLayout();
     ~TilingLayout();
@@ -57,25 +54,20 @@ public:
     TilingLayout(const TilingLayout&) = delete;
     TilingLayout& operator=(const TilingLayout&) = delete;
 
-    // The balanced default: a grid with shares from the windows' preferred
-    // sizes, the last row holding the windows that are left and spanning the
-    // full width.
-    static TilingLayout defaultFor(const std::vector<uint64_t>& order,
-                                   const PreferredSize& preferred = {});
+    // The balanced default: a grid with equal shares. Every even count divides
+    // into a full grid (2 -> 2 columns, 4 -> 2 x 2, 6 -> 3 x 2, 8 -> 4 x 2,
+    // 12 -> 4 x 3 ...), so every tile has the same size. An odd count uses
+    // the near-square grid with the last row spanning the full width.
+    static TilingLayout defaultFor(const std::vector<uint64_t>& order);
 
-    // A snap shape: `pinned` takes the full height (left or right) and `others`
-    // are stacked in the other half, with shares from the preferred sizes.
-    // With no others the pinned window has the whole area.
+    // A snap shape: `pinned` takes half of the area (left or right) and
+    // `others` are stacked in equal shares in the other half. With no others
+    // the pinned window has the whole area.
     static TilingLayout sideBySide(uint64_t pinned, const std::vector<uint64_t>& others,
-                                   bool pinnedFirst, const PreferredSize& preferred = {});
-    // `pinned` takes the top row at full width; `others` share the bottom row.
-    // With no others the pinned window has the whole area.
-    static TilingLayout topRow(uint64_t pinned, const std::vector<uint64_t>& others,
-                               const PreferredSize& preferred = {});
-
-    // Updates the preferred-size lookup used for new splits and inserts. The
-    // ratios of existing splits stay as they are.
-    void setPreferredSizeLookup(PreferredSize preferred) { m_preferred = std::move(preferred); }
+                                   bool pinnedFirst);
+    // `pinned` takes the top half at full width; `others` share the bottom half
+    // in equal shares. With no others the pinned window has the whole area.
+    static TilingLayout topRow(uint64_t pinned, const std::vector<uint64_t>& others);
 
     bool empty() const;
     size_t size() const;
@@ -122,24 +114,23 @@ private:
     static void collectIds(const Node& node, std::vector<uint64_t>& out);
     static const Node* findLeaf(const Node& node, uint64_t windowId);
     static Node* findLeaf(Node& node, uint64_t windowId);
+    static double equalRatio(const Node& node, int extent, int gap);
     static double ratioFor(const Node& node, uint64_t splitId);
     static bool setRatioFor(Node& node, uint64_t splitId, double ratio);
     static bool swapIn(Node& node, uint64_t a, uint64_t b);
     static bool removeId(std::unique_ptr<Node>& node, uint64_t windowId);
     static void chooseLeaf(Node& node, const base::Rect& rect, int gap, Node** best,
                            base::Rect* bestRect, double* bestArea);
-    static std::unique_ptr<Node> makeWeightedSplit(const std::vector<uint64_t>& order,
-                                                   bool horizontal, uint64_t& nextSplitId,
-                                                   const PreferredSize& preferred);
-    static double preferredExtent(uint64_t windowId, bool horizontal,
-                                  const PreferredSize& preferred);
-    static double splitRatio(double firstWeight, double secondWeight);
-    static double rangeWeight(const std::vector<uint64_t>& order, size_t begin, size_t end,
-                              bool horizontal, bool maxOnly, const PreferredSize& preferred);
+    // Builds a binary split of order[begin..end) whose leaves get equal shares
+    // of the extent along the split axis. Each split gets the ratio of the
+    // leaf counts on its two sides, so 3 columns are thirds and 5 are fifths,
+    // not halves of halves.
+    static std::unique_ptr<Node> makeEqualSplit(const std::vector<uint64_t>& order,
+                                                size_t begin, size_t end, bool horizontal,
+                                                uint64_t& nextSplitId);
 
     std::unique_ptr<Node> m_root;
     uint64_t m_nextSplitId = 1;
-    PreferredSize m_preferred;
 };
 
 } // namespace cutefish::wm

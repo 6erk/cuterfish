@@ -1,0 +1,1405 @@
+#!/usr/bin/env python3
+"""theme-injector: make non-Cutefish apps feel Cutefish-native.
+
+It injects the Cutefish look and the native Cutefish icon pack into GTK 3,
+GTK 4, libadwaita, Qt/Kvantum, Firefox, Chromium/Electron and Flatpak apps.
+The look follows the desktop design choices:
+
+  - native Cutefish icons (plus aliases for third-party app names, never new
+    app-specific icons), refreshed caches and no stale user/Flatpak copy;
+  - the Cutefish palette, accent colour, Inter font and dark/light mode;
+  - no extra titlebar above an app's own header, and no GTK_CSD override;
+  - glass window buttons on the left (close, minimize, maximize) in GTK and
+    Qt/Kvantum windows, in the app's own header or the compositor titlebar;
+  - the portal Settings backend and the Qt/Kvantum/Firefox/Chromium configs
+    that make those choices reach non-Cutefish apps, new apps and Flatpak.
+
+It is idempotent, keeps a backup before the first user-file change, and can
+restore it. Run it as the desktop user (cached sudo for system-wide files) or
+from the installer with no arguments. An XDG autostart entry re-applies it at
+login so theme, dark/light and accent changes reach every app.
+
+Usage:
+  theme-injector [--apply] [--home PATH] [--no-system] [--dry-run]
+  theme-injector --status
+  theme-injector --restore
+  theme-injector --help
+
+Backups live in ~/.local/state/theme-injector/.
+"""
+import argparse
+import configparser
+import hashlib
+import json
+import os
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ICON_THEME = "Cutefish"
+APP_ICON_ALIASES = {
+    "org.gnome.Nautilus.svg": "system-file-manager.svg",
+    "nautilus.svg": "system-file-manager.svg",
+    "org.kde.dolphin.svg": "system-file-manager.svg",
+    "dolphin.svg": "system-file-manager.svg",
+    "org.gnome.Calendar.svg": "calendar.svg",
+    "org.gnome.Calendar.Devel.svg": "calendar.svg",
+    "org.gnome.TextEditor.svg": "accessories-text-editor.svg",
+    "org.gnome.gedit.svg": "accessories-text-editor.svg",
+    "gedit.svg": "accessories-text-editor.svg",
+    "org.gnome.Terminal.svg": "utilities-terminal.svg",
+    "org.gnome.Console.svg": "utilities-terminal.svg",
+    "kgx.svg": "utilities-terminal.svg",
+    "org.kde.konsole.svg": "utilities-terminal.svg",
+    "konsole.svg": "utilities-terminal.svg",
+    "org.kde.kate.svg": "accessories-text-editor.svg",
+    "kate.svg": "accessories-text-editor.svg",
+    "org.gnome.Evince.svg": "accessories-document-viewer.svg",
+    "org.gnome.Papers.svg": "accessories-document-viewer.svg",
+    "org.kde.okular.svg": "accessories-document-viewer.svg",
+    "vlc.svg": "multimedia-video-player.svg",
+    "org.gnome.Rhythmbox3.svg": "cutefish-music.svg",
+    "spotify.svg": "cutefish-music.svg",
+    "org.gnome.Settings.svg": "preferences-system.svg",
+    "gnome-control-center.svg": "preferences-system.svg",
+    "org.gnome.Software.svg": "system-software-install.svg",
+    "org.gnome.DiskUtility.svg": "gnome-disks.svg",
+    "org.gnome.SystemMonitor.svg": "utilities-system-monitor.svg",
+    "org.gnome.NautilusPreviewer.svg": "cutefish-preview.svg",
+    "anytype.svg": "accessories-text-editor.svg",
+    "localsend.svg": "network-workgroup.svg",
+}
+ACCENTS = [
+    ("blue", "#1a76ff", (26, 118, 255), ""),
+    ("red", "#ff5c6d", (255, 92, 109), "Red"),
+    ("green", "#35bf56", (53, 191, 86), "Green"),
+    ("purple", "#8266ff", (130, 102, 255), "Purple"),
+    ("pink", "#ca64ac", (202, 100, 172), "Pink"),
+    ("orange", "#fea042", (254, 160, 66), "Orange"),
+    ("grey", "#4f596b", (79, 89, 107), "Grey"),
+]
+
+# Extra icon files that were briefly added for Cutefish apps and then rejected.
+# Never ship or keep them in the icon pack or in our Flatpak/user copy.
+REJECTED_ICON_FILES = (
+    "apps/scalable/cutefish-aeri.svg",
+    "apps/scalable/cutefish-drop.svg",
+    "apps/scalable/cutefish-passwords.svg",
+    "apps/scalable/cutefish-study.svg",
+    "apps/scalable/cutefish-filemanager.svg",
+    "apps/scalable/cutefish-settings.svg",
+    "apps/scalable/cutefish-terminal.svg",
+    "apps/scalable/cutefish-text-editor.svg",
+    "apps/scalable/cutefish-system-monitor.svg",
+    "apps/scalable/cutefish-video-player.svg",
+)
+# Old environment keys that added a second titlebar or forced system
+# decorations on apps that draw their own top row.
+OBSOLETE_ENV_KEYS = ("GTK_CSD", "YTM_NATIVE_TITLEBAR")
+AUTOSTART_DESKTOP = """[Desktop Entry]
+Type=Application
+Name=Cutefish Theme Injector
+Comment=Keep non-Cutefish apps in step with the Cutefish look and icons
+Exec=/usr/local/bin/theme-injector --apply
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=Cutefish;
+"""
+
+# Cutefish 1.0 design tokens (cutefish-toolkit src/ui/theme.cpp + design skill).
+LIGHT = {
+    "window": (245, 246, 250), "window_inactive": (240, 242, 247),
+    "base": (255, 255, 255), "base_inactive": (250, 251, 253),
+    "alt": (242, 244, 245), "alt_inactive": (238, 240, 243),
+    "button": (255, 255, 255), "button_inactive": (240, 242, 247),
+    "text": (50, 50, 56), "inactive_text": (100, 100, 110),
+    "tooltip": (44, 44, 45), "tooltip_text": (255, 255, 255),
+    "gtk_theme": "Cutefish-Light", "color_scheme": "default", "dark": 0,
+}
+DARK = {
+    "window": (28, 28, 29), "window_inactive": (24, 24, 25),
+    "base": (44, 44, 45), "base_inactive": (39, 40, 41),
+    "alt": (60, 60, 61), "alt_inactive": (53, 53, 54),
+    "button": (44, 44, 45), "button_inactive": (36, 36, 37),
+    "text": (255, 255, 255), "inactive_text": (160, 160, 165),
+    "tooltip": (60, 60, 61), "tooltip_text": (255, 255, 255),
+    "gtk_theme": "Cutefish-Dark", "color_scheme": "prefer-dark", "dark": 1,
+}
+
+
+def log(msg):
+    print(f"theme-injector: {msg}", flush=True)
+
+
+def warn(msg):
+    print(f"theme-injector: warning: {msg}", file=sys.stderr, flush=True)
+
+
+def run(cmd, env=None, input_text=None, quiet=True):
+    """Run a command and return (rc, stdout)."""
+    try:
+        proc = subprocess.run(cmd, env=env, input=input_text, text=True, capture_output=True)
+    except (OSError, ValueError) as exc:
+        if not quiet:
+            warn(f"{cmd[0]}: {exc}")
+        return 127, ""
+    return proc.returncode, proc.stdout
+
+
+class Injector:
+    def __init__(self, args):
+        self.args = args
+        self.dry_run = args.dry_run
+        self.system = not args.no_system
+        home = args.home or os.environ.get("HOME") or str(Path.home())
+        self.home = Path(home).resolve()
+        if not self.home.is_dir():
+            raise SystemExit(f"theme-injector: home directory not found: {self.home}")
+        self.uid = self.home.stat().st_uid
+        self.gid = self.home.stat().st_gid
+        self.euid = os.geteuid()
+        self.root_ok = self.euid == 0
+        if not self.root_ok and self.system:
+            rc, _ = run(["sudo", "-n", "true"])
+            self.root_ok = rc == 0
+        self.state = self.home / ".local/state/theme-injector"
+        self.manifest_file = self.state / "manifest.json"
+        self.pristine = self.state / "pristine"
+        self.manifest = self._load_manifest()
+        self.services = self._read_services()
+        self.dark = str(self.services.get("DarkMode", "false")).lower() in ("true", "1", "yes")
+        try:
+            self.accent_index = int(self.services.get("AccentColor", "0") or 0)
+        except ValueError:
+            self.accent_index = 0
+        if not 0 <= self.accent_index < len(ACCENTS):
+            self.accent_index = 0
+        self.accent_name, self.accent_hex, self.accent_rgb, self.accent_suffix = ACCENTS[self.accent_index]
+        self.tokens = DARK if self.dark else LIGHT
+        self.font = self.services.get("Font", "Inter") or "Inter"
+        self.cursor_theme = self.services.get("CursorTheme", "MacOS-Like-Dark")
+        try:
+            self.cursor_size = int(self.services.get("CursorSize", "32") or 32)
+        except ValueError:
+            self.cursor_size = 32
+        self.kv_theme = self._kv_theme()
+        self.script_dir = Path(__file__).resolve().parent
+        self.system_dir = self._system_dir()
+        self.payload_firefox = self._payload_firefox()
+        self.changed = []
+        self.skipped = set()
+
+    # ------------------------------------------------------------------ setup
+    def _system_dir(self):
+        for cand in (self.script_dir, Path("/usr/share/cutefish-enhancements")):
+            if (cand / "themes" / "gtk").is_dir():
+                return cand
+        return None
+
+    def _payload_firefox(self):
+        for cand in (
+            (self.system_dir / "themes/firefox") if self.system_dir else None,
+            self.script_dir / "themes/firefox",
+            Path("/usr/share/cutefish-enhancements/firefox"),
+        ):
+            if cand and (cand / "user.js").is_file():
+                return cand
+        return None
+
+    def _read_services(self):
+        path = self.home / ".config/cutefish/services.conf"
+        result = {}
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return result
+        section = ""
+        for line in text.splitlines():
+            s = line.strip()
+            if s.startswith("[") and s.endswith("]"):
+                section = s[1:-1]
+            elif section == "Appearance" and "=" in s:
+                key, value = s.split("=", 1)
+                result[key.strip()] = value.strip()
+        return result
+
+    def _kv_theme(self):
+        base = "CutefishGlass" + ("Dark" if self.dark else "")
+        for name in (base + self.accent_suffix, base):
+            if Path("/usr/share/Kvantum", name, name + ".kvconfig").is_file():
+                return name
+        return base
+
+    # ---------------------------------------------------------------- backups
+    def _load_manifest(self):
+        try:
+            data = json.loads(self.manifest_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("files"), dict):
+                return data
+        except (OSError, ValueError):
+            pass
+        return {"files": {}}
+
+    def _save_manifest(self):
+        if self.dry_run:
+            return
+        self.state.mkdir(parents=True, exist_ok=True)
+        self.pristine.mkdir(parents=True, exist_ok=True)
+        tmp = self.manifest_file.with_name(self.manifest_file.name + ".tmp")
+        tmp.write_text(json.dumps(self.manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, self.manifest_file)
+        self._chown(self.state)
+
+    def _chown(self, path):
+        if self.euid == 0:
+            try:
+                os.chown(path, self.uid, self.gid)
+            except OSError:
+                pass
+
+    def _backup(self, path):
+        path = Path(path)
+        key = str(path)
+        if key in self.manifest["files"]:
+            return
+        rec = {"existed": False}
+        if path.exists() or path.is_symlink():
+            rec["existed"] = True
+            if path.is_file() and not path.is_symlink():
+                digest = hashlib.sha1(key.encode()).hexdigest()
+                self.pristine.mkdir(parents=True, exist_ok=True)
+                dst = self.pristine / digest
+                if not self.dry_run and not dst.exists():
+                    shutil.copy2(path, dst)
+                rec["backup"] = digest
+            elif path.is_symlink():
+                rec["link"] = os.readlink(path)
+        if not self.dry_run:
+            self.manifest["files"][key] = rec
+            self._save_manifest()
+
+    def write(self, path, text, mode=0o644):
+        """Write a user file atomically, only when its text changes."""
+        path = Path(path)
+        if not path.is_absolute():
+            path = self.home / path
+        if path.is_file() and not path.is_symlink():
+            try:
+                if path.read_text(encoding="utf-8", errors="replace") == text:
+                    return False
+            except OSError:
+                pass
+        if self.dry_run:
+            log(f"would write {path}")
+            self.changed.append(str(path))
+            return True
+        self._backup(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+            if path.exists() and not path.is_symlink():
+                os.chmod(tmp, stat.S_IMODE(path.stat().st_mode))
+            else:
+                os.chmod(tmp, mode)
+            self._chown(tmp)
+            os.replace(tmp, path)
+            self._chown(path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        self.changed.append(str(path))
+        return True
+
+    def write_system(self, path, text, mode=0o644):
+        """Write a system file as root (through cached sudo), only if changed."""
+        if not self.system or not self.root_ok:
+            self.skipped.add(path)
+            return False
+        path = Path(path)
+        try:
+            if path.is_file() and path.read_text(encoding="utf-8", errors="replace") == text:
+                return False
+        except OSError:
+            pass
+        if self.dry_run:
+            log(f"would write {path}")
+            return True
+        if self.euid == 0:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            os.chmod(path, mode)
+            return True
+        rc, _ = run(["sudo", "-n", "tee", str(path)], input_text=text)
+        if rc != 0:
+            warn(f"could not write {path}")
+            self.skipped.add(str(path))
+            return False
+        run(["sudo", "-n", "chmod", oct(mode)[2:], str(path)])
+        return True
+
+    def root_install(self, src, dst):
+        if not self.system or not self.root_ok:
+            self.skipped.add(str(dst))
+            return False
+        if self.dry_run:
+            return True
+        cmd = ["sudo", "-n", "install", "-Dm644", str(src), str(dst)] if self.euid != 0 \
+            else ["install", "-Dm644", str(src), str(dst)]
+        rc, _ = run(cmd)
+        if rc != 0:
+            warn(f"could not install {dst}")
+            self.skipped.add(str(dst))
+            return False
+        return True
+
+    def root_cmd(self, argv):
+        if not self.system or not self.root_ok:
+            return 127
+        if self.dry_run:
+            return 0
+        cmd = argv if self.euid == 0 else ["sudo", "-n"] + argv
+        rc, _ = run(cmd)
+        return rc
+
+    # ------------------------------------------------------------ INI helpers
+    @staticmethod
+    def ini_set(text, section, key, value, quote=False):
+        val = f'"{value}"' if quote and not (isinstance(value, str) and value.startswith('"')) else str(value)
+        lines = text.splitlines()
+        out = []
+        found = False
+        in_section = False
+        section_seen = False
+        section_added = False
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                if in_section and not section_added:
+                    out.append(f"{key}={val}")
+                    section_added = True
+                    found = True
+                in_section = stripped == f"[{section}]"
+                if in_section:
+                    section_seen = True
+                out.append(line)
+                continue
+            if in_section and "=" in stripped and not stripped.startswith(("#", ";")):
+                k = stripped.split("=", 1)[0].strip()
+                if k == key:
+                    if not section_added:
+                        out.append(f"{key}={val}")
+                        section_added = True
+                        found = True
+                    continue
+            out.append(line)
+        if in_section and not section_added:
+            out.append(f"{key}={val}")
+            section_added = True
+            found = True
+        if not section_seen:
+            if out and out[-1].strip():
+                out.append("")
+            out.append(f"[{section}]")
+            out.append(f"{key}={val}")
+            found = True
+        return "\n".join(out) + "\n"
+
+    @staticmethod
+    def ini_get(text, section, key):
+        in_section = False
+        for line in text.splitlines():
+            s = line.strip()
+            if s.startswith("[") and s.endswith("]"):
+                in_section = s == f"[{section}]"
+            elif in_section and "=" in s:
+                k, v = s.split("=", 1)
+                if k.strip() == key:
+                    return v.strip().strip('"')
+        return None
+
+    def update_ini(self, path, updates, system=False):
+        path = Path(path)
+        if system:
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+            except OSError:
+                text = ""
+        else:
+            if not path.is_absolute():
+                path = self.home / path
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+            except OSError:
+                text = ""
+        original = text
+        for section, key, value, quote in updates:
+            text = self.ini_set(text, section, key, value, quote)
+        if text != original or not path.is_file():
+            if system:
+                return self.write_system(path, text)
+            return self.write(path, text)
+        return False
+
+    # --------------------------------------------------------- keyfile/dconf
+    @staticmethod
+    def keyfile_set(text, section, key, value, kind="string"):
+        if kind == "string":
+            val = "'" + str(value).replace("'", "\\'") + "'"
+        elif kind == "bool":
+            val = "true" if value else "false"
+        else:
+            val = str(value)
+        lines = text.splitlines()
+        out = []
+        in_section = False
+        section_seen = False
+        wrote = False
+        for line in lines:
+            s = line.strip()
+            if s.startswith("[") and s.endswith("]"):
+                if in_section and not wrote:
+                    out.append(f"{key}={val}")
+                    wrote = True
+                in_section = s == f"[{section}]"
+                if in_section:
+                    section_seen = True
+                out.append(line)
+                continue
+            if in_section and "=" in s and s.split("=", 1)[0].strip() == key:
+                if not wrote:
+                    out.append(f"{key}={val}")
+                    wrote = True
+                continue
+            out.append(line)
+        if in_section and not wrote:
+            out.append(f"{key}={val}")
+            wrote = True
+        if not section_seen:
+            if out and out[-1].strip():
+                out.append("")
+            out.append(f"[{section}]")
+            out.append(f"{key}={val}")
+            out.append("")
+        return "\n".join(out) + "\n"
+
+    def inject_keyfile_and_dconf(self):
+        path = self.home / ".config/glib-2.0/settings/keyfile"
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+        except OSError:
+            text = ""
+        original = text
+        interface = [
+            ("icon-theme", ICON_THEME, "string"),
+            ("gtk-theme", self.tokens["gtk_theme"], "string"),
+            ("color-scheme", self.tokens["color_scheme"], "string"),
+            ("cursor-theme", self.cursor_theme, "string"),
+            ("cursor-size", self.cursor_size, "int"),
+            ("font-name", f"{self.font} 9", "string"),
+            ("font-antialiasing", "rgba", "string"),
+            ("font-hinting", "full", "string"),
+            ("font-rgba-order", "rgb", "string"),
+            ("font-rendering", "manual", "string"),
+            ("enable-animations", True, "bool"),
+        ]
+        for key, value, kind in interface:
+            text = self.keyfile_set(text, "org/gnome/desktop/interface", key, value, kind)
+        text = self.keyfile_set(text, "org/gnome/desktop/wm/preferences", "button-layout",
+                                "close,minimize,maximize:", "string")
+        if text != original or not path.is_file():
+            self.write(path, text)
+        self.sync_dconf()
+
+    def gsettings(self, schema, key, value):
+        env = self.target_env()
+        env.pop("GSETTINGS_BACKEND", None)
+        # Run as the target user when invoked through sudo.
+        cmd = ["gsettings", "set", schema, key, value]
+        if self.euid == 0 and self.uid != 0:
+            cmd = ["sudo", "-u", pwd.getpwuid(self.uid).pw_name, "--"] + cmd
+        if self.dry_run:
+            return
+        run(cmd, env=env)
+
+    def target_env(self):
+        env = os.environ.copy()
+        env["HOME"] = str(self.home)
+        env["XDG_CONFIG_HOME"] = str(self.home / ".config")
+        env["XDG_DATA_HOME"] = str(self.home / ".local/share")
+        runtime = Path(f"/run/user/{self.uid}")
+        if runtime.is_dir():
+            env.setdefault("XDG_RUNTIME_DIR", str(runtime))
+            if (runtime / "bus").exists():
+                env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
+        return env
+
+    def sync_dconf(self):
+        gtk_theme = self.tokens["gtk_theme"]
+        scheme = self.tokens["color_scheme"]
+        for key, value in (
+            ("icon-theme", ICON_THEME),
+            ("cursor-theme", self.cursor_theme),
+            ("cursor-size", str(self.cursor_size)),
+            ("font-name", f"{self.font} 9"),
+            ("font-antialiasing", "rgba"),
+            ("font-hinting", "full"),
+            ("font-rgba-order", "rgb"),
+            ("font-rendering", "manual"),
+            ("gtk-theme", gtk_theme),
+            ("color-scheme", scheme),
+            ("enable-animations", "true"),
+        ):
+            self.gsettings("org.gnome.desktop.interface", key, value)
+        self.gsettings("org.gnome.desktop.wm.preferences", "button-layout", "close,minimize,maximize:")
+
+    # ------------------------------------------------------------------- GTK
+    def _gtk_theme_source(self, name):
+        candidates = []
+        if self.system_dir:
+            candidates.append(self.system_dir / "themes/gtk" / name)
+        candidates.extend([
+            Path("/usr/share/cutefish-enhancements/gtk") / name,
+            self.script_dir / "themes/gtk" / name,
+        ])
+        for cand in candidates:
+            if cand.is_file():
+                return cand
+        return None
+
+    def ensure_gtk_assets(self):
+        """Install the Cutefish stylesheets that gtk.css imports, for all users."""
+        destinations = {
+            "cutefish-3.css": ("cutefish-3.css", "gtk-3.0.css"),
+            "gtk-4.0.css": ("gtk-4.0.css",),
+            "cutefish-light.css": ("cutefish-light.css",),
+            "cutefish-dark.css": ("cutefish-dark.css",),
+        }
+        for src_name, targets in destinations.items():
+            src = self._gtk_theme_source(src_name)
+            if not src:
+                continue
+            try:
+                text = src.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            for target_name in targets:
+                target = Path("/usr/share/cutefish-enhancements/gtk") / target_name
+                if target == src:
+                    continue
+                if target.is_file():
+                    try:
+                        if target.read_text(encoding="utf-8", errors="replace") == text:
+                            continue
+                    except OSError:
+                        pass
+                if self.system and self.root_ok:
+                    self.write_system(target, text, 0o644)
+
+    def ensure_palette(self):
+        """Keep the live GTK palette in step with dark/light and the accent.
+
+        cutefish-services writes the same file when the Appearance settings
+        change. When it is missing or stale (a fresh home, or another desktop)
+        theme-injector writes it from the Cutefish palette templates so every
+        GTK 3/4 app still gets the right colours and plate tokens.
+        """
+        palette = self.home / ".config/cutefish/gtk-colors.css"
+        want_bg = "#1c1c1d" if self.dark else "#f5f6fa"
+        want_accent = self.accent_hex.lower()
+        try:
+            existing = palette.read_text(encoding="utf-8", errors="replace") if palette.is_file() else ""
+        except OSError:
+            existing = ""
+        bg = re.search(r"@define-color\s+theme_bg_color\s+([^;]+);", existing)
+        accent = re.search(r"@define-color\s+theme_selected_bg_color\s+([^;]+);", existing)
+        if bg and accent and bg.group(1).strip().lower() == want_bg \
+                and accent.group(1).strip().lower() == want_accent:
+            return
+        template_name = "cutefish-dark.css" if self.dark else "cutefish-light.css"
+        src = self._gtk_theme_source(template_name)
+        if not src:
+            warn(f"GTK palette template missing: {template_name}")
+            return
+        try:
+            text = src.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        # Only the accent placeholders are replaced; the rest is the exact
+        # Cutefish palette that cutefish-services also writes.
+        text = text.replace("#1a76ff", self.accent_hex).replace("#1A76FF", self.accent_hex.upper())
+        header = ("/* Cutefish palette for GTK 3, GTK 4 and libadwaita apps.\n"
+                  "   Live palette for this home, written by theme-injector from the\n"
+                  "   Cutefish palette template; cutefish-services rewrites it when\n"
+                  "   the Appearance settings change. */\n")
+        text = re.sub(r"^/\*.*?\*/\s*", header, text, count=1, flags=re.S)
+        self.write(palette, text)
+
+    def inject_gtk(self):
+        self.ensure_gtk_assets()
+        self.ensure_palette()
+        gtk3 = [
+            ("gtk-icon-theme-name", ICON_THEME, False),
+            ("gtk-theme-name", self.tokens["gtk_theme"], False),
+            ("gtk-application-prefer-dark-theme", "true" if self.dark else "false", False),
+            ("gtk-font-name", f"{self.font} 9", False),
+            ("gtk-cursor-theme-name", self.cursor_theme, False),
+            ("gtk-cursor-theme-size", str(self.cursor_size), False),
+            ("gtk-decoration-layout", "close,minimize,maximize:", False),
+            ("gtk-enable-animations", "true", False),
+        ]
+        gtk4 = [
+            ("gtk-icon-theme-name", ICON_THEME, False),
+            ("gtk-application-prefer-dark-theme", "true" if self.dark else "false", False),
+            ("gtk-font-name", f"{self.font} 9", False),
+            ("gtk-cursor-theme-name", self.cursor_theme, False),
+            ("gtk-cursor-theme-size", str(self.cursor_size), False),
+            ("gtk-decoration-layout", "close,minimize,maximize:", False),
+            ("gtk-enable-animations", "true", False),
+        ]
+        for version, updates in (("3.0", gtk3), ("4.0", gtk4)):
+            sec = "Settings"
+            us = self.home / f".config/gtk-{version}/settings.ini"
+            self.update_ini(us, [(sec, k, v, q) for k, v, q in updates])
+            self.update_ini(f"/etc/gtk-{version}/settings.ini",
+                            [(sec, k, v, q) for k, v, q in updates], system=True)
+            self.update_ini(f"/etc/skel/.config/gtk-{version}/settings.ini",
+                            [(sec, k, v, q) for k, v, q in updates], system=True)
+            # Every GTK app loads the user stylesheet, whatever theme name it
+            # asks for. Only add an import when no Cutefish stylesheet is there.
+            css_path = self.home / f".config/gtk-{version}/gtk.css"
+            try:
+                css = css_path.read_text(encoding="utf-8", errors="replace") if css_path.is_file() else ""
+            except OSError:
+                css = ""
+            if "cutefish" not in css.lower():
+                target = f"/usr/share/cutefish-enhancements/gtk/gtk-{version}.css"
+                start = "/* >>> theme-injector: Cutefish design (managed) >>> */"
+                end = "/* <<< theme-injector: Cutefish design <<< */"
+                block = (f"{start}\n@import url(\"file://{target}\");\n"
+                         f"/* palette last so the named colours win */\n"
+                         f"@import url(\"file://{self.home}/.config/cutefish/gtk-colors.css\");\n{end}\n")
+                self.write(css_path, block + css)
+        # xsettingsd (read by some older GTK/Qt apps instead of GSettings).
+        xs = self.home / ".config/xsettingsd/xsettingsd.conf"
+        if xs.parent.is_dir():
+            self.update_ini(xs, [("Net", "IconThemeName", ICON_THEME, True),
+                                 ("Net", "ThemeName", self.tokens["gtk_theme"], True),
+                                 ("Net", "EnableAnimations", "1", False)])
+
+    # -------------------------------------------------------------------- Qt
+    def inject_qt(self):
+        token = self.tokens
+        accent = self.accent_rgb
+        text = token["text"]
+        inactive = token["inactive_text"]
+        win = token["window"]
+        win_i = token["window_inactive"]
+        base = token["base"]
+        base_i = token["base_inactive"]
+        alt = token["alt"]
+        alt_i = token["alt_inactive"]
+        button = token["button"]
+        button_i = token["button_inactive"]
+        tooltip = token["tooltip"]
+        rgb = lambda c: f"{c[0]},{c[1]},{c[2]}"
+        updates = [
+            ("Icons", "Theme", ICON_THEME, False),
+            ("KDE", "widgetStyle", "kvantum", False),
+            ("KDE", "ColorScheme", self.kv_theme, False),
+            ("General", "ColorScheme", self.kv_theme, False),
+            ("Colors%3AWindow", "BackgroundNormal", rgb(win), True),
+            ("Colors%3AWindow", "ForegroundNormal", rgb(text), True),
+            ("Colors%3AWindow", "BackgroundInactive", rgb(win_i), True),
+            ("Colors%3AWindow", "ForegroundInactive", rgb(inactive), True),
+            ("Colors%3AWindow", "BackgroundAlternate", rgb(alt), True),
+            ("Colors%3AButton", "BackgroundNormal", rgb(button), True),
+            ("Colors%3AButton", "ForegroundNormal", rgb(text), True),
+            ("Colors%3AButton", "BackgroundInactive", rgb(button_i), True),
+            ("Colors%3AButton", "ForegroundInactive", rgb(inactive), True),
+            ("Colors%3AView", "BackgroundNormal", rgb(base), True),
+            ("Colors%3AView", "ForegroundNormal", rgb(text), True),
+            ("Colors%3AView", "BackgroundInactive", rgb(base_i), True),
+            ("Colors%3AView", "ForegroundInactive", rgb(inactive), True),
+            ("Colors%3AView", "BackgroundAlternate", rgb(alt_i), True),
+            ("Colors%3ASelection", "BackgroundNormal", rgb(accent), True),
+            ("Colors%3ASelection", "ForegroundNormal", "255,255,255", True),
+            ("Colors%3ASelection", "BackgroundInactive", rgb(tuple(int(c * 0.82) for c in accent)), True),
+            ("Colors%3ASelection", "ForegroundInactive", "255,255,255", True),
+            ("Colors%3ATooltip", "BackgroundNormal", rgb(tooltip), True),
+            ("Colors%3ATooltip", "ForegroundNormal", "255,255,255", True),
+            ("Complementary", "BackgroundNormal", rgb(win), True),
+            ("WM", "activeBackground", rgb(win), True),
+            ("WM", "activeForeground", rgb(text), True),
+            ("WM", "inactiveBackground", rgb(win_i), True),
+            ("WM", "inactiveForeground", rgb(inactive), True),
+            ("General", "font", f"{self.font},10,-1,5,50,0,0,0,0,0", False),
+            ("General", "fixed", "Noto Mono,10,-1,5,50,0,0,0,0,0", False),
+        ]
+        self.update_ini(self.home / ".config/kdeglobals", updates)
+        for toolkit in ("qt6ct", "qt5ct"):
+            conf = self.home / f".config/{toolkit}/{toolkit}.conf"
+            self.update_ini(conf, [
+                ("Appearance", "style", "kvantum", False),
+                ("Appearance", "icon_theme", ICON_THEME, False),
+                ("Appearance", "standard_dialogs", "default", False),
+            ])
+        kv_updates = [("General", "theme", self.kv_theme, False)]
+        kv_text = ""
+        kv_path = self.home / ".config/Kvantum/kvantum.kvconfig"
+        try:
+            kv_text = kv_path.read_text(encoding="utf-8", errors="replace") if kv_path.is_file() else ""
+        except OSError:
+            pass
+        # Remove a stale theme line from the old wrong section.
+        lines = []
+        section = ""
+        for line in kv_text.splitlines():
+            s = line.strip()
+            if s.startswith("[") and s.endswith("]"):
+                section = s
+            if section == "[%General]" and s.startswith("theme="):
+                continue
+            lines.append(line)
+        cleaned = "\n".join(lines) + ("\n" if lines else "")
+        for sec, key, val, q in kv_updates:
+            cleaned = self.ini_set(cleaned, sec, key, val, q)
+        if cleaned != kv_text or not kv_path.is_file():
+            self.write(kv_path, cleaned)
+        self.update_ini("/etc/xdg/Kvantum/kvantum.kvconfig", kv_updates, system=True)
+        # Qt apps started outside the session read these; keep them in step.
+        self.update_environment()
+
+    def update_environment(self):
+        env_updates = {
+            "QT_QPA_PLATFORMTHEME": "cutefish",
+            "QT_STYLE_OVERRIDE": "kvantum",
+            "QT_WAYLAND_DISABLE_WINDOWDECORATION": "1",
+            "QT_QPA_UPDATE_IDLE_TIME": "10",
+            "MOZ_ENABLE_WAYLAND": "1",
+            "MOZ_GTK_TITLEBAR_DECORATION": "client",
+            "ELECTRON_OZONE_PLATFORM_HINT": "auto",
+            "GTK_USE_PORTAL": "1",
+            "GSETTINGS_BACKEND": "keyfile",
+        }
+        # User environment.d: edit only managed keys, keep other entries.
+        path = self.home / ".config/environment.d/60-cutefish-enhancements.conf"
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
+        except OSError:
+            lines = []
+        out = []
+        seen = set()
+        for line in lines:
+            s = line.strip()
+            if s and not s.startswith("#") and "=" in s:
+                key = s.split("=", 1)[0].strip()
+                if key in OBSOLETE_ENV_KEYS:
+                    continue
+                if key in env_updates:
+                    if key not in seen:
+                        out.append(f"{key}={env_updates[key]}")
+                        seen.add(key)
+                    continue
+            out.append(line)
+        for key, value in env_updates.items():
+            if key not in seen:
+                out.append(f"{key}={value}")
+        if not out or out[0] != "# Managed by theme-injector (Cutefish Enhancements)":
+            out.insert(0, "# Managed by theme-injector (Cutefish Enhancements)")
+        new_text = "\n".join(out) + "\n"
+        if not path.is_file() or path.read_text(encoding="utf-8", errors="replace") != new_text:
+            self.write(path, new_text)
+        # /etc/environment: add our keys if missing, never duplicate.
+        etc = Path("/etc/environment")
+        try:
+            etc_text = etc.read_text(encoding="utf-8", errors="replace") if etc.is_file() else ""
+        except OSError:
+            etc_text = ""
+        etc_out = [line for line in etc_text.splitlines()
+                   if not any(line.startswith(old + "=") for old in OBSOLETE_ENV_KEYS)]
+        for key, value in env_updates.items():
+            found = False
+            for i, line in enumerate(etc_out):
+                if line.startswith(key + "="):
+                    etc_out[i] = f"{key}={value}"
+                    found = True
+                    break
+            if not found:
+                etc_out.append(f"{key}={value}")
+        new_etc = "\n".join(etc_out) + "\n"
+        if new_etc != etc_text and self.system and self.root_ok:
+            self.write_system(etc, new_etc)
+
+    # --------------------------------------------------------------- Firefox
+    def find_firefox_profiles(self):
+        profiles = []
+        roots = [
+            self.home / ".config/mozilla/firefox",
+            self.home / ".mozilla/firefox",
+            self.home / ".var/app/org.mozilla.firefox/.mozilla/firefox",
+            self.home / "snap/firefox/common/.mozilla/firefox",
+            self.home / ".librewolf",
+            self.home / ".zen",
+        ]
+        seen = set()
+        for root in roots:
+            if not root.is_dir():
+                continue
+            for prefs in root.glob("*/prefs.js"):
+                prof = prefs.parent
+                if "thunderbird" in str(prof).lower():
+                    continue
+                real = str(prof.resolve())
+                if real not in seen:
+                    seen.add(real)
+                    profiles.append(prof)
+            for prefs in root.glob("*/*/prefs.js"):
+                prof = prefs.parent
+                if "thunderbird" in str(prof).lower():
+                    continue
+                real = str(prof.resolve())
+                if real not in seen:
+                    seen.add(real)
+                    profiles.append(prof)
+        return profiles
+
+    @staticmethod
+    def replace_block(text, start, end, block):
+        pattern = re.compile(re.escape(start) + r".*?" + re.escape(end) + r"\n?", re.S)
+        if pattern.search(text):
+            return pattern.sub(block + "\n", text, count=1)
+        return (text.rstrip("\n") + "\n\n" + block + "\n") if text.strip() else block + "\n"
+
+    def inject_firefox(self):
+        assets = self.payload_firefox
+        if assets is None:
+            self.skipped.add("firefox assets")
+            return
+        profiles = self.find_firefox_profiles()
+        if not profiles:
+            return
+        try:
+            user_js = (assets / "user.js").read_text(encoding="utf-8")
+            user_chrome = (assets / "userChrome.css").read_text(encoding="utf-8")
+            user_content = (assets / "userContent.css").read_text(encoding="utf-8")
+        except OSError:
+            return
+        user_chrome = user_chrome.replace("__CF_ACCENT__", self.accent_hex.upper())
+        user_content = user_content.replace("__CF_ACCENT__", self.accent_hex.upper())
+        theme_val = 0 if self.dark else 1  # 0 = dark, 1 = light, 2 = auto
+        dynamic = (
+            "\n// Follow the Cutefish dark/light setting (theme-injector).\n"
+            f'user_pref("ui.systemUsesDarkTheme", {1 if self.dark else 0});\n'
+            f'user_pref("browser.theme.toolbar-theme", {theme_val});\n'
+            f'user_pref("browser.theme.content-theme", {theme_val});\n'
+            f'user_pref("layout.css.prefers-color-scheme.content-override", {theme_val});\n'
+        )
+        start = "// >>> Cutefish Enhancements (managed; remove to revert) >>>"
+        end = "// <<< Cutefish Enhancements <<<"
+        cstart = "/* >>> Cutefish Enhancements (managed; remove to revert) >>> */"
+        cend = "/* <<< Cutefish Enhancements <<< */"
+        for prof in profiles:
+            ujs = prof / "user.js"
+            try:
+                old = ujs.read_text(encoding="utf-8", errors="replace") if ujs.is_file() else ""
+            except OSError:
+                old = ""
+            block = f"{start}\n{user_js}{dynamic}{end}"
+            new = self.replace_block(old, start, end, block)
+            if new != old or not ujs.is_file():
+                self.write(ujs, new)
+            chrome = prof / "chrome/userChrome.css"
+            self.write(chrome, user_chrome)
+            content = prof / "chrome/userContent.css"
+            try:
+                c_old = content.read_text(encoding="utf-8", errors="replace") if content.is_file() else ""
+            except OSError:
+                c_old = ""
+            c_block = f"{cstart}\n{user_content.rstrip()}\n{cend}"
+            c_new = self.replace_block(c_old, cstart, cend, c_block)
+            if c_new != c_old or not content.is_file():
+                self.write(content, c_new)
+
+    # ------------------------------------------- Chromium / Electron flags
+    def inject_browsers(self):
+        # Keep Chromium/Electron's own top bar: do not request system window
+        # decorations above it, and let GTK 4 provide dialogs/theming.
+        wayland_flags = [
+            "--ozone-platform-hint=auto",
+            "--gtk-version=4",
+        ]
+        text = "\n".join(wayland_flags) + "\n"
+        # Wrappers on Arch/CachyOS and most distributions read <name>-flags.conf.
+        flags_files = [
+            "chromium-flags.conf", "chrome-flags.conf", "google-chrome-flags.conf",
+            "brave-flags.conf", "microsoft-edge-flags.conf", "vivaldi-flags.conf",
+            "electron-flags.conf",
+        ]
+        for name in flags_files:
+            self.write(self.home / ".config" / name, text)
+        # Per-app Electron wrappers that keep their own flags file.
+        for app in ("code", "code-oss", "vscodium", "discord", "slack", "obsidian",
+                    "spotify", "Signal", "element-desktop"):
+            if (self.home / ".config" / app).is_dir():
+                self.write(self.home / ".config" / f"{app.lower()}-flags.conf", text)
+
+    # ---------------------------------------------------------------- Flatpak
+    def inject_flatpak(self):
+        if not shutil.which("flatpak") or not (self.home / ".var/app").is_dir():
+            return
+        src = Path("/usr/share/icons/Cutefish")
+        dst = self.home / ".local/share/icons/Cutefish"
+        marker = dst / ".theme-injector-copy"
+        if src.is_dir():
+            try:
+                if dst.is_dir() and not marker.is_file():
+                    pass  # the user's own theme copy: leave it alone
+                elif not dst.exists():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copytree(src, dst, symlinks=True)
+                    marker.write_text("copy of /usr/share/icons/Cutefish\n", encoding="utf-8")
+                    self.manifest["files"][str(dst)] = {"existed": False, "tree": True}
+                    self._save_manifest()
+                elif not self.dry_run:
+                    # Keep our Flatpak copy in step with system icon updates so
+                    # it never shadows newer icons with a stale copy.
+                    for item in src.rglob("*"):
+                        rel = item.relative_to(src)
+                        target = dst / rel
+                        if item.is_symlink():
+                            if target.is_symlink() or target.exists():
+                                continue
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            os.symlink(os.readlink(item), target)
+                        elif item.is_file():
+                            data = item.read_bytes()
+                            if target.is_file() and not target.is_symlink() and target.read_bytes() == data:
+                                continue
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            if target.is_symlink():
+                                target.unlink()
+                            target.write_bytes(data)
+                    marker.write_text("copy of /usr/share/icons/Cutefish\n", encoding="utf-8")
+                    if shutil.which("gtk-update-icon-cache"):
+                        run(["gtk-update-icon-cache", "-f", "-t", str(dst)])
+            except OSError as exc:
+                warn(f"could not copy Cutefish icons for Flatpak: {exc}")
+        env = self.target_env()
+        overrides = [
+            ["flatpak", "override", "--user", "--unset-env=GTK_THEME",
+             "--filesystem=xdg-data/icons:ro",
+             "--filesystem=xdg-data/themes:ro",
+             "--filesystem=xdg-config/gtk-3.0:ro",
+             "--filesystem=xdg-config/gtk-4.0:ro",
+             "--filesystem=xdg-config/cutefish:ro",
+             "--env=XCURSOR_THEME=" + self.cursor_theme],
+        ]
+        for cmd in overrides:
+            if self.dry_run:
+                continue
+            rc, _ = run(cmd, env=env)
+            if rc != 0:
+                warn("flatpak override failed; Flatpak apps keep their own theme")
+
+    # ------------------------------------------------- icons + caches
+    def _refresh_icon_cache(self, theme_dir, as_root=False):
+        if not shutil.which("gtk-update-icon-cache"):
+            return
+        if as_root:
+            self.root_cmd(["gtk-update-icon-cache", "-f", "-t", str(theme_dir)])
+            return
+        rc, _ = run(["gtk-update-icon-cache", "-f", "-t", str(theme_dir)])
+        if rc == 0 and self.euid == 0:
+            # When run as root with --home, keep the cache usable by the user.
+            try:
+                os.chown(theme_dir / "icon-theme.cache", self.uid, self.gid)
+            except OSError:
+                pass
+
+    def _sync_user_icon_copy(self, system_theme):
+        """Keep our Flatpak/user Cutefish icon copy identical to the system pack.
+
+        Only a copy marked by us is touched. Stale or rejected icons are
+        pruned so the user copy never shadows the system theme with extra
+        app icons or old glyphs.
+        """
+        flatpak_needed = bool(shutil.which("flatpak")) and (self.home / ".var/app").is_dir()
+        user_theme = self.home / ".local/share/icons/Cutefish"
+        marker_file = user_theme / ".theme-injector-copy"
+        if user_theme.exists() and not marker_file.is_file():
+            return  # the user's own theme copy: leave it alone
+        if not user_theme.exists() and not flatpak_needed:
+            return
+
+        if self.dry_run:
+            if not user_theme.exists():
+                log(f"would copy Cutefish icons for Flatpak to {user_theme}")
+            return
+
+        if not user_theme.exists():
+            try:
+                user_theme.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(system_theme, user_theme, symlinks=True,
+                                ignore=shutil.ignore_patterns("icon-theme.cache",
+                                                              ".theme-injector-copy"))
+                # Never bring rejected extra icons into the user copy.
+                for rel in REJECTED_ICON_FILES:
+                    try:
+                        (user_theme / rel).unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                marker_file.write_text("copy of /usr/share/icons/Cutefish\n", encoding="utf-8")
+                self._chown(user_theme)
+                self.manifest["files"][str(user_theme)] = {"existed": False, "tree": True}
+                self._save_manifest()
+            except OSError as exc:
+                warn(f"could not copy Cutefish icons for Flatpak: {exc}")
+                return
+        else:
+            try:
+                # Prune files and symlinks that no longer exist in the system
+                # theme, including rejected app icons and old aliases.
+                for item in sorted(user_theme.rglob("*"), reverse=True):
+                    rel = item.relative_to(user_theme)
+                    rel_posix = rel.as_posix()
+                    if rel_posix in (".theme-injector-copy", "icon-theme.cache"):
+                        continue
+                    src = system_theme / rel
+                    if rel_posix in REJECTED_ICON_FILES or not (src.exists() or src.is_symlink()):
+                        try:
+                            if item.is_dir() and not item.is_symlink():
+                                item.rmdir()
+                            else:
+                                item.unlink()
+                        except OSError:
+                            pass
+                for src in sorted(system_theme.rglob("*")):
+                    rel = src.relative_to(system_theme)
+                    rel_posix = rel.as_posix()
+                    if rel_posix == "icon-theme.cache" or rel_posix in REJECTED_ICON_FILES:
+                        continue
+                    target = user_theme / rel
+                    if src.is_symlink():
+                        link = os.readlink(src)
+                        if target.is_symlink():
+                            if os.readlink(target) == link:
+                                continue
+                            target.unlink()
+                        elif target.exists():
+                            if target.is_dir() and not target.is_symlink():
+                                shutil.rmtree(target)
+                            else:
+                                target.unlink()
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        os.symlink(link, target)
+                    elif src.is_dir():
+                        target.mkdir(parents=True, exist_ok=True)
+                    elif src.is_file():
+                        data = src.read_bytes()
+                        if target.is_file() and not target.is_symlink() and target.read_bytes() == data:
+                            continue
+                        if target.is_symlink() or target.exists():
+                            if target.is_dir() and not target.is_symlink():
+                                shutil.rmtree(target)
+                            else:
+                                target.unlink()
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes(data)
+                        self._chown(target)
+                marker_file.write_text("copy of /usr/share/icons/Cutefish\n", encoding="utf-8")
+                self._chown(marker_file)
+            except OSError as exc:
+                warn(f"could not refresh the user Cutefish icon copy: {exc}")
+        self._refresh_icon_cache(user_theme)
+        self._chown(user_theme)
+
+    def inject_icons(self):
+        system_theme = Path("/usr/share/icons/Cutefish")
+        # 1. System icon pack: keep the native Cutefish icons, add only
+        #    third-party aliases, and delete any rejected extra app icons.
+        if self.system and self.root_ok and system_theme.is_dir():
+            changed = False
+            for rel in REJECTED_ICON_FILES:
+                target = system_theme / rel
+                if target.exists() or target.is_symlink():
+                    if not self.dry_run:
+                        rc = self.root_cmd(["rm", "-f", str(target)])
+                        if rc != 0:
+                            warn(f"could not remove rejected icon {target}")
+                            continue
+                    changed = True
+            index = system_theme / "index.theme"
+            try:
+                idx = index.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                idx = ""
+            new_idx = self._fix_index(idx)
+            if new_idx != idx:
+                if self.write_system(index, new_idx):
+                    changed = True
+            apps = system_theme / "apps/scalable"
+            if apps.is_dir():
+                for alias, target in APP_ICON_ALIASES.items():
+                    if (apps / alias).exists() or (apps / alias).is_symlink():
+                        continue
+                    if not (apps / target).is_file():
+                        continue
+                    if self.dry_run:
+                        continue
+                    rc = self.root_cmd(["ln", "-sfn", target, str(apps / alias)])
+                    if rc == 0:
+                        changed = True
+            if changed or self._cache_stale(system_theme):
+                self._refresh_icon_cache(system_theme, as_root=True)
+                hicolor = Path("/usr/share/icons/hicolor")
+                if hicolor.is_dir():
+                    self._refresh_icon_cache(hicolor, as_root=True)
+        elif not system_theme.is_dir():
+            warn("the Cutefish icon pack is missing at /usr/share/icons/Cutefish; "
+                 "non-Cutefish apps cannot use it until the icon pack is installed")
+
+        # 2. Flatpak/user copy of the system pack, refreshed and pruned.
+        if system_theme.is_dir():
+            self._sync_user_icon_copy(system_theme)
+
+        # 3. Remove stale Qt/KDE icon caches so renamed or newly installed
+        #    icons are looked up again instead of showing empty/transparent.
+        for cache in (self.home / ".cache/icon-cache.kcache",
+                      Path(f"/var/tmp/kdecache-{pwd.getpwuid(self.uid).pw_name}/icon-cache.kcache")):
+            try:
+                if cache.is_file():
+                    if not self.dry_run:
+                        cache.unlink()
+                    log(f"removed stale icon cache {cache}")
+            except OSError:
+                pass
+        if shutil.which("update-desktop-database"):
+            for d in (self.home / ".local/share/applications",):
+                if d.is_dir():
+                    run(["update-desktop-database", str(d)])
+
+    @staticmethod
+    def _fix_index(text):
+        inherits = "Inherits=hicolor,breeze,Adwaita"
+        out = []
+        replaced = False
+        for line in text.splitlines():
+            if line.strip().startswith("Inherits="):
+                if not replaced:
+                    out.append(inherits)
+                    replaced = True
+                continue
+            out.append(line)
+            if not replaced and line.strip() == "[Icon Theme]":
+                pass
+        if not replaced:
+            out.insert(1, inherits)
+        return "\n".join(out) + "\n"
+
+    @staticmethod
+    def _cache_stale(theme_dir):
+        cache = theme_dir / "icon-theme.cache"
+        try:
+            cache_time = cache.stat().st_mtime
+        except OSError:
+            return True
+        if cache_time < theme_dir.stat().st_mtime:
+            return True
+        for sub in theme_dir.glob("*/*"):
+            if sub.is_dir() and sub.stat().st_mtime > cache_time:
+                return True
+        return False
+
+    # --------------------------------------------------------------- portal
+    def inject_portal(self):
+        """Make xdg-desktop-portal-gtk supply GTK 4's Settings portal values.
+
+        The Cutefish portal backend has no Settings implementation. With the
+        Settings interface pointed at gtk first, GTK 4 and libadwaita apps read
+        the Cutefish icon theme, button layout, font and dark/light mode from
+        the keyfile GSettings backend.
+        """
+        conf = Path("/usr/share/xdg-desktop-portal/cutefish-portals.conf")
+        if not conf.is_file():
+            return
+        try:
+            text = conf.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        lines = text.splitlines()
+        key = "org.freedesktop.impl.portal.Settings="
+        changed = False
+        found = False
+        for i, line in enumerate(lines):
+            if line.startswith(key):
+                found = True
+                current = [p for p in line[len(key):].split(";") if p]
+                wanted = ["gtk"] + [p for p in current if p not in ("gtk", "cutefish")] + ["cutefish"]
+                new_line = key + ";".join(wanted) + ";"
+                if new_line != line:
+                    lines[i] = new_line
+                    changed = True
+                break
+        if not found:
+            if lines and lines[-1].strip():
+                lines.append("")
+            lines.append(key + "gtk;cutefish;")
+            changed = True
+        if changed:
+            new_text = "\n".join(lines) + "\n"
+            if self.write_system(conf, new_text, 0o644):
+                log("set the portal Settings backend to gtk first")
+
+    def inject_autostart(self):
+        """Re-apply user configs at login so appearance changes reach all apps."""
+        if not self.system or not self.root_ok:
+            return
+        binary = Path("/usr/local/bin/theme-injector")
+        if not binary.is_file():
+            return
+        target = Path("/etc/xdg/autostart/cutefish-theme-injector.desktop")
+        if not target.parent.is_dir():
+            return
+        try:
+            if target.is_file() and target.read_text(encoding="utf-8", errors="replace") == AUTOSTART_DESKTOP:
+                return
+        except OSError:
+            pass
+        self.write_system(target, AUTOSTART_DESKTOP, 0o644)
+
+    # ------------------------------------------------------------ status/restore
+    def status(self):
+        print(f"home: {self.home}")
+        print(f"appearance: {'dark' if self.dark else 'light'}, accent {self.accent_name} {self.accent_hex}")
+        print(f"icon theme: target {ICON_THEME}, kvantum theme {self.kv_theme}")
+        kf = self.home / ".config/glib-2.0/settings/keyfile"
+        try:
+            txt = kf.read_text(encoding="utf-8", errors="replace")
+            print(f"keyfile: icon-theme={self.ini_get(txt, 'org/gnome/desktop/interface', 'icon-theme')} "
+                  f"gtk-theme={self.ini_get(txt, 'org/gnome/desktop/interface', 'gtk-theme')} "
+                  f"color-scheme={self.ini_get(txt, 'org/gnome/desktop/interface', 'color-scheme')}")
+        except OSError:
+            print("keyfile: missing")
+        theme = Path("/usr/share/icons/Cutefish")
+        print(f"system icon theme: {'present' if theme.is_dir() else 'missing'}, "
+              f"cache start: {'ok' if not self._cache_stale(theme) else 'stale'}")
+        env = os.environ.copy()
+        env.pop("GSETTINGS_BACKEND", None)
+        rc, out = run(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"], env=env)
+        print(f"dconf icon-theme: {out.strip() if rc == 0 else 'unavailable'}")
+        gtk3_ini = self.home / ".config/gtk-3.0/settings.ini"
+        try:
+            gtk3_text = gtk3_ini.read_text(encoding="utf-8", errors="replace")
+            print(f"gtk settings.ini: theme={self.ini_get(gtk3_text, 'Settings', 'gtk-theme-name')} "
+                  f"layout={self.ini_get(gtk3_text, 'Settings', 'gtk-decoration-layout')} "
+                  f"dark={'true' if self.ini_get(gtk3_text, 'Settings', 'gtk-application-prefer-dark-theme') == 'true' else 'false'}")
+        except OSError:
+            print("gtk settings.ini: missing")
+        kv = self.home / ".config/Kvantum/kvantum.kvconfig"
+        try:
+            kv_text = kv.read_text(encoding="utf-8", errors="replace")
+            print(f"kvantum user theme: {self.ini_get(kv_text, 'General', 'theme')} (wanted {self.kv_theme})")
+        except OSError:
+            print("kvantum user theme: missing")
+        portal = Path("/usr/share/xdg-desktop-portal/cutefish-portals.conf")
+        try:
+            portal_text = portal.read_text(encoding="utf-8", errors="replace")
+            settings_line = next((ln for ln in portal_text.splitlines()
+                                  if ln.startswith("org.freedesktop.impl.portal.Settings=")), "missing")
+            print(f"portal: {settings_line}")
+        except OSError:
+            print("portal: missing")
+        rejected = [rel for rel in REJECTED_ICON_FILES if (theme / rel).exists()]
+        print(f"extra app icons in system pack: {len(rejected)}")
+        marker = self.home / ".local/share/icons/Cutefish/.theme-injector-copy"
+        if marker.is_file():
+            copy_stale = self._cache_stale(self.home / ".local/share/icons/Cutefish")
+            print(f"flatpak/user icon copy: {'stale' if copy_stale else 'fresh'}")
+        print(f"firefox profiles: {len(self.find_firefox_profiles())}")
+        print(f"root writes: {'yes' if self.root_ok else 'no'}")
+
+    def restore(self):
+        files = self.manifest.get("files", {})
+        restored = 0
+        for key, rec in files.items():
+            path = Path(key)
+            try:
+                if rec.get("existed"):
+                    if rec.get("tree"):
+                        if path.exists():
+                            shutil.rmtree(path)
+                    elif rec.get("link"):
+                        if path.is_symlink() or path.exists():
+                            path.unlink()
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        os.symlink(rec["link"], path)
+                    elif rec.get("backup"):
+                        src = self.pristine / rec["backup"]
+                        if src.is_file():
+                            path.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(src, path)
+                            self._chown(path)
+                else:
+                    if path.is_symlink() or path.is_file():
+                        path.unlink()
+                restored += 1
+            except OSError as exc:
+                warn(f"could not restore {path}: {exc}")
+        self.manifest = {"files": {}}
+        if not self.dry_run and self.manifest_file.exists():
+            self._save_manifest()
+        log(f"restored {restored} file(s)")
+
+    def apply(self):
+        self.inject_gtk()
+        self.inject_keyfile_and_dconf()
+        self.inject_qt()
+        self.inject_portal()
+        self.inject_icons()
+        self.inject_firefox()
+        self.inject_browsers()
+        self.inject_flatpak()
+        self.inject_autostart()
+        if self.changed:
+            log(f"updated {len(self.changed)} file(s)")
+        else:
+            log("everything already up to date")
+        if self.skipped and self.system and not self.root_ok:
+            log("some system-wide steps were skipped (no cached sudo); user settings were applied")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="theme-injector",
+        description="Inject the Cutefish design and icon pack into GTK, Qt/Kvantum, "
+                    "Firefox, Chromium/Electron and Flatpak apps.")
+    parser.add_argument("--apply", action="store_true", help="apply the Cutefish design (default)")
+    parser.add_argument("--restore", action="store_true", help="restore files changed by theme-injector")
+    parser.add_argument("--status", action="store_true", help="show the current injected state")
+    parser.add_argument("--home", metavar="PATH", help="user home directory (default: $HOME)")
+    parser.add_argument("--no-system", action="store_true", help="do not write system-wide files")
+    parser.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
+    args = parser.parse_args()
+    try:
+        inj = Injector(args)
+    except SystemExit:
+        raise
+    if args.status:
+        inj.status()
+    elif args.restore:
+        inj.restore()
+    else:
+        inj.apply()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

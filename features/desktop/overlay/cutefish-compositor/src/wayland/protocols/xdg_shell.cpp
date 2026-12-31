@@ -371,17 +371,29 @@ public:
                     if (state.restoreStateType == WindowStateType::Maximized)
                         addToplevelState(&states, XDG_TOPLEVEL_STATE_MAXIMIZED);
                 }
-                if (isSnappedStateType(state.stateType)
-                    && wl_resource_get_version(toplevel)
-                            >= XDG_TOPLEVEL_STATE_TILED_LEFT_SINCE_VERSION) {
-                    // Half the work area: flush against three of its edges,
-                    // free along the one the other half is on.
-                    addToplevelState(&states, XDG_TOPLEVEL_STATE_TILED_TOP);
-                    addToplevelState(&states, XDG_TOPLEVEL_STATE_TILED_BOTTOM);
-                    addToplevelState(&states,
-                                     state.stateType == WindowStateType::PrimarySnapped
-                                             ? XDG_TOPLEVEL_STATE_TILED_LEFT
-                                             : XDG_TOPLEVEL_STATE_TILED_RIGHT);
+                if (wl_resource_get_version(toplevel)
+                    >= XDG_TOPLEVEL_STATE_TILED_LEFT_SINCE_VERSION) {
+                    if (state.tiledLeft)
+                        addToplevelState(&states, XDG_TOPLEVEL_STATE_TILED_LEFT);
+                    if (state.tiledRight)
+                        addToplevelState(&states, XDG_TOPLEVEL_STATE_TILED_RIGHT);
+                    if (state.tiledTop)
+                        addToplevelState(&states, XDG_TOPLEVEL_STATE_TILED_TOP);
+                    if (state.tiledBottom)
+                        addToplevelState(&states, XDG_TOPLEVEL_STATE_TILED_BOTTOM);
+                    if (isSnappedStateType(state.stateType)) {
+                        // Half the work area: flush against three of its edges,
+                        // free along the one the other half is on.
+                        if (!state.tiledTop)
+                            addToplevelState(&states, XDG_TOPLEVEL_STATE_TILED_TOP);
+                        if (!state.tiledBottom)
+                            addToplevelState(&states, XDG_TOPLEVEL_STATE_TILED_BOTTOM);
+                        if (!state.tiledLeft && !state.tiledRight)
+                            addToplevelState(&states,
+                                             state.stateType == WindowStateType::PrimarySnapped
+                                                     ? XDG_TOPLEVEL_STATE_TILED_LEFT
+                                                     : XDG_TOPLEVEL_STATE_TILED_RIGHT);
+                    }
                 }
                 if (state.resizing)
                     addToplevelState(&states, XDG_TOPLEVEL_STATE_RESIZING);
