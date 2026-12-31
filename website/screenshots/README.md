@@ -48,7 +48,7 @@ ffmpeg -ss 4 -i drop/notification-drag-drop.mp4 -frames:v 1 \
 | Glass menu bar & app menus | `menu-bar` | `menu-bar/settings-menu-bar.mp4`, `return-menu-bar.mp4`, `edit-control-center.mp4`, `control-center.png`, `notification-center.png` | Menu Bar settings, the floating bar over the desktop, Control Center editing, and popup stills. |
 | Control Center & glass widgets | `control-center` | `menu-bar/control-center.png`, `edit-control-center.mp4`, `music-tile-return.mp4` | One glass panel, editing widgets, and the square music tile. |
 | Overview | `overview` | `overview/swap-workspace.png`, `overview-close.mp4` | Workspace switching and the overview with its workspace strip. |
-| Tiling window management | `tiling` | `tiling/exp-tiling-showcase.mp4` | Equal tiling in motion. |
+| Tiling window management | `tiling` | `tiling/tiling-showcase.mp4`, `tiling-showcase.poster.jpg` | Equal tiling in motion. |
 | Dock | `dock` | — | Placeholder until new screenshots are added. |
 | Launchpad & app management | `launchpad` | `launchpad/bulk-delete-showcase.mp4` | Removing several apps at once. |
 | App removal helper | `app-removal-helper` | — | Placeholder until new screenshots are added. |

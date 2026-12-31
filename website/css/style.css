@@ -543,7 +543,8 @@ a:hover {
   box-shadow: 0 0 0 1px var(--line), var(--shadow-lg);
 }
 
-.hero-main img {
+.hero-main img,
+.hero-main video {
   display: block;
   width: 100%;
   height: auto;
@@ -557,8 +558,8 @@ a:hover {
 }
 
 /* The side screenshots are absolute so they do not make the hero row taller
-   than the main Aeri screenshot. The row then follows Aeri's height, the
-   main image fills it with no bar under it, and each side image is centered
+   than the main showcase. The row then follows the main showcase height, the
+   media fills it with no bar under it, and each side image is centered
    with equal bars on both sides. */
 .hero-small {
   min-height: 0;

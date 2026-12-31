@@ -65,7 +65,8 @@ window.CUTERFISH_SCREENSHOTS = {
   ],
   "tiling": [
     {
-      "src": "tiling/exp-tiling-showcase.mp4",
+      "src": "tiling/tiling-showcase.mp4",
+      "poster": "tiling/tiling-showcase.poster.jpg",
       "caption": "Tiling window management: windows fill their tiles without cut-off content."
     }
   ],
@@ -215,7 +216,8 @@ window.CUTERFISH_RECORDINGS = [
   },
   {
     "tab": "Tiling",
-    "src": "tiling/exp-tiling-showcase.mp4",
+    "src": "tiling/tiling-showcase.mp4",
+    "poster": "tiling/tiling-showcase.poster.jpg",
     "caption": "Tiling window management: windows fit their tiles."
   },
   {

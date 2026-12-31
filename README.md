@@ -15,7 +15,7 @@ A complete refinement of Cutefish 1.0 on Linux: glass panels, tiling, Spotlight,
 - [Repository layout](#repository-layout)
 - [License](#license)
 
-<video src="website/screenshots/tiling/tiling-showcase.mp4" alt="Tiling showcase with draggable windows" width="920">
+[![Tiling window management showcase](docs/tiling-showcase.gif)](https://6erk.github.io/cuterfish/)
 
 Cuterfish is a set of extra features for **Cutefish 1.0** on Linux. It is not a new desktop: it starts from the Cutefish 1.0 projects and adds the Cuterfish layer on top, so the desktop keeps its identity and gains a complete, consistent shell. Every feature lives in `features/<name>/` and can be installed on its own, so you pick what you want: everything, the defaults, or a hand-picked set. One installer handles packages, installation, updates and backups.
 
