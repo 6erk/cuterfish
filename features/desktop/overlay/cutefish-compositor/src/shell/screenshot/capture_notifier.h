@@ -41,7 +41,8 @@ public:
 
 private:
     void notify(const std::string &summary, const std::string &body, const std::string &image,
-                const std::string &path, const ui::Bitmap &thumbnail = {});
+                const std::string &path, const ui::Bitmap &thumbnail = {},
+                const std::vector<std::string> &files = {});
     void notifyPicture(const std::string &body, const ui::Bitmap &image);
     void actionInvoked(uint32_t id, const std::string &action);
 

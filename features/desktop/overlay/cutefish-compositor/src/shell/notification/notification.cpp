@@ -55,6 +55,10 @@ base::json::Value Notification::toJson() const
         value.insert("updated", *updated);
     value.insert("desktopEntry", desktopEntry);
     value.insert("image", image);
+    base::json::Value::Array fileList;
+    for (const std::string &file : files)
+        fileList.emplace_back(file);
+    value.insert("files", std::move(fileList));
     return value;
 }
 
@@ -72,6 +76,12 @@ Notification Notification::fromJson(const base::json::Value &value)
         notification.updated = value["updated"].toInt();
     notification.desktopEntry = value["desktopEntry"].toString();
     notification.image = value["image"].toString();
+    if (const base::json::Value &files = value["files"]; files.isArray()) {
+        for (const base::json::Value &file : files.toArray()) {
+            if (file.isString() && !file.toString().empty())
+                notification.files.push_back(file.toString());
+        }
+    }
     return notification;
 }
 

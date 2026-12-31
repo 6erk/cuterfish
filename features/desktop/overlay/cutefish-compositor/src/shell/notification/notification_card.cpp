@@ -12,6 +12,7 @@
 
 #include "base/event_loop.h"
 #include "base/file.h"
+#include "base/mime_database.h"
 #include "core/main_loop.h"
 #include "base/strings.h"
 #include "base/url.h"
@@ -36,6 +37,13 @@ static constexpr double kStartDragDistance = 8;
 static double smallFontSize()
 {
     return ui::Theme::current().fontPointSize * 0.85 * 4 / 3;
+}
+
+static std::string fileIconName(const std::string &path)
+{
+    const std::string name = std::filesystem::path(path).filename().string();
+    const std::string type = base::mime::typeForFileName(name);
+    return type.empty() ? std::string("text-x-generic") : base::mime::genericIconName(type);
 }
 
 static void appendUtf8(std::string &out, uint32_t code)
@@ -299,6 +307,9 @@ NotificationCard::NotificationCard(ui::Window *window)
         requestPaint();
     };
 
+    m_fileTileIcon = addChild<ui::ThemeIcon>("video-x-generic", kFileTileIconSize);
+    m_fileTileIcon->setVisible(false);
+
     m_close = addChild<ClearButton>(window, ClearButton::Kind::CardClose);
     m_close->setVisible(false);
     m_close->onClicked = [this] {
@@ -371,6 +382,8 @@ void NotificationCard::setNotification(const Notification &notification)
         m_thumbnailReady = false;
         m_thumbnail->setSource(notification.image);
     }
+    const std::vector<std::string> files = dragFiles();
+    m_fileTileIcon->setIconName(files.empty() ? "text-x-generic" : fileIconName(files.front()));
 
     const double fraction = std::clamp(notification.value, 0, 100) / 100.0;
     m_progress->setTarget(fraction, previous.value >= 0 && notification.value >= 0 && m_progress->window());
@@ -473,15 +486,33 @@ bool NotificationCard::showsThumbnail() const
     return !m_notification.image.empty() && !m_thumbnailFailed;
 }
 
+bool NotificationCard::showsFileTile() const
+{
+    return !showsThumbnail() && !dragFiles().empty();
+}
+
+std::vector<std::string> NotificationCard::dragFiles() const
+{
+    std::vector<std::string> files;
+    const auto add = [&files](const std::string &file) {
+        if (!file.empty() && std::find(files.begin(), files.end(), file) == files.end())
+            files.push_back(file);
+    };
+    for (const std::string &file : m_notification.files)
+        add(file);
+    add(m_notification.image);
+    return files;
+}
+
 NotificationCard::Geometry NotificationCard::computeGeometry(double width) const
 {
     Geometry g;
     g.textX = kPaddingH + kIconSize + kIconGap;
     g.textWidth = std::max(0.0, width - kPaddingH - g.textX);
 
-    const bool thumbnail = showsThumbnail();
+    const bool preview = showsThumbnail() || showsFileTile();
     g.thumbnailX = width - kPaddingH - kThumbnailSize;
-    g.bodyWidth = std::max(0.0, (thumbnail ? g.thumbnailX - 10.0 : width - kPaddingH) - g.textX);
+    g.bodyWidth = std::max(0.0, (preview ? g.thumbnailX - 10.0 : width - kPaddingH) - g.textX);
 
     double y = kPaddingV;
     bool first = true;
@@ -512,7 +543,7 @@ NotificationCard::Geometry NotificationCard::computeGeometry(double width) const
 
     g.thumbnailY = hasTitle ? g.titleY + g.titleHeight + 4.0 : kPaddingV;
     const double textBottom = y;
-    const double blockBottom = std::max(textBottom, thumbnail ? g.thumbnailY + kThumbnailSize : 0.0);
+    const double blockBottom = std::max(textBottom, preview ? g.thumbnailY + kThumbnailSize : 0.0);
     const double blockHeight = blockBottom - kPaddingV;
     g.iconY = blockHeight <= 56.0 ? kPaddingV + std::max(0.0, (blockHeight - kIconSize) / 2.0) : kPaddingV + 2.0;
     g.contentBottom = std::max(blockBottom, kPaddingV + kIconSize);
@@ -601,10 +632,14 @@ void NotificationCard::pointerPress(const ui::PointerEvent &event)
 {
     m_pressed = event.button == ui::MouseButton::Left;
     m_dragArmed = false;
-    if (!m_pressed || !showsThumbnail() || !thumbnailRect().contains(event.position))
+    if (!m_pressed || !(showsThumbnail() || showsFileTile()) || !thumbnailRect().contains(event.position))
         return;
     std::error_code error;
-    if (!std::filesystem::is_regular_file(m_notification.image, error))
+    const std::vector<std::string> files = dragFiles();
+    const bool hasFile = std::any_of(files.begin(), files.end(), [&error](const std::string &file) {
+        return std::filesystem::is_regular_file(file, error);
+    });
+    if (!hasFile)
         return;
     m_pressPoint = event.position;
     m_dragArmed = true;
@@ -619,25 +654,39 @@ void NotificationCard::pointerMove(const ui::PointerEvent &event)
     if (dx * dx + dy * dy < kStartDragDistance * kStartDragDistance)
         return;
     m_dragArmed = false;
-    startImageDrag();
+    startFileDrag();
 }
 
-void NotificationCard::startImageDrag()
+void NotificationCard::startFileDrag()
 {
-    const std::string path = m_notification.image;
-    std::error_code error;
-    if (path.empty() || !std::filesystem::is_regular_file(path, error))
+    std::vector<std::string> files;
+    for (const std::string &file : dragFiles()) {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(file, error))
+            files.push_back(file);
+    }
+    if (files.empty())
         return;
+
+    const std::string &first = files.front();
+    const std::string mime = base::mime::typeForFileName(std::filesystem::path(first).filename().string());
     ui::DragSource source;
-    // Drop takes the file as a URI; image/png is a fallback for targets that
-    // only understand image data.
-    source.mimeTypes = {"text/uri-list", "image/png"};
+    // Drop and other file targets take the files as URIs. A single file also
+    // offers its own type, as image/png did for screenshots, for targets that
+    // only understand file data.
+    source.mimeTypes.push_back("text/uri-list");
+    if (files.size() == 1 && !mime.empty() && mime != "text/uri-list")
+        source.mimeTypes.push_back(mime);
     source.actions = ui::CopyAction;
-    source.data = [path](const std::string &mimeType) -> std::string {
-        if (mimeType == "text/uri-list")
-            return base::url::fromLocalFile(path) + "\r\n";
-        if (mimeType == "image/png") {
-            if (const auto bytes = base::file::read(path))
+    source.data = [files, mime](const std::string &mimeType) -> std::string {
+        if (mimeType == "text/uri-list") {
+            std::string list;
+            for (const std::string &file : files)
+                list += base::url::fromLocalFile(file) + "\r\n";
+            return list;
+        }
+        if (files.size() == 1 && mimeType == mime) {
+            if (const auto bytes = base::file::read(files.front()))
                 return *bytes;
         }
         return {};
@@ -645,7 +694,10 @@ void NotificationCard::startImageDrag()
     const double scale = window() && window()->scale() > 0 ? window()->scale() : 1.0;
     const int pixels = std::max(1, int(std::lround(kThumbnailSize * scale)));
     source.iconScale = scale;
-    source.icon = ui::Bitmap::decodeFile(path, base::Size(pixels, pixels), ui::Bitmap::Scaling::Cover);
+    if (mime.starts_with("image/"))
+        source.icon = ui::Bitmap::decodeFile(first, base::Size(pixels, pixels), ui::Bitmap::Scaling::Cover);
+    if (source.icon.isNull())
+        source.icon = ui::themeIconBitmap(fileIconName(first), int(kThumbnailSize), scale);
     const double width = source.icon.isNull() ? kThumbnailSize : double(source.icon.width()) / scale;
     const double height = source.icon.isNull() ? kThumbnailSize : double(source.icon.height()) / scale;
     source.hotSpot = {width / 2, height / 2};
@@ -663,6 +715,7 @@ void NotificationCard::startImageDrag()
     if (!startDrag(std::move(source))) {
         m_dragging = false;
         m_pressed = false;
+        requestPaint();
     }
 }
 
@@ -731,6 +784,10 @@ void NotificationCard::layout()
 
     m_thumbnail->setVisible(showsThumbnail());
     m_thumbnail->setGeometry({g.thumbnailX, g.thumbnailY, kThumbnailSize, kThumbnailSize});
+    m_fileTileIcon->setVisible(showsFileTile());
+    m_fileTileIcon->setGeometry({g.thumbnailX + (kThumbnailSize - kFileTileIconSize) / 2,
+                                 g.thumbnailY + (kThumbnailSize - kFileTileIconSize) / 2,
+                                 kFileTileIconSize, kFileTileIconSize});
 
     if (!m_actions.empty()) {
         const double rowWidth = width - kPaddingH * 2;
@@ -752,7 +809,7 @@ void NotificationCard::paint(ui::Painter &painter)
 {
     const Geometry g = computeGeometry(geometry().width);
 
-    if (showsThumbnail() && !m_thumbnailReady) {
+    if (showsFileTile() || (showsThumbnail() && !m_thumbnailReady)) {
         painter.drawRoundedRect({g.thumbnailX, g.thumbnailY, kThumbnailSize, kThumbnailSize},
                                 {9, 0, ui::Corners::Circular}, controlTint(0));
     }

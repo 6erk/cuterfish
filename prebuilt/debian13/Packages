@@ -62,16 +62,16 @@ Package: cutefish-compositor
 Version: 1.0.0
 Architecture: amd64
 Maintainer: Berk <153332246+6erk@users.noreply.github.com>
-Installed-Size: 15502
+Installed-Size: 15520
 Depends: cutefish-framework, cutefish-icons, cutefish-toolkit, libatomic1, libaudit1, libbrotli1, libbz2-1.0, libc6, libcap-ng0, libcap2, libdeflate0, libdrm2, libegl1, libevdev2, libexpat1, libffi8, libfontconfig1, libfreetype6, libgbm1, libgcc-s1, libgles2, libglib2.0-0t64, libglvnd0, libgraphite2-3, libgudev-1.0-0, libharfbuzz0b, libheif1, libicu76, libinput10, libjbig0, libjpeg62-turbo, liblerc4, liblzma5, libmtdev1t64, libpam0g, libpcre2-8-0, libpipewire-0.3-0t64, libpng16-16t64, libseat1, libsharpyuv0, libstdc++6, libsystemd0, libtiff6, libudev1, libwacom9, libwayland-client0, libwayland-egl1, libwayland-server0, libwebp7, libwebpdemux2, libxau6, libxcb-composite0, libxcb-render0, libxcb-shape0, libxcb-sync1, libxcb-xfixes0, libxcb1, libxdmcp6, libxkbcommon0, libzstd1, qml6-module-qt-labs-folderlistmodel, qml6-module-qt-labs-platform, qml6-module-qt-labs-settings, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window, seatd, zlib1g
 Section: x11
 Priority: optional
 Description: Cutefish Wayland compositor (Cuterfish overlay, Spotlight included)
  The Cutefish Wayland compositor with the Cuterfish overlay: glass menu bar, Control Center, overview, tiling, dock, Launchpad, notifications, Spotlight, smooth window moves and the login handover.
 Filename: cutefish-compositor_1.0.0_amd64.deb
-Size: 4001528
-MD5sum: 57117717c6958ca60eb51a617f1427a9
-SHA256: 23a273f524a79ba9fcf1db01fe772a514fed7926b95b55a03faa933a5c95546d
+Size: 4006468
+MD5sum: 2f6f2eb04e0e0cde4f31a60dc0e4cb7a
+SHA256: 589e7b0291d96fe65b87cb7c93b3d99bdbb230e29bb12a6ce06196cb3114d408
 
 Package: cutefish-core
 Version: 1.0.0

@@ -15,6 +15,10 @@
 namespace cutefish::shell {
 
 struct Notification {
+    // A string list of local files a sender attaches to its notification, such
+    // as a screen recording. Paths are absolute or file: URLs.
+    static constexpr const char *kFilesHint = "x-cutefish-files";
+
     uint32_t id = 0;
     // The sender's unique bus name.
     std::string service;
@@ -24,6 +28,9 @@ struct Notification {
     std::string appIcon;
     std::string desktopEntry;
     std::string image;
+    // Local files the notification carries, in order; the card drags them as
+    // file URIs. Entries can be the thumbnail image itself.
+    std::vector<std::string> files;
     // The spec's flat list: key, label, key, label, ...
     std::vector<std::string> actions;
     int32_t timeout = -1;

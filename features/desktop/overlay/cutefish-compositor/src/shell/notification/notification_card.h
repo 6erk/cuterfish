@@ -33,6 +33,7 @@ public:
     static constexpr double kIconSize = 38;
     static constexpr double kIconGap = 11;
     static constexpr double kThumbnailSize = 40;
+    static constexpr double kFileTileIconSize = 24;
     static constexpr double kActionHeight = 30;
     static constexpr double kActionSpacing = 8;
     // How far the close button sticks out past the card's left and top edges.
@@ -70,6 +71,7 @@ public:
     double implicitHeight(double width) const;
     double heightForWidth(double width) const override { return implicitHeight(width); }
     bool showsThumbnail() const;
+    bool showsFileTile() const;
 
     std::function<void()> onClicked;
     std::function<void(const std::string &)> onLinkClicked;
@@ -121,14 +123,16 @@ private:
     void updateBody();
     ui::Color secondaryTextColor() const;
     ui::RectF thumbnailRect() const;
-    void startImageDrag();
+    std::vector<std::string> dragFiles() const;
+    void startFileDrag();
 
     Notification m_notification;
     std::string m_timeText;
     std::string m_moreText;
     bool m_detailed = false;
     bool m_pressed = false;
-    // Pressing on the image preview and moving starts a drag with the image.
+    // Pressing on the preview, or the file tile that stands in for it, and
+    // moving starts a drag with the notification's files.
     bool m_dragArmed = false;
     bool m_dragging = false;
     ui::PointF m_pressPoint;
@@ -147,6 +151,7 @@ private:
     ui::Label *m_body = nullptr;
     ui::Label *m_more = nullptr;
     ui::ImageView *m_thumbnail = nullptr;
+    ui::ThemeIcon *m_fileTileIcon = nullptr;
     std::vector<ActionButton *> m_actions;
     std::unique_ptr<Tween> m_progress;
     double m_lastHeight = -1;

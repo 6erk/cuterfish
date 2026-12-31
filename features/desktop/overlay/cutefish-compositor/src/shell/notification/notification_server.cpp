@@ -40,6 +40,14 @@ static std::string localPath(const std::string &pathOrUrl)
     return pathOrUrl;
 }
 
+static void addFile(std::vector<std::string> &files, const std::string &path)
+{
+    if (!path.starts_with('/'))
+        return;
+    if (std::find(files.begin(), files.end(), path) == files.end())
+        files.push_back(path);
+}
+
 // An int of whatever integer type a sender used: "urgency" is a
 // byte by the spec, but some send an int.
 static int32_t intHint(const dbus::VariantMap &hints, const char *key, int32_t fallback)
@@ -233,6 +241,16 @@ void NotificationServer::notify(dbus::MethodCall &call)
         pending->imagePath = localPath(path);
     }
 
+    const auto filesIt = hints.find(Notification::kFilesHint);
+    if (filesIt != hints.end()) {
+        if (const auto list = filesIt->second.get<std::vector<std::string>>()) {
+            for (const std::string &file : *list)
+                addFile(notification.files, localPath(file));
+        } else if (const auto single = filesIt->second.get<std::string>()) {
+            addFile(notification.files, localPath(*single));
+        }
+    }
+
     // The id is handed out whatever follows, so the application can replace
     // or close what it thinks it sent.
     call.reply(id);
@@ -345,6 +363,10 @@ void NotificationServer::finishImages(Pending *pending)
         notification.appIcon = notification.image;
         notification.image.clear();
     }
+    // A shown thumbnail is a local file, such as a screenshot or a saved
+    // image-data copy, and drags out of the card like any other file.
+    if (!notification.image.empty())
+        addFile(notification.files, notification.image);
 
     pending->resolved = true;
     flush();

@@ -12,6 +12,7 @@
 #include "base/paths.h"
 #include "base/process.h"
 #include "base/url.h"
+#include "shell/notification/notification.h"
 
 using cutefish::i18n::tr;
 
@@ -92,7 +93,10 @@ void CaptureNotifier::playShutter()
 
 void CaptureNotifier::notifySaved(const std::string &path, bool video)
 {
-    notify(video ? tr("Screen Recording") : tr("Screenshot"), fileName(path), video ? std::string() : path, path);
+    if (video)
+        notify(tr("Screen Recording"), fileName(path), {}, path, {}, {path});
+    else
+        notify(tr("Screenshot"), fileName(path), path, path);
 }
 
 ui::Bitmap CaptureNotifier::thumbnail(const ui::Bitmap &image)
@@ -134,7 +138,8 @@ void CaptureNotifier::notifyFailed(const std::string &summary, const std::string
 }
 
 void CaptureNotifier::notify(const std::string &summary, const std::string &body, const std::string &image,
-                             const std::string &path, const ui::Bitmap &thumbnail)
+                             const std::string &path, const ui::Bitmap &thumbnail,
+                             const std::vector<std::string> &files)
 {
     if (!m_bus)
         return;
@@ -143,6 +148,8 @@ void CaptureNotifier::notify(const std::string &summary, const std::string &body
     hints["desktop-entry"] = dbus::Variant(std::string("cutefish-screenshot"));
     if (!image.empty())
         hints["image-path"] = dbus::Variant(image);
+    if (!files.empty())
+        hints[Notification::kFilesHint] = dbus::Variant(files);
     if (!thumbnail.isNull()) {
         // The specification's (iiibiiay): width, height, rowstride, alpha,
         // bits per sample, channels and RGBA bytes.
