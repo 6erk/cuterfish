@@ -94,6 +94,37 @@
     });
   });
 
+  /* ---------- Hero showcase video ---------- */
+
+  var heroVideo = document.querySelector(".hero-main video");
+  var heroToggle = document.querySelector(".hero-toggle");
+  if (heroVideo && heroToggle) {
+    var reducedMotion = typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var syncHeroToggle = function () {
+      var playing = !heroVideo.paused && !heroVideo.ended;
+      heroToggle.textContent = playing ? "Pause" : "Play";
+      heroToggle.setAttribute("aria-label", playing ? "Pause tiling showcase video" : "Play tiling showcase video");
+    };
+    heroToggle.hidden = false;
+    heroVideo.addEventListener("play", syncHeroToggle);
+    heroVideo.addEventListener("pause", syncHeroToggle);
+    heroToggle.addEventListener("click", function () {
+      if (heroVideo.paused) {
+        var attempt = heroVideo.play();
+        if (attempt && typeof attempt.catch === "function") attempt.catch(function () {});
+      } else {
+        heroVideo.pause();
+      }
+    });
+    if (reducedMotion) {
+      heroVideo.autoplay = false;
+      heroVideo.removeAttribute("autoplay");
+      heroVideo.pause();
+    }
+    syncHeroToggle();
+  }
+
   /* ---------- Lightbox ---------- */
 
   var lightbox = null;

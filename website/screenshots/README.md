@@ -75,6 +75,18 @@ motion" gallery on the landing page. Each entry has a `tab` label, `src`,
 optional `poster` and a short `caption`. The first tab is the notification
 banner drag into Drop.
 
+## README preview
+
+The top of the repository README shows `docs/tiling-showcase.gif`, made from
+`tiling/tiling-showcase.mp4`. Run this from `website/screenshots/` to rebuild
+it after the recording changes:
+
+```sh
+ffmpeg -i tiling/tiling-showcase.mp4 \
+  -vf "fps=16,scale=920:-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=200:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle" \
+  -loop 0 ../../docs/tiling-showcase.gif
+```
+
 ## Notes
 
 - A missing file in the manifest is skipped (or shows a "not found" hint when
