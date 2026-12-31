@@ -1,0 +1,53 @@
+name: Refresh Cuterfish 1.0.0 release archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch archive parts
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/in && cd /tmp/in
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+          fetch() {
+            URL=$(curl -fsSL -A "$UA" "$1" | grep -o 'https://tmpfiles.org/dl/[^"]*' | head -n1)
+            test -n "$URL"
+            curl -fsSL --retry 4 -o "$2" "$URL"
+          }
+          fetch "https://tmpfiles.org/wuemAPAIy2xT/part-00.bin" p0
+          fetch "https://tmpfiles.org/waeKAiA6tg36/part-01.bin" p1
+          fetch "https://tmpfiles.org/wfeUAMAqt6OH/part-02.bin" p2
+          fetch "https://tmpfiles.org/w3e7AcAptphS/part-03.bin" p3
+          cat p0 p1 p2 p3 > cuterfish-1.0.0.tar.gz
+          echo "79bf02bfba80e03f58b3667effd10c8cbb6908b71328d0b084f2ea2ebd5df7ff  cuterfish-1.0.0.tar.gz" | sha256sum -c -
+      - name: Upload asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload v1.0.0 /tmp/in/cuterfish-1.0.0.tar.gz --clobber --repo 6erk/cuterfish
+          gh release view v1.0.0 --repo 6erk/cuterfish --json assets --jq '.assets[] | {name, size, digest}'
+      - name: Remove this workflow
+        run: |
+          set -euo pipefail
+          git rm -q .github/workflows/release.yml
+          git config user.name "𝙗𝙚𝙧𝙠 .𖥔 ݁ ˖"
+          git config user.email "153332246+6erk@users.noreply.github.com"
+          git commit -m "Update the Cuterfish 1.0.0 release archive"
+          git push origin main
+          echo RELEASE_OK
