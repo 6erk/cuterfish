@@ -75,7 +75,7 @@ fi
 [[ -f $src/app/pubspec.yaml ]] || die "No app/pubspec.yaml in the cutefish-drop source: $src"
 
 # --- Flutter SDK ------------------------------------------------------------
-if [[ -d ${FLUTTER_ROOT:-}/bin ]]; then
+if [[ -n ${FLUTTER_ROOT:-} && -d $FLUTTER_ROOT/bin ]]; then
     export PATH="$FLUTTER_ROOT/bin:$PATH"
 fi
 if [[ -d $HOME/flutter/bin ]]; then
