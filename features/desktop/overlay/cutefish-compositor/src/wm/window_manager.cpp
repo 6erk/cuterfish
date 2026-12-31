@@ -123,20 +123,6 @@ bool takesInputAt(const Window &window, const base::PointF &location)
                                     &surfaceLocation);
 }
 
-// Maps an output location into the window's own coordinates: for a tiled
-// window scaled into its cell the inverse of its uniform tiling scale about
-// the bounds' top-left corner, as the input hit test does.
-base::PointF tilingLocation(const Window &window, const base::PointF &location)
-{
-    const base::SizeF scale = window.tilingScale();
-    if (!window.hasTilingScale())
-        return location;
-    const base::Rect &bounds = window.bounds();
-    const base::PointF origin(bounds.x(), bounds.y());
-    return base::PointF(origin.x() + (location.x() - origin.x()) / scale.width(),
-                        origin.y() + (location.y() - origin.y()) / scale.height());
-}
-
 } // namespace
 
 void WindowManager::setVisualStyle(const decoration::WindowVisualStyle &style)
@@ -569,10 +555,8 @@ void WindowManager::setTilingEnabled(bool enabled)
         m_tilingCells.clear();
         m_tilingDividers.clear();
         m_tilingResize = {};
-        // A window the tiler had fitted returns to its own size.
+        // A window the tiler had resized returns to its own size.
         for (Window *window : m_stackingOrder) {
-            if (window->hasTilingScale())
-                window->setTilingScale(1.0);
             if (ShellSurface *shell = window->shellSurface();
                 shell && !shell->tilingContentSize().isEmpty())
                 shell->setTilingContentSize(base::Size());
@@ -688,8 +672,6 @@ void WindowManager::updateTiling()
     m_tilingDividers.clear();
     if (!m_tilingEnabled) {
         for (Window *window : m_stackingOrder) {
-            if (window->hasTilingScale())
-                window->setTilingScale(1.0);
             if (ShellSurface *shell = window->shellSurface();
                 shell && !shell->tilingContentSize().isEmpty())
                 shell->setTilingContentSize(base::Size());
@@ -774,8 +756,6 @@ void WindowManager::updateTiling()
     for (Window *window : m_stackingOrder) {
         if (m_tilingCells.contains(window))
             continue;
-        if (window->hasTilingScale())
-            window->setTilingScale(1.0);
         if (ShellSurface *shell = window->shellSurface();
             shell && !shell->tilingContentSize().isEmpty())
             shell->setTilingContentSize(base::Size());
@@ -824,8 +804,6 @@ bool WindowManager::onTiledWindowContentResized(Window *window, const base::Size
     m_tilingContentSizes[window] = contentSize;
     if (window->bounds() != target)
         window->setBounds(target);
-    if (window->hasTilingScale())
-        window->setTilingScale(1.0);
 
     // Ask the client for the cell size again while its size limits allow it
     // and it has not committed that size yet. Toolkits commonly answer with
@@ -877,8 +855,6 @@ void WindowManager::applyTilingCell(Window *window, const base::Rect &cell)
     // clipped to the cell. No surface scaling and no centering bands.
     if (window->bounds() != cell)
         window->setBounds(cell);
-    if (window->hasTilingScale())
-        window->setTilingScale(1.0);
 }
 
 base::Size WindowManager::tilingRequestedContentSize(const Window *window) const
@@ -2108,7 +2084,7 @@ Window *WindowManager::frameAt(const base::PointF &location, FrameArea *area) co
             continue;
 
         WindowFrame *frame = window->frame();
-        const base::PointF local = window->hasTilingScale() ? tilingLocation(*window, location) : location;
+        const base::PointF local = location;
         const base::Point drawn = local.toPoint() - window->presentationOffset();
         if (!window->presentationOffset().isOrigin()) {
             if ((frame && frame->inputBounds().contains(drawn))
@@ -2154,15 +2130,15 @@ Window *WindowManager::resizeHandleAt(const base::PointF &location, bool touch, 
             continue;
 
         // Checked before the window's own area: the handles reach a pixel in.
-        // A tiled window drawn scaled down has no server resize handles.
-        const bool inPlace = window->presentationOffset().isOrigin() && !window->hasTilingScale();
+        // A window that is not drawn in place has no server resize handles.
+        const bool inPlace = window->presentationOffset().isOrigin();
         const ResizeEdge hit = inPlace ? serverResizeEdgeAt(*window, m_visualStyle, location, touch)
                                        : ResizeEdge::None;
         if (hit != ResizeEdge::None) {
             *edge = hit;
             return window;
         }
-        const base::PointF local = window->hasTilingScale() ? tilingLocation(*window, location) : location;
+        const base::PointF local = location;
         const base::Point drawn = local.toPoint() - window->presentationOffset();
         if (WindowFrame *frame = window->frame(); frame && frame->inputBounds().contains(drawn))
             return nullptr;
@@ -2180,7 +2156,7 @@ Window *WindowManager::drawnWindowAt(const base::PointF &location) const
         if (!window->isVisible())
             continue;
 
-        const base::PointF local = window->hasTilingScale() ? tilingLocation(*window, location) : location;
+        const base::PointF local = location;
         const base::Point drawn = local.toPoint() - window->presentationOffset();
         if (WindowFrame *frame = window->frame(); frame && frame->inputBounds().contains(drawn))
             return window;
@@ -2228,7 +2204,7 @@ bool WindowManager::onPointerMotion(input::Timestamp timestamp, const base::Poin
 
     if (Window *pressed = windowTrackingFramePress()) {
         setFrameHover(pressed);
-        const base::PointF local = pressed->hasTilingScale() ? tilingLocation(*pressed, location) : location;
+        const base::PointF local = location;
         return pressed->frame()->onPointerMotion(timestamp, local);
     }
 
@@ -2262,8 +2238,7 @@ bool WindowManager::onPointerMotion(input::Timestamp timestamp, const base::Poin
     }
 
     Window *window = frameAt(location);
-    const base::PointF frameLocation =
-            window && window->hasTilingScale() ? tilingLocation(*window, location) : location;
+    const base::PointF frameLocation = location;
     if (m_seat)
         m_seat->setCompositorCursorShape(window ? window->frame()->cursorShapeAt(frameLocation)
                                                 : input::CursorShape::Default);
@@ -2309,7 +2284,7 @@ bool WindowManager::handlePointerButton(input::Timestamp timestamp, const base::
         return pressed ? true : m_eventHandler->onPointerButtonReleased();
 
     if (Window *tracking = windowTrackingFramePress()) {
-        const base::PointF local = tracking->hasTilingScale() ? tilingLocation(*tracking, location) : location;
+        const base::PointF local = location;
         return tracking->frame()->onPointerButton(timestamp, local, pressed);
     }
 
@@ -2371,7 +2346,7 @@ bool WindowManager::handlePointerButton(input::Timestamp timestamp, const base::
         if (m_seat)
             m_seat->clearPointerFocus();
         setFrameHover(window);
-        const base::PointF local = window->hasTilingScale() ? tilingLocation(*window, location) : location;
+        const base::PointF local = location;
         window->frame()->onPointerButton(timestamp, local, true);
         return true;
     }

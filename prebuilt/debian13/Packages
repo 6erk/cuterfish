@@ -69,9 +69,9 @@ Priority: optional
 Description: Cutefish Wayland compositor (Cuterfish overlay, Spotlight included)
  The Cutefish Wayland compositor with the Cuterfish overlay: glass menu bar, Control Center, overview, tiling, dock, Launchpad, notifications, Spotlight, smooth window moves and the login handover.
 Filename: cutefish-compositor_1.0.0_amd64.deb
-Size: 4679860
-MD5sum: 367a05e013381d32ada6a1c91411a1bc
-SHA256: 5071a6215e79ba743323909d14a5254fba483ad72944fe49b8b5d01ea7f079e8
+Size: 4680752
+MD5sum: 6015d2604f991157f8bbec856cef3202
+SHA256: a68baac0e2e8f7ac0c1d36b6f4fdc746446a675166ed633b16c439f2040091d7
 
 Package: cutefish-core
 Version: 1.0.0

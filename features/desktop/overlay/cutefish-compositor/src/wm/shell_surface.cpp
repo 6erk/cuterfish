@@ -774,8 +774,7 @@ void ShellSurface::configure()
 
     if (m_window) {
         // Zero lets the client pick its own size, as at the initial configure.
-        // A tiled window is asked for the content size of its cell, even while
-        // it is drawn fitted at whatever size the client chose for itself.
+        // A tiled window is asked for the content size of its cell.
         const bool tiledCell = !m_tilingContentSize.isEmpty() && m_window->state()->isNormal();
         base::Size requested = m_window->contentBounds().size();
         if (tiledCell)

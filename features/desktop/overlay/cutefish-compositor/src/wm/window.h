@@ -229,18 +229,6 @@ public:
     void setPresentationScale(double scale, const base::PointF &anchor, bool animate);
     void setPresentationScale(const base::SizeF &scale, const base::PointF &anchor, bool animate);
 
-    // The tiler draws this window fitted into its cell. The scale is the same
-    // on both axes (a client that keeps its own size is never stretched on one
-    // axis); 1 on both axes for every other window. Input follows the same
-    // scale.
-    base::SizeF tilingScale() const { return m_tilingScale; }
-    bool hasTilingScale() const
-    {
-        return m_tilingScale.width() != 1.0 || m_tilingScale.height() != 1.0;
-    }
-    void setTilingScale(const base::SizeF &scale);
-    void setTilingScale(double scale) { setTilingScale(base::SizeF(scale, scale)); }
-
     // The shell surface of a Wayland client, for a tiled configure.
     ShellSurface *shellSurface() const { return m_shellSurface; }
     void setShellSurface(ShellSurface *shell) { m_shellSurface = shell; }
@@ -385,7 +373,6 @@ private:
     base::Rect m_surfaceTargetBounds;
     base::Point m_presentationOffset;
     base::Point m_presentationOffsetTarget;
-    base::SizeF m_tilingScale {1, 1};
     ShellSurface *m_shellSurface = nullptr;
     bool m_presentationHidden = false;
     Insets m_clientExteriorInsets;

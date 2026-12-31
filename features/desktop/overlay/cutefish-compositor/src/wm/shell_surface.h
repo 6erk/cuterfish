@@ -168,7 +168,7 @@ public:
 
     // The content size the tiler asks for. While set (and the window is
     // normal), every configure carries this size instead of the window bounds,
-    // so a window fitted into a cell is never resized back to its cell.
+    // so a tiled window keeps the cell size instead of its own bounds.
     // Empty clears it and configures the window's own size again.
     void setTilingContentSize(const base::Size &size);
     // Sends the tiled size again even when it did not change, for a client
