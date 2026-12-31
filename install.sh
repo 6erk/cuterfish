@@ -185,8 +185,9 @@ if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]]; then
     esac
 fi
 
-# Debian 13 (trixie) x86_64 uses the pre-built packages by default; nothing is
-# compiled. --from-source keeps the source build, other systems always build.
+# Debian 13 (trixie) and Cutefish x86_64 use the pre-built packages by
+# default; nothing is compiled. --from-source keeps the source build, other
+# systems always build.
 if (( ! CUTERFISH_FROM_SOURCE )) && is_debian13 && [[ $(uname -m) == x86_64 ]]; then
     CUTERFISH_PREBUILT=1
 fi

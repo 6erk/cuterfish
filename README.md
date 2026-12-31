@@ -55,7 +55,7 @@ Log out and back in (or reboot) after an install, so the desktop, the theme and 
 
 ### Debian 13 pre-built packages
 
-On **Debian 13 (trixie, x86_64)** the installer uses pre-built packages from the project release and installs them with `apt`. Nothing is compiled from source: the desktop, compositor with Spotlight, Settings, Files, Terminal, the Cutefish apps, Aeri and Drop are all installed as packages. Other distributions (or a manual source install) build Cutefish 1.0 from source with the same installer.
+On **Debian 13 (trixie, x86_64)** and on **Cutefish** (built on Debian 13) the installer uses pre-built packages from the project release and installs them with `apt`. Nothing is compiled from source: the desktop, compositor with Spotlight, Settings, Files, Terminal, the Cutefish apps, Aeri and Drop are all installed as packages. Other distributions (or a manual source install) build Cutefish 1.0 from source with the same installer.
 
 ## Features
 
@@ -166,7 +166,7 @@ Spotlight lives in the compositor's sources under `src/shell/spotlight/` and is 
 ### Apps
 
 - **Aeri** - source at [6erk/cutefish-aeri](https://github.com/6erk/cutefish-aeri), a fork of ytm-rs. On Debian 13 the feature (`aeri`) installs the pre-built package. On other systems it uses a local checkout (`../cutefish-aeri` or `$CUTEFISH_AERI_SRC`) or clones the repository, builds with `cargo build --release` and installs `/usr/local/bin/cutefish-aeri` with its menu entry and icon.
-- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `./install.sh --features drop`. On Debian 13 the feature installs the pre-built `cutefish-drop` package. On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the Flutter Linux release bundle with Flutter 3.41.9 and Rust, and installs `/usr/lib/cutefish-drop`, `/usr/bin/cutefish-drop`, the menu entry and the icon.
+- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `./install.sh --features drop`, or on its own with `bash features/drop/install.sh`. On Debian 13 and Cutefish the feature installs the pre-built `cutefish-drop` package. On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the Flutter Linux release bundle with Flutter 3.41.9 and Rust, and installs `/usr/lib/cutefish-drop`, `/usr/bin/cutefish-drop`, the menu entry and the icon.
 
 ### Keyboard shortcuts
 

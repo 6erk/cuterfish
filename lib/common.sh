@@ -227,9 +227,9 @@ feature_dry_run() {
 
 # The packages are built ahead of time for Debian 13 (trixie) x86_64 and
 # shipped inside the Cuterfish 1.0.0 release archive under prebuilt/debian13.
-# On that system the installer uses them instead of compiling the Cutefish
-# projects and Aeri. Everywhere else (or with --from-source) it builds from
-# source as before.
+# On that system (and on Cutefish, which is built on Debian 13) the installer
+# uses them instead of compiling the Cutefish projects and Aeri. Everywhere
+# else (or with --from-source) it builds from source as before.
 CUTERFISH_RELEASE_URL=${CUTERFISH_RELEASE_URL:-https://github.com/6erk/cuterfish/releases/download/v1.0.0/cuterfish-1.0.0.tar.gz}
 PREBUILT_FULL_PKGS=(
     cutefish-toolkit cutefish-framework cutefish-qt-plugins cutefish-icons
@@ -244,11 +244,29 @@ PREBUILT_MINIMAL_PKGS=(
     cutefish-settings cutefish-compositor
 )
 
+# True on Debian 13 (trixie) and on Cutefish, which is built on Debian 13.
+# Cutefish reports ID=cutefish, ID_LIKE=debian and VERSION_CODENAME=trixie.
 is_debian13() {
     [[ -r /etc/os-release ]] || return 1
     # shellcheck disable=SC1091
-    ( . /etc/os-release; [[ ${ID:-} == debian && ${VERSION_ID:-} == 13 ]]
-)
+    (
+        . /etc/os-release
+        if [[ ${ID:-} == debian ]]; then
+            [[ ${VERSION_ID:-} == 13 ]]
+            exit
+        fi
+        case " ${ID_LIKE:-} " in
+            *" debian "*) ;;
+            *) exit 1 ;;
+        esac
+        [[ ${VERSION_CODENAME:-} == trixie ]] && exit 0
+        base=
+        [[ -r /etc/debian_version ]] && read -r base < /etc/debian_version
+        case $base in
+            13|13.*|trixie*) exit 0 ;;
+        esac
+        exit 1
+    )
 }
 
 prebuilt_enabled() {
