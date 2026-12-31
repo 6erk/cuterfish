@@ -48,7 +48,7 @@ strip_drop_libraries() {
 
 # Debian 13 x86_64: install the pre-built cutefish-drop package (no Flutter build).
 if prebuilt_enabled; then
-    prebuilt_dir=$(prebuilt_ensure)
+    prebuilt_dir=$(prebuilt_ensure drop)
     init_root
     prebuilt_install "$prebuilt_dir" drop
     [[ -x /usr/bin/cutefish-drop ]] || die "The cutefish-drop package did not install /usr/bin/cutefish-drop."

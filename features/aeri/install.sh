@@ -22,7 +22,7 @@ source "$CUTERFISH_ROOT/lib/common.sh"
 
 # Debian 13 x86_64: install the pre-built cutefish-aeri package (no cargo build).
 if prebuilt_enabled; then
-    prebuilt_dir=$(prebuilt_ensure)
+    prebuilt_dir=$(prebuilt_ensure aeri)
     init_root
     prebuilt_install "$prebuilt_dir" aeri
     [[ -x /usr/bin/cutefish-aeri ]] || die "The cutefish-aeri package did not install /usr/bin/cutefish-aeri."

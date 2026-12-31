@@ -85,7 +85,7 @@ APT_RUNTIME_PKGS=(
 # Debian 13 x86_64: install the pre-built packages from the release instead of
 # building the Cutefish projects. Nothing is cloned or compiled here.
 if prebuilt_enabled; then
-    prebuilt_dir=$(prebuilt_ensure)
+    prebuilt_dir=$(prebuilt_ensure "$MODE")
     init_root
     prebuilt_install "$prebuilt_dir" "$MODE"
     if (( INSTALL_DEPS )); then

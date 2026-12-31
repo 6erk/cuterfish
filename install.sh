@@ -412,12 +412,19 @@ CUTERFISH_INSTALL_GREETER=0
 export CUTERFISH_INSTALL_GREETER
 
 # Resolve (and if needed download) the pre-built Debian 13 packages before
-# the plan, so every feature script gets the same folder.
-if (( CUTERFISH_PREBUILT )) && [[ " ${SELECTED_ORDER[*]} " == *" desktop "* || \
-      " ${SELECTED_ORDER[*]} " == *" spotlight "* || " ${SELECTED_ORDER[*]} " == *" aeri "* || \
-      " ${SELECTED_ORDER[*]} " == *" drop "* ]]; then
-    if (( ! CUTERFISH_DRY_RUN )); then
-        CUTERFISH_PREBUILT_DIR=$(prebuilt_ensure) || exit 1
+# the plan, so every feature script gets the same folder. Only the package
+# sets of the selected features are downloaded.
+if (( CUTERFISH_PREBUILT )); then
+    prebuilt_modes=()
+    for id in "${SELECTED_ORDER[@]}"; do
+        case $id in
+            desktop) prebuilt_modes+=("$CUTERFISH_MODE") ;;
+            aeri)    prebuilt_modes+=(aeri) ;;
+            drop)    prebuilt_modes+=(drop) ;;
+        esac
+    done
+    if (( ${#prebuilt_modes[@]} > 0 && ! CUTERFISH_DRY_RUN )); then
+        CUTERFISH_PREBUILT_DIR=$(prebuilt_ensure "${prebuilt_modes[@]}") || exit 1
         export CUTERFISH_PREBUILT_DIR
     fi
 fi

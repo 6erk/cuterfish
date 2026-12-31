@@ -230,7 +230,7 @@ feature_dry_run() {
 # On that system (and on Cutefish, which is built on Debian 13) the installer
 # uses them instead of compiling the Cutefish projects and Aeri. Everywhere
 # else (or with --from-source) it builds from source as before.
-CUTERFISH_RELEASE_URL=${CUTERFISH_RELEASE_URL:-https://github.com/6erk/cuterfish/releases/download/v1.0.0/cuterfish-1.0.0.tar.gz}
+CUTERFISH_PREBUILT_URL=${CUTERFISH_PREBUILT_URL:-https://raw.githubusercontent.com/6erk/cuterfish/main/prebuilt/debian13}
 PREBUILT_FULL_PKGS=(
     cutefish-toolkit cutefish-framework cutefish-qt-plugins cutefish-icons
     cutefish-wallpapers cutefish-core cutefish-filemanager cutefish-terminal
@@ -274,6 +274,17 @@ prebuilt_enabled() {
     [[ $(uname -m) == x86_64 ]]
 }
 
+# The package names of one pre-built set: full, minimal, aeri or drop.
+prebuilt_pkgs() {
+    case $1 in
+        full)    printf '%s\n' "${PREBUILT_FULL_PKGS[@]}" ;;
+        minimal) printf '%s\n' "${PREBUILT_MINIMAL_PKGS[@]}" ;;
+        aeri)    printf '%s\n' cutefish-aeri ;;
+        drop)    printf '%s\n' cutefish-drop ;;
+        *)       die "Unknown pre-built package set: $1" ;;
+    esac
+}
+
 # Where the pre-built packages are: --prebuilt-dir, a prebuilt/debian13 folder
 # next to the installer (release archive), or the cached download.
 prebuilt_default_dir() {
@@ -288,55 +299,72 @@ prebuilt_default_dir() {
     printf '%s\n' "$CUTERFISH_WORKDIR/prebuilt/debian13"
 }
 
-# Prints the directory with the .deb files, downloading the Cuterfish 1.0.0
-# release archive when the package folder is not there yet.
+# Prints the directory with the .deb files. Only the package files for the
+# given package sets that are not there yet are downloaded.
 prebuilt_ensure() {
-    local dir tarball tmp
+    local dir sums file base name hash actual line mode
+    local -a modes=("$@") pkgs=() missing=()
+    (( ${#modes[@]} > 0 )) || modes=(full minimal aeri drop)
     dir=$(prebuilt_default_dir)
-    if [[ -f $dir/SHA256SUMS ]]; then
+    if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]]; then
+        [[ -f $dir/SHA256SUMS ]] || die "No pre-built package index in $dir (SHA256SUMS is missing)."
         printf '%s\n' "$dir"
         return 0
     fi
-    if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]]; then
-        die "No pre-built package index in $dir (SHA256SUMS is missing)."
-    fi
     command -v curl >/dev/null 2>&1 || die "curl is needed to download the pre-built Debian 13 packages."
-    command -v tar >/dev/null 2>&1 || die "tar is needed to unpack the pre-built Debian 13 packages."
-    info "Downloading the pre-built Debian 13 packages from the Cuterfish 1.0.0 release"
-    mkdir -p "$(dirname "$dir")" || die "Cannot create $dir"
-    tarball="$CUTERFISH_WORKDIR/cuterfish-1.0.0.tar.gz"
-    retry curl -fL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$tarball.part" "$CUTERFISH_RELEASE_URL" || \
-        die "Could not download $CUTERFISH_RELEASE_URL"
-    mv -f "$tarball.part" "$tarball"
-    tmp=$(mktemp -d)
-    if ! tar --no-same-owner -xzf "$tarball" -C "$tmp" ./prebuilt/debian13 2>/dev/null && \
-       ! tar --no-same-owner -xzf "$tarball" -C "$tmp" prebuilt/debian13 2>/dev/null; then
-        rm -rf "$tmp"
-        die "The release archive has no prebuilt/debian13 folder."
+    sums="$dir/SHA256SUMS"
+    if [[ ! -f $sums ]]; then
+        mkdir -p "$dir" || die "Cannot create $dir"
+        info "Downloading the pre-built package index" >&2
+        retry curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$sums.part" "$CUTERFISH_PREBUILT_URL/SHA256SUMS" || {
+            rm -f "$sums.part"
+            die "Could not download $CUTERFISH_PREBUILT_URL/SHA256SUMS"
+        }
+        mv -f "$sums.part" "$sums"
     fi
-    rm -rf "$dir"
-    mkdir -p "$(dirname "$dir")"
-    if [[ -d $tmp/prebuilt/debian13 ]]; then
-        mv "$tmp/prebuilt/debian13" "$dir"
-    elif [[ -d $tmp/./prebuilt/debian13 ]]; then
-        mv "$tmp/./prebuilt/debian13" "$dir"
+    for mode in "${modes[@]}"; do
+        while IFS= read -r base; do
+            [[ " ${pkgs[*]:-} " == *" $base "* ]] && continue
+            pkgs+=("$base")
+        done < <(prebuilt_pkgs "$mode")
+    done
+    for base in "${pkgs[@]}"; do
+        while IFS= read -r line; do
+            name=${line#*  }
+            [[ $name == "${base}_"*_amd64.deb ]] || continue
+            [[ -f $dir/$name ]] || missing+=("$name")
+        done < "$sums"
+    done
+    if (( ${#missing[@]} == 0 )); then
+        printf '%s\n' "$dir"
+        return 0
     fi
-    rm -rf "$tmp"
-    [[ -f $dir/SHA256SUMS ]] || die "The pre-built package index is missing after unpacking."
+    command -v sha256sum >/dev/null 2>&1 || die "sha256sum is needed to check the pre-built Debian 13 packages."
+    info "Downloading ${#missing[@]} pre-built Debian 13 package(s) for: ${modes[*]}" >&2
+    for file in "${missing[@]}"; do
+        line=$(awk -v n="$file" '$2 == n { print; exit }' "$sums")
+        [[ -n $line ]] || die "No checksum for $file in $sums."
+        hash=${line%% *}
+        retry curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$dir/$file.part" "$CUTERFISH_PREBUILT_URL/$file" || {
+            rm -f "$dir/$file.part"
+            die "Could not download $CUTERFISH_PREBUILT_URL/$file"
+        }
+        actual=$(sha256sum "$dir/$file.part" | cut -d' ' -f1)
+        if [[ $actual != "$hash" ]]; then
+            rm -f "$dir/$file.part"
+            die "Checksum mismatch for $file"
+        fi
+        mv -f "$dir/$file.part" "$dir/$file"
+        info "Fetched $file" >&2
+    done
     printf '%s\n' "$dir"
 }
 
-# Lists the .deb paths for a package set: full, minimal or aeri.
+# Lists the .deb paths for a package set: full, minimal, aeri or drop.
 prebuilt_debs() {
     local dir=$1 mode=$2 base f
     local -a pkgs=() out=()
-    case $mode in
-        full)    pkgs=("${PREBUILT_FULL_PKGS[@]}") ;;
-        minimal) pkgs=("${PREBUILT_MINIMAL_PKGS[@]}") ;;
-        aeri)    pkgs=(cutefish-aeri) ;;
-        drop)    pkgs=(cutefish-drop) ;;
-        *)       die "Unknown pre-built package set: $mode" ;;
-    esac
+    mapfile -t pkgs < <(prebuilt_pkgs "$mode")
     for base in "${pkgs[@]}"; do
         for f in "$dir/${base}_"*_amd64.deb; do
             [[ -f $f ]] && out+=("$f")

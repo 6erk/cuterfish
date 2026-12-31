@@ -55,7 +55,7 @@ Log out and back in (or reboot) after an install, so the desktop, the theme and 
 
 ### Debian 13 pre-built packages
 
-On **Debian 13 (trixie, x86_64)** and on **Cutefish** (built on Debian 13) the installer uses pre-built packages from the project release and installs them with `apt`. Nothing is compiled from source: the desktop, compositor with Spotlight, Settings, Files, Terminal, the Cutefish apps, Aeri and Drop are all installed as packages. Other distributions (or a manual source install) build Cutefish 1.0 from source with the same installer.
+On **Debian 13 (trixie, x86_64)** and on **Cutefish** (built on Debian 13) the installer uses pre-built packages from the project release and installs them with `apt`. It downloads only the packages for the selected features. Nothing is compiled from source: the desktop, compositor with Spotlight, Settings, Files, Terminal, the Cutefish apps, Aeri and Drop are all installed as packages. Other distributions (or a manual source install) build Cutefish 1.0 from source with the same installer.
 
 ## Features
 

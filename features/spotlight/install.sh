@@ -26,7 +26,7 @@ if prebuilt_enabled; then
         info "Press Meta+Space after the next login, or call org.cutefish.Spotlight."
         exit 0
     fi
-    prebuilt_dir=$(prebuilt_ensure)
+    prebuilt_dir=$(prebuilt_ensure full)
     init_root
     prebuilt_install "$prebuilt_dir" full
     info "Spotlight installed with the pre-built cutefish-compositor package: press Meta+Space after the next login."
