@@ -16,8 +16,17 @@
 set -Eeuo pipefail
 FEATURE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 CUTERFISH_ROOT=$(cd "$FEATURE_DIR/../.." && pwd -P)
+_prebuilt_given=${CUTERFISH_PREBUILT:+1}
 # shellcheck source=../../lib/common.sh
 source "$CUTERFISH_ROOT/lib/common.sh"
+
+# Run on its own on Debian 13 x86_64: use the pre-built package like the
+# library manager does. CUTERFISH_PREBUILT=0 or --from-source still builds
+# from source.
+if [[ -z $_prebuilt_given && ${CUTERFISH_FROM_SOURCE:-0} != 1 ]] && \
+   is_debian13 && [[ $(uname -m) == x86_64 ]]; then
+    CUTERFISH_PREBUILT=1
+fi
 
 (( CUTERFISH_DRY_RUN )) && { info "dry run: would install Drop (/usr/lib/cutefish-drop, /usr/bin/cutefish-drop)"; exit 0; }
 
