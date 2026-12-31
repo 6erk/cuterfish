@@ -670,22 +670,24 @@ void NotificationCard::startFileDrag()
 
     const std::string &first = files.front();
     const std::string mime = base::mime::typeForFileName(std::filesystem::path(first).filename().string());
+    const bool image = mime.starts_with("image/");
     ui::DragSource source;
-    // Drop and other file targets take the files as URIs. A single file also
+    // Drop and other file targets take the files as URIs. A single image also
     // offers its own type, as image/png did for screenshots, for targets that
-    // only understand file data.
+    // only understand image data. Other files are not read into memory for a
+    // byte fallback: a recording can be very large.
     source.mimeTypes.push_back("text/uri-list");
-    if (files.size() == 1 && !mime.empty() && mime != "text/uri-list")
+    if (files.size() == 1 && image && mime != "text/uri-list")
         source.mimeTypes.push_back(mime);
     source.actions = ui::CopyAction;
-    source.data = [files, mime](const std::string &mimeType) -> std::string {
+    source.data = [files, mime, image](const std::string &mimeType) -> std::string {
         if (mimeType == "text/uri-list") {
             std::string list;
             for (const std::string &file : files)
                 list += base::url::fromLocalFile(file) + "\r\n";
             return list;
         }
-        if (files.size() == 1 && mimeType == mime) {
+        if (files.size() == 1 && image && mimeType == mime) {
             if (const auto bytes = base::file::read(files.front()))
                 return *bytes;
         }
