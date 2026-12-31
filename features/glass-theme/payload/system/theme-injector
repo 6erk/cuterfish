@@ -900,8 +900,28 @@ class Injector:
         lines = old.splitlines(keepends=True)
         kept = [line for line in lines if not pattern.match(line.rstrip("\r\n"))]
         new = "".join(kept)
-        if new != old:
-            self.write(prefs, new)
+        if new == old:
+            return
+        if self.dry_run:
+            log(f"would remove stale ui.systemUsesDarkTheme from {prefs}")
+            self.changed.append(str(prefs))
+            return
+        # prefs.js is the user's live Firefox profile, not a managed theme
+        # asset: rewrite it atomically without a theme-injector backup or
+        # manifest entry.  --restore must never copy an old prefs.js back and
+        # overwrite the user's newer Firefox preferences.
+        fd, tmp = tempfile.mkstemp(prefix=f".{prefs.name}.", dir=str(prefs.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+                handle.write(new)
+            os.chmod(tmp, stat.S_IMODE(prefs.stat().st_mode))
+            self._chown(tmp)
+            os.replace(tmp, prefs)
+            self._chown(prefs)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        self.changed.append(str(prefs))
 
     @staticmethod
     def replace_block(text, start, end, block):
