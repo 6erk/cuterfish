@@ -68,12 +68,38 @@ GIT_USER_NAME=${GIT_USER_NAME:-}
 
 [[ $MODE == full || $MODE == minimal ]] || die "Unknown mode: $MODE (use full or minimal)."
 
+# Desktop runtime packages. The pre-built .deb files list linked libraries in
+# their Depends, but these session services and tools (portals, gsettings/dconf,
+# NetworkManager, PipeWire, keyring and so on) are not linked libraries.
+APT_RUNTIME_PKGS=(
+    seatd accountsservice polkitd gsettings-desktop-schemas dconf-cli libglib2.0-bin
+    xdg-user-dirs xdg-utils jq
+    network-manager bluez upower power-profiles-daemon udisks2
+    fuse3 pipewire pipewire-pulse wireplumber gnome-keyring
+    xdg-desktop-portal xdg-desktop-portal-gtk
+    adwaita-icon-theme desktop-file-utils hicolor-icon-theme shared-mime-info
+    gvfs gvfs-backends
+    e2fsprogs exfatprogs dosfstools ntfs-3g btrfs-progs xfsprogs
+)
+
 # Debian 13 x86_64: install the pre-built packages from the release instead of
 # building the Cutefish projects. Nothing is cloned or compiled here.
 if prebuilt_enabled; then
     prebuilt_dir=$(prebuilt_ensure)
     init_root
     prebuilt_install "$prebuilt_dir" "$MODE"
+    if (( INSTALL_DEPS )); then
+        info "Installing desktop runtime packages with apt-get."
+        as_root env DEBIAN_FRONTEND=noninteractive apt-get update -qq || \
+            warn "apt-get update failed; trying the package lists that are already present."
+        if ! as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${APT_RUNTIME_PKGS[@]}"; then
+            warn "Installing the whole runtime package set failed; trying each package alone."
+            for pkg in "${APT_RUNTIME_PKGS[@]}"; do
+                as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$pkg" || \
+                    warn "Package not available on this system: $pkg"
+            done
+        fi
+    fi
     for file in \
         /usr/bin/cutefish-compositor \
         /usr/bin/cutefish-session \
@@ -206,16 +232,6 @@ APT_BUILD_PKGS=(
     libinput-dev libseat-dev libpam0g-dev
     libarchive-dev libfuse3-dev libmtp-dev libsmbclient-dev libssh-dev libzip-dev libcurl4-openssl-dev
     libxcursor-dev libcrypt-dev libpcre2-dev gtk-update-icon-cache
-)
-APT_RUNTIME_PKGS=(
-    seatd accountsservice polkitd gsettings-desktop-schemas dconf-cli libglib2.0-bin
-    xdg-user-dirs xdg-utils jq
-    network-manager bluez upower power-profiles-daemon udisks2
-    fuse3 pipewire pipewire-pulse wireplumber gnome-keyring
-    xdg-desktop-portal xdg-desktop-portal-gtk
-    adwaita-icon-theme desktop-file-utils hicolor-icon-theme shared-mime-info
-    gvfs gvfs-backends
-    e2fsprogs exfatprogs dosfstools ntfs-3g btrfs-progs xfsprogs
 )
 DNF_BUILD_PKGS=(
     gcc-c++ git cmake ninja-build clang pkgconf-pkg-config python3 gettext curl minisign

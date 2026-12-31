@@ -42,7 +42,8 @@ void SnapDragController::begin(Window *window, const base::PointF &start)
 {
     m_window = window;
     m_snapType = SnapType::None;
-    m_canSnapToMaximize = window && isBelowTopEdge(start);
+    m_tiledDrag = window && m_manager->isTiledWindow(window) && m_manager->beginTilingDrag(window);
+    m_canSnapToMaximize = !m_tiledDrag && window && isBelowTopEdge(start);
     m_dwellLocation.reset();
     stopDwell();
 }
@@ -94,6 +95,13 @@ void SnapDragController::update(const base::PointF &location)
 {
     if (!m_window)
         return;
+    if (m_tiledDrag) {
+        // Dragging a tiled window reorders the grid live, including the four
+        // corner cells; the old half-screen edge snap cannot place quarters.
+        m_snapType = SnapType::None;
+        showPreview(m_manager->updateTilingDragPreview(m_window, location));
+        return;
+    }
 
     if (!m_canSnapToMaximize)
         m_canSnapToMaximize = isBelowTopEdge(location);
@@ -128,6 +136,7 @@ SnapType SnapDragController::end()
     clearPreview();
     m_window = nullptr;
     m_snapType = SnapType::None;
+    m_tiledDrag = false;
     return type;
 }
 
@@ -146,14 +155,18 @@ void SnapDragController::updatePreview()
         clearPreview();
         return;
     }
+    showPreview(snapBounds(m_snapType, m_manager->workAreaFor(m_window)));
+}
 
-    // A tiled window previews the tile it will get once the grid reshapes.
-    const base::Rect bounds = m_manager->isTiledWindow(m_window)
-            ? m_manager->tilingSnapPreview(m_window, m_snapType)
-            : snapBounds(m_snapType, m_manager->workAreaFor(m_window));
+void SnapDragController::showPreview(const base::Rect &bounds)
+{
+    if (bounds.isEmpty() || !m_window) {
+        clearPreview();
+        return;
+    }
     scene::Node *container =
             m_manager->compositor() ? m_manager->compositor()->surfaceContainer() : nullptr;
-    if (bounds.isEmpty() || !container) {
+    if (!container) {
         clearPreview();
         return;
     }

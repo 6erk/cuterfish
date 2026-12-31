@@ -16,6 +16,7 @@
 #include "input/input_manager.h"
 #include "scene/surface_node.h"
 #include "scene/window_animation.h"
+#include "wm/shell_surface.h"
 #include "wm/window.h"
 #include "wm/window_frame.h"
 #include "wm/window_manager.h"
@@ -71,6 +72,11 @@ Value describe(const wm::Window *window)
             {"active", window->isActive()},
             {"decorated", window->isDecorated()},
             {"dragPreview", window->isDragPreview()},
+            {"resizable", window->isResizable()},
+            {"tilingFloating", window->isTilingFloating()},
+            {"modal", window->isModal()},
+            {"transient", window->transientParent() != nullptr},
+            {"dialog", window->shellSurface() && window->shellSurface()->hasDialogObject()},
             {"bounds", rectArray(window->bounds())},
             {"contentBounds", rectArray(window->contentBounds())},
             {"minimizedGeometry", rectArray(window->minimizedGeometry())},

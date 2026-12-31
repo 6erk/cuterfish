@@ -134,7 +134,7 @@ ShortcutsModel::~ShortcutsModel()
 
 std::vector<std::string> ShortcutsModel::categories()
 {
-    return {kGeneral, kWindows};
+    return {kGeneral, kWindows, kDesks, kScreenshots, kSystem};
 }
 
 std::string ShortcutsModel::customCategory()

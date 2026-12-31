@@ -62,6 +62,23 @@ install_preview_deps() {
     esac
 }
 
+install_theme_deps() {
+    (( INSTALL_DEPS )) || return 0
+    info "Installing the Qt Quick Effects module for the login screen theme"
+    case $PKG in
+        pacman) pkg_install qt6-declarative || \
+            warn "Install qt6-declarative: the Cutefish login theme needs QtQuick.Effects." ;;
+        apt-get) pkg_install qml6-module-qtquick-effects || \
+            warn "Install qml6-module-qtquick-effects: the Cutefish login theme needs QtQuick.Effects." ;;
+        dnf) pkg_install qt6-qtdeclarative || \
+            warn "Install qt6-qtdeclarative: the Cutefish login theme needs QtQuick.Effects." ;;
+        zypper) pkg_install qt6-declarative-imports || \
+            warn "Install qt6-declarative-imports: the Cutefish login theme needs QtQuick.Effects." ;;
+        *) warn "Install the Qt 6 QtQuick.Effects QML module: the Cutefish login theme needs it." ;;
+    esac
+    return 0
+}
+
 install_sddm() {
     command -v sddm-greeter-qt6 >/dev/null 2>&1 && command -v sddm >/dev/null 2>&1 && return 0
     if (( ! INSTALL_DEPS )); then
@@ -139,17 +156,28 @@ EOF
         fi
     fi
 
-    # SDDM's X11 greeter runs `sddm-greeter`. On some distros that name is a
-    # Qt5 build whose optional Qt5 libraries are not installed, while the Qt6
-    # greeter the theme needs is `sddm-greeter-qt6`. Point the name at the Qt6
-    # greeter when the default one cannot load its libraries.
-    if [[ -x /usr/bin/sddm-greeter-qt6 ]] && [[ -e /usr/bin/sddm-greeter || -L /usr/bin/sddm-greeter ]] \
-        && ldd /usr/bin/sddm-greeter 2>/dev/null | grep -q 'not found'; then
-        as_root install -d -m 755 /usr/local/share/cutefish-greeter
-        if [[ ! -e /usr/local/share/cutefish-greeter/sddm-greeter.qt5 ]]; then
-            as_root cp -p /usr/bin/sddm-greeter /usr/local/share/cutefish-greeter/sddm-greeter.qt5
+    # SDDM's X11 greeter runs `sddm-greeter`. Debian 13 ships only the Qt6
+    # greeter as `sddm-greeter-qt6`, and on some distros `sddm-greeter` is a
+    # Qt5 build whose optional Qt5 libraries are not installed. Point
+    # `sddm-greeter` at the Qt6 greeter when it is missing or cannot load its
+    # libraries; a working `sddm-greeter` stays untouched.
+    if [[ -x /usr/bin/sddm-greeter-qt6 ]]; then
+        local link_greeter=0
+        if [[ ! -e /usr/bin/sddm-greeter && ! -L /usr/bin/sddm-greeter ]]; then
+            link_greeter=1
+        elif [[ -e /usr/bin/sddm-greeter ]] \
+            && ldd /usr/bin/sddm-greeter 2>/dev/null | grep -q 'not found'; then
+            link_greeter=1
         fi
-        as_root ln -sfn /usr/bin/sddm-greeter-qt6 /usr/bin/sddm-greeter
+        if (( link_greeter )); then
+            if [[ -f /usr/bin/sddm-greeter && ! -L /usr/bin/sddm-greeter ]]; then
+                as_root install -d -m 755 /usr/local/share/cutefish-greeter
+                if [[ ! -e /usr/local/share/cutefish-greeter/sddm-greeter.qt5 ]]; then
+                    as_root cp -p /usr/bin/sddm-greeter /usr/local/share/cutefish-greeter/sddm-greeter.qt5
+                fi
+            fi
+            as_root ln -sfn /usr/bin/sddm-greeter-qt6 /usr/bin/sddm-greeter
+        fi
     fi
 
     as_root install -d -m 755 /etc/sddm.conf.d
@@ -188,6 +216,7 @@ EOF
 }
 
 install_preview_deps || true
+install_theme_deps || true
 if install_sddm && install_theme; then
     # The SDDM login screen is the login screen now; the old marker that kept
     # Cutefish's own greeter in the compositor is no longer needed.

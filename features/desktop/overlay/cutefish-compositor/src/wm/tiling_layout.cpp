@@ -32,6 +32,38 @@ TilingLayout::~TilingLayout() = default;
 TilingLayout::TilingLayout(TilingLayout&&) noexcept = default;
 TilingLayout& TilingLayout::operator=(TilingLayout&&) noexcept = default;
 
+std::unique_ptr<TilingLayout::Node> TilingLayout::cloneNode(const Node* node)
+{
+    if (!node)
+        return nullptr;
+    auto copy = std::make_unique<Node>();
+    copy->leaf = node->leaf;
+    copy->equal = node->equal;
+    copy->units = node->units;
+    copy->windowId = node->windowId;
+    copy->horizontal = node->horizontal;
+    copy->ratio = node->ratio;
+    copy->splitId = node->splitId;
+    copy->first = cloneNode(node->first.get());
+    copy->second = cloneNode(node->second.get());
+    return copy;
+}
+
+TilingLayout::TilingLayout(const TilingLayout& other)
+    : m_root(cloneNode(other.m_root.get()))
+    , m_nextSplitId(other.m_nextSplitId)
+{
+}
+
+TilingLayout& TilingLayout::operator=(const TilingLayout& other)
+{
+    if (this == &other)
+        return *this;
+    m_root = cloneNode(other.m_root.get());
+    m_nextSplitId = other.m_nextSplitId;
+    return *this;
+}
+
 std::unique_ptr<TilingLayout::Node> TilingLayout::makeLeaf(uint64_t windowId)
 {
     auto node = std::make_unique<Node>();
@@ -224,6 +256,34 @@ bool TilingLayout::containsId(const Node& node, uint64_t windowId)
     if (node.leaf)
         return node.windowId == windowId;
     return containsId(*node.first, windowId) || containsId(*node.second, windowId);
+}
+
+bool TilingLayout::assignIds(Node& node, const std::vector<uint64_t>& order, size_t& index)
+{
+    if (node.leaf) {
+        if (index >= order.size())
+            return false;
+        node.windowId = order[index++];
+        return true;
+    }
+    return assignIds(*node.first, order, index) && assignIds(*node.second, order, index);
+}
+
+bool TilingLayout::reorder(const std::vector<uint64_t>& order)
+{
+    if (!m_root)
+        return false;
+    const std::vector<uint64_t> current = ids();
+    if (order.size() != current.size())
+        return false;
+    std::vector<uint64_t> a = current;
+    std::vector<uint64_t> b = order;
+    std::sort(a.begin(), a.end());
+    std::sort(b.begin(), b.end());
+    if (a != b)
+        return false;
+    size_t index = 0;
+    return assignIds(*m_root, order, index) && index == order.size();
 }
 
 const TilingLayout::Node* TilingLayout::findLeaf(const Node& node, uint64_t windowId)

@@ -103,6 +103,8 @@ struct WindowInit {
     // Cascades from the application's most recent window instead of centering.
     bool positionManaged = false;
     bool modal = false;
+    // The client created an xdg_dialog_v1 object for this toplevel.
+    bool dialog = false;
     // Empty means outputForNewWindow().
     base::Rect output;
     std::function<void()> closeCallback;
@@ -292,6 +294,16 @@ public:
     };
     TilingDropTarget tilingDropTargetAt(const base::PointF &location, uint64_t draggedId) const;
     bool dropTiledWindow(Window *dragged, const TilingDropTarget &target);
+
+    // Live drag of a tiled window, like dragging tiles in the Control Center:
+    // the window over the pointer takes the dragged window's place, the other
+    // windows reflow at once, and the preview shows the landing cell. The new
+    // layout is saved on drop; a cancel restores the layout from drag start.
+    bool beginTilingDrag(Window *window);
+    base::Rect updateTilingDragPreview(Window *window, const base::PointF &location);
+    bool tilingDragHasPreview(const Window *window) const;
+    bool isTilingDragging(const Window *window) const;
+    void finishTilingDrag(Window *window, bool commit);
 
     // Dragging a gap strip between two tiles resizes their split.
     bool tilingDividerCursorAt(const base::PointF &location, input::CursorShape *shape) const;
@@ -494,6 +506,15 @@ private:
         bool custom = false;
     };
     std::vector<OutputTiling> m_tilingLayouts;
+    struct TilingDrag {
+        bool active = false;
+        Window *window = nullptr;
+        std::vector<OutputTiling> original;
+        bool applied = false;
+        base::Rect preview;
+        float opacity = 1;
+    };
+    TilingDrag m_tilingDrag;
     // Cells of the visible tiled windows and the gap strips between them, from
     // the last updateTiling(), in output coordinates.
     std::map<const Window *, base::Rect> m_tilingCells;

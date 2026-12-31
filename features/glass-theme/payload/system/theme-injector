@@ -17,10 +17,11 @@ The look follows the desktop design choices:
 It is idempotent, keeps a backup before the first user-file change, and can
 restore it. Run it as the desktop user (cached sudo for system-wide files) or
 from the installer with no arguments. An XDG autostart entry re-applies it at
-login so theme, dark/light and accent changes reach every app.
+login, and cutefish-services refreshes the Firefox profiles when dark/light or
+the accent changes (--firefox-only).
 
 Usage:
-  theme-injector [--apply] [--home PATH] [--no-system] [--dry-run]
+  theme-injector [--apply] [--home PATH] [--no-system] [--firefox-only] [--dry-run]
   theme-injector --status
   theme-injector --restore
   theme-injector --help
@@ -156,7 +157,8 @@ class Injector:
     def __init__(self, args):
         self.args = args
         self.dry_run = args.dry_run
-        self.system = not args.no_system
+        self.firefox_only = bool(getattr(args, "firefox_only", False))
+        self.system = not args.no_system and not self.firefox_only
         home = args.home or os.environ.get("HOME") or str(Path.home())
         self.home = Path(home).resolve()
         if not self.home.is_dir():
@@ -164,7 +166,7 @@ class Injector:
         self.uid = self.home.stat().st_uid
         self.gid = self.home.stat().st_gid
         self.euid = os.geteuid()
-        self.root_ok = self.euid == 0
+        self.root_ok = self.euid == 0 and not self.firefox_only
         if not self.root_ok and self.system:
             rc, _ = run(["sudo", "-n", "true"])
             self.root_ok = rc == 0
@@ -850,26 +852,56 @@ class Injector:
             self.home / ".zen",
         ]
         seen = set()
+        def add(prof):
+            if "thunderbird" in str(prof).lower():
+                return
+            # prefs.js appears after the first launch; times.json and cert9.db
+            # let a fresh profile be found before Firefox has written prefs.js.
+            if not any((prof / marker).is_file() for marker in ("prefs.js", "times.json", "cert9.db")):
+                return
+            real = str(prof.resolve())
+            if real not in seen:
+                seen.add(real)
+                profiles.append(prof)
         for root in roots:
             if not root.is_dir():
                 continue
-            for prefs in root.glob("*/prefs.js"):
-                prof = prefs.parent
-                if "thunderbird" in str(prof).lower():
-                    continue
-                real = str(prof.resolve())
-                if real not in seen:
-                    seen.add(real)
-                    profiles.append(prof)
-            for prefs in root.glob("*/*/prefs.js"):
-                prof = prefs.parent
-                if "thunderbird" in str(prof).lower():
-                    continue
-                real = str(prof.resolve())
-                if real not in seen:
-                    seen.add(real)
-                    profiles.append(prof)
+            for prof in root.glob("*"):
+                if prof.is_dir():
+                    add(prof)
+            for prof in root.glob("*/*"):
+                if prof.is_dir():
+                    add(prof)
         return profiles
+
+    @staticmethod
+    def firefox_profile_locked(prof):
+        lock = prof / "lock"
+        try:
+            return lock.exists() or lock.is_symlink()
+        except OSError:
+            return True
+
+    def remove_stale_firefox_prefs(self, prof):
+        """Drop the old forced dark-mode pref that blocks live theme following.
+
+        Firefox keeps prefs from an earlier user.js in prefs.js, and a present
+        ui.systemUsesDarkTheme always overrides the portal color-scheme. Only
+        the profile's own lock-free prefs.js is touched; everything else stays.
+        """
+        prefs = prof / "prefs.js"
+        if not prefs.is_file() or self.firefox_profile_locked(prof):
+            return
+        try:
+            old = prefs.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return
+        pattern = re.compile(r'^\s*user_pref\("ui\.systemUsesDarkTheme"\s*,.*$')
+        lines = old.splitlines(keepends=True)
+        kept = [line for line in lines if not pattern.match(line.rstrip("\r\n"))]
+        new = "".join(kept)
+        if new != old:
+            self.write(prefs, new)
 
     @staticmethod
     def replace_block(text, start, end, block):
@@ -894,14 +926,6 @@ class Injector:
             return
         user_chrome = user_chrome.replace("__CF_ACCENT__", self.accent_hex.upper())
         user_content = user_content.replace("__CF_ACCENT__", self.accent_hex.upper())
-        theme_val = 0 if self.dark else 1  # 0 = dark, 1 = light, 2 = auto
-        dynamic = (
-            "\n// Follow the Cutefish dark/light setting (theme-injector).\n"
-            f'user_pref("ui.systemUsesDarkTheme", {1 if self.dark else 0});\n'
-            f'user_pref("browser.theme.toolbar-theme", {theme_val});\n'
-            f'user_pref("browser.theme.content-theme", {theme_val});\n'
-            f'user_pref("layout.css.prefers-color-scheme.content-override", {theme_val});\n'
-        )
         start = "// >>> Cutefish Enhancements (managed; remove to revert) >>>"
         end = "// <<< Cutefish Enhancements <<<"
         cstart = "/* >>> Cutefish Enhancements (managed; remove to revert) >>> */"
@@ -912,10 +936,11 @@ class Injector:
                 old = ujs.read_text(encoding="utf-8", errors="replace") if ujs.is_file() else ""
             except OSError:
                 old = ""
-            block = f"{start}\n{user_js}{dynamic}{end}"
+            block = f"{start}\n{user_js.rstrip()}\n{end}"
             new = self.replace_block(old, start, end, block)
             if new != old or not ujs.is_file():
                 self.write(ujs, new)
+            self.remove_stale_firefox_prefs(prof)
             chrome = prof / "chrome/userChrome.css"
             self.write(chrome, user_chrome)
             content = prof / "chrome/userContent.css"
@@ -1359,6 +1384,13 @@ class Injector:
         log(f"restored {restored} file(s)")
 
     def apply(self):
+        if self.firefox_only:
+            self.inject_firefox()
+            if self.changed:
+                log(f"updated {len(self.changed)} Firefox file(s)")
+            else:
+                log("Firefox profile already up to date")
+            return
         self.inject_gtk()
         self.inject_keyfile_and_dconf()
         self.inject_qt()
@@ -1386,6 +1418,8 @@ def main():
     parser.add_argument("--status", action="store_true", help="show the current injected state")
     parser.add_argument("--home", metavar="PATH", help="user home directory (default: $HOME)")
     parser.add_argument("--no-system", action="store_true", help="do not write system-wide files")
+    parser.add_argument("--firefox-only", action="store_true",
+                        help="only refresh Firefox profiles (used by the appearance service)")
     parser.add_argument("--dry-run", action="store_true", help="show what would change, write nothing")
     args = parser.parse_args()
     try:

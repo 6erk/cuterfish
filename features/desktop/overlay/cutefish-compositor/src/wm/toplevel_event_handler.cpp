@@ -263,26 +263,19 @@ void ToplevelEventHandler::settleDrag(WindowResizer *resizer, SnapType snapped,
     if (state->stateType() != m_initialStateType)
         return;
 
-    // A tiled window dropped on another tile swaps with it, or splits that
-    // tile and joins it on the side the pointer is on. Anywhere else it goes
-    // back to its own cell.
+    // A tiled window dropped on another tile takes that tile's place: the
+    // live preview already reordered the grid, so the drop saves it. Dropping
+    // on its own cell, or outside the output, returns it to its first cell.
     if (!resizer->isResize() && m_manager->tilingEnabled() && m_manager->isTiledWindow(window)) {
-        const input::Seat *seat = m_manager->seat();
-        const base::PointF location = seat ? seat->pointerLocation() : base::PointF();
-        // The blue snap indicator wins when it is showing: a drag to a screen
-        // edge reshapes the grid instead of only dropping onto a tile.
-        if (snapped != SnapType::None && m_manager->snapTiledWindow(window, snapped)) {
-            state->clearRestoreBounds();
-            return;
+        if (m_manager->tilingDragHasPreview(window)) {
+            m_manager->finishTilingDrag(window, true);
+        } else {
+            m_manager->finishTilingDrag(window, false);
         }
-        const WindowManager::TilingDropTarget target =
-                m_manager->tilingDropTargetAt(location, window->id());
-        if (target.zone != WindowManager::TilingDropTarget::Zone::None
-            && m_manager->dropTiledWindow(window, target)) {
-            state->clearRestoreBounds();
-            return;
-        }
-        m_manager->scheduleTiling();
+        if (state->stateType() != WindowStateType::Normal)
+            state->onEvent(WMEvent(WMEventType::Normal));
+        state->clearRestoreBounds();
+        return;
     }
 
     if (snapped != SnapType::None) {
@@ -351,6 +344,7 @@ void ToplevelEventHandler::completeDrag(DragResult result)
         Window *window = resizer->window();
         if (result == DragResult::Revert) {
             resizer->revertDrag();
+            m_manager->finishTilingDrag(window, false);
             if (auto *animation = animationFor(window))
                 animation->setDragTarget(window->bounds());
             if (!initialRestoreBounds.isEmpty())
@@ -358,11 +352,17 @@ void ToplevelEventHandler::completeDrag(DragResult result)
         } else {
             resizer->completeDrag();
             settleDrag(resizer.get(), snapped, initialRestoreBounds);
+            // A press that never moved past the drag threshold still ends the
+            // saved tiling drag and restores its fade.
+            if (m_manager->isTilingDragging(window))
+                m_manager->finishTilingDrag(window, false);
         }
         // After the state change, so the window is never drawn tiled at the drag's bounds.
         window->setRestoringFromDragInternal(false);
         window->setResizingInternal(false);
         window->setDraggedInternal(false);
+    } else if (Window *window = resizer->window()) {
+        m_manager->finishTilingDrag(window, false);
     }
 
     // Completion callbacks may already have started another drag.

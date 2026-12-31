@@ -241,8 +241,11 @@ AcceleratorService::validateAccelerator(const Accelerator &accelerator) const
 }
 
 std::optional<base::json::Value>
-AcceleratorService::preprocessAddAccelerator(AcceleratorActionId id, const Accelerator &accelerator)
+AcceleratorService::preprocessAddAccelerator(AcceleratorActionId id, const Accelerator &accelerator,
+                                             bool *confirmedConflict)
 {
+    if (confirmedConflict)
+        *confirmedConflict = false;
     const AcceleratorAction *found = m_configuration->findAcceleratorAction(accelerator);
     if (!found)
         return std::nullopt;
@@ -267,8 +270,11 @@ AcceleratorService::preprocessAddAccelerator(AcceleratorActionId id, const Accel
         object.insert("result", toString(AcceleratorConfigResult::ConflictCanOverride));
         return object;
     }
-    if (m_conflictState == ConflictErrorState::AwaitingConflictResolution)
+    if (m_conflictState == ConflictErrorState::AwaitingConflictResolution) {
         m_conflictState = ConflictErrorState::Standby;
+        if (confirmedConflict)
+            *confirmedConflict = true;
+    }
     return std::nullopt;
 }
 
@@ -335,12 +341,17 @@ std::string AcceleratorService::addAccelerator(const std::string &action, uint32
         return result(AcceleratorConfigResult::MaximumAcceleratorsReached);
     }
 
-    if (const auto conflict = preprocessAddAccelerator(id, accelerator))
+    bool confirmedConflict = false;
+    if (const auto conflict = preprocessAddAccelerator(id, accelerator, &confirmedConflict))
         return toJsonString(*conflict);
 
-    m_conflictState = maybeHandleNonMetaAccelerator(accelerator, id);
-    if (m_conflictState != ConflictErrorState::Standby)
-        return result(AcceleratorConfigResult::NonMetaAcceleratorWarning);
+    // Taking a shortcut from another action is already confirmed by repeating
+    // the request; do not ask a second time because it is not Meta-based.
+    if (!confirmedConflict) {
+        m_conflictState = maybeHandleNonMetaAccelerator(accelerator, id);
+        if (m_conflictState != ConflictErrorState::Standby)
+            return result(AcceleratorConfigResult::NonMetaAcceleratorWarning);
+    }
 
     m_pending.reset();
     return result(m_configuration->addUserAccelerator(id, accelerator));
@@ -388,12 +399,15 @@ std::string AcceleratorService::replaceAccelerator(const std::string &action, ui
     if (!oldId || toActionId(*oldId) != id)
         return result(AcceleratorConfigResult::NotFound);
 
-    if (const auto conflict = preprocessAddAccelerator(id, newAccelerator))
+    bool confirmedConflict = false;
+    if (const auto conflict = preprocessAddAccelerator(id, newAccelerator, &confirmedConflict))
         return toJsonString(*conflict);
 
-    m_conflictState = maybeHandleNonMetaAccelerator(newAccelerator, id);
-    if (m_conflictState != ConflictErrorState::Standby)
-        return result(AcceleratorConfigResult::NonMetaAcceleratorWarning);
+    if (!confirmedConflict) {
+        m_conflictState = maybeHandleNonMetaAccelerator(newAccelerator, id);
+        if (m_conflictState != ConflictErrorState::Standby)
+            return result(AcceleratorConfigResult::NonMetaAcceleratorWarning);
+    }
 
     m_pending.reset();
     return result(m_configuration->replaceAccelerator(id, oldAccelerator, newAccelerator));

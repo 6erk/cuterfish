@@ -9,7 +9,9 @@
 #include "wallpapermanager.h"
 
 #include <algorithm>
+#include <unistd.h>
 
+#include "base/process.h"
 #include "common/language_environment.h"
 #include "cutefish/powerprofiles/power_profiles.h"
 
@@ -75,6 +77,7 @@ ThemeManager::ThemeManager(Settings &settings, dbus::Connection *session, dbus::
             settings, ScheduleUtils::currentDateTime);
     m_subscriptions.push_back(m_darkMode->enabledChanged.connect([this](bool darkMode) {
         updateGtk3Config();
+        refreshFirefoxTheme();
         emitSignal("darkModeChanged", darkMode);
     }));
     m_subscriptions.push_back(m_darkMode->scheduleChanged.connect([this](int schedule) {
@@ -88,6 +91,8 @@ ThemeManager::ThemeManager(Settings &settings, dbus::Connection *session, dbus::
     // GTK on Wayland takes these from gsettings, not settings.ini; sync them at login.
     updateGtk3Config();
     ensureGtkCssImports();
+    // Keep the Firefox profiles in step even when the XDG autostart entry is late.
+    refreshFirefoxTheme();
 }
 
 ThemeManager::~ThemeManager() = default;
@@ -272,6 +277,7 @@ void ThemeManager::setAccentColor(int accentColor)
     write("AccentColor", m_accentColor);
     // GTK and Kvantum apps take the accent colour from the generated palette.
     updateGtk3Config();
+    refreshFirefoxTheme();
 
     emitSignal("accentColorChanged", int32_t(m_accentColor));
 }
@@ -409,6 +415,20 @@ std::string ThemeManager::backgroundColor()
 void ThemeManager::setBackgroundColor(const std::string &color)
 {
     m_wallpaperManager->setBackgroundColor(color);
+}
+
+void ThemeManager::refreshFirefoxTheme()
+{
+    // The theme injector only rewrites the managed Firefox profile files and
+    // drops the old forced dark-mode pref; it never writes system files in this
+    // mode. Detached so the services D-Bus thread never waits for Python.
+    if (::access("/usr/local/bin/theme-injector", X_OK) == 0) {
+        cutefish::base::Process::startDetached("/usr/local/bin/theme-injector",
+                                               {"--apply", "--firefox-only"});
+    } else if (::access("/usr/share/cutefish-enhancements/theme-injector", R_OK) == 0) {
+        cutefish::base::Process::startDetached(
+                "python3", {"/usr/share/cutefish-enhancements/theme-injector", "--apply", "--firefox-only"});
+    }
 }
 
 void ThemeManager::updateGtk3Config()

@@ -244,6 +244,26 @@ for dir in "${profiles[@]}"; do
     printf '%s\n' "$name" >> "$backup/tuned-profiles.txt"
 done
 
+# Refresh the managed profile before Firefox reads it. This also drops the old
+# ui.systemUsesDarkTheme pref from prefs.js, so Firefox follows the Cutefish
+# light/dark switch through the portal while it runs.
+wrapper="$TARGET_HOME/.local/bin/cutefish-firefox"
+mkdir -p "$(dirname "$wrapper")"
+if [[ -f $wrapper ]]; then
+    cp -a "$wrapper" "$backup/cutefish-firefox.user.orig"
+fi
+cat > "$wrapper" <<'WRAPPER'
+#!/bin/sh
+for injector in /usr/local/bin/theme-injector /usr/share/cutefish-enhancements/theme-injector; do
+    if [ -x "$injector" ]; then
+        "$injector" --apply --firefox-only >/dev/null 2>&1 || true
+        break
+    fi
+done
+exec "$@"
+WRAPPER
+chmod 755 "$wrapper"
+
 # Launch the native Firefox desktop entry with Wayland enabled and client-side
 # decorations forced, even from docks or launchers that ignore
 # ~/.config/environment.d. Firefox keeps its own top bar and never gets a
@@ -284,13 +304,13 @@ if [[ -n $desktop_src ]]; then
         cp -a "$desktop_dst" "$backup/firefox.desktop.user.orig"
     fi
     cp -a "$desktop_src" "$backup/firefox.desktop.system.orig"
-    awk '
+    awk -v wrapper="$wrapper" '
         /^Exec=/ {
             rest = substr($0, 6)
             sub(/^\/usr\/bin\/env[ \t]+/, "", rest)
             while (rest ~ /^(MOZ_ENABLE_WAYLAND|MOZ_GTK_TITLEBAR_DECORATION|GTK_CSD)=[^ \t]+[ \t]+/)
                 sub(/^(MOZ_ENABLE_WAYLAND|MOZ_GTK_TITLEBAR_DECORATION|GTK_CSD)=[^ \t]+[ \t]+/, "", rest)
-            print "Exec=/usr/bin/env MOZ_ENABLE_WAYLAND=1 MOZ_GTK_TITLEBAR_DECORATION=client " rest
+            print "Exec=\"" wrapper "\" /usr/bin/env MOZ_ENABLE_WAYLAND=1 MOZ_GTK_TITLEBAR_DECORATION=client " rest
             next
         }
         { print }
@@ -304,4 +324,11 @@ else
     warn "No native firefox.desktop was found. The Firefox profile was tuned anyway."
 fi
 
+# Run the shared injector once as well so prefs.js cleanup and backups use the
+# same code path as the appearance service's live refresh.
+if [[ -x $SCRIPT_DIR/theme-injector ]]; then
+    python3 "$SCRIPT_DIR/theme-injector" --home "$TARGET_HOME" --no-system --apply --firefox-only >/dev/null 2>&1 || true
+fi
+
 info "Firefox tuning and theme applied. Backups: $backup"
+info "Restart Firefox once to load the profile; later theme changes follow the desktop automatically."

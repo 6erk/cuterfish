@@ -23,4 +23,4 @@ export CUTEFISH_RUN_TS
 export CUTEFISH_ALLOW_ROOT=${CUTERFISH_ALLOW_ROOT:-0}
 
 bash "$system_dir/apply-firefox.sh" "$CUTERFISH_BACKUP_DIR/firefox-glass" || die "The Firefox Glass step failed."
-info "Firefox Glass applied. Restart Firefox to see it."
+info "Firefox Glass applied. Restart Firefox to load the theme; later theme changes follow the desktop."

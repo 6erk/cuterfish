@@ -51,8 +51,8 @@ public:
     ~TilingLayout();
     TilingLayout(TilingLayout&&) noexcept;
     TilingLayout& operator=(TilingLayout&&) noexcept;
-    TilingLayout(const TilingLayout&) = delete;
-    TilingLayout& operator=(const TilingLayout&) = delete;
+    TilingLayout(const TilingLayout& other);
+    TilingLayout& operator=(const TilingLayout& other);
 
     // The balanced default: a grid with equal shares. Every even count divides
     // into a full grid (2 -> 2 columns, 4 -> 2 x 2, 6 -> 3 x 2, 8 -> 4 x 2,
@@ -87,6 +87,9 @@ public:
 
     // Swaps the cells of two windows.
     bool swap(uint64_t a, uint64_t b);
+    // Assigns the windows to the existing leaves in tree order: the shape and
+    // ratios stay, while the windows move to the leaves `order` gives them.
+    bool reorder(const std::vector<uint64_t>& order);
     // Takes the window out of the tree; its sibling takes the split's space.
     bool remove(uint64_t windowId);
     // Adds a window by splitting the largest leaf along its longer side.
@@ -112,6 +115,8 @@ private:
                              std::vector<TilingDivider>* dividers);
     static bool containsId(const Node& node, uint64_t windowId);
     static void collectIds(const Node& node, std::vector<uint64_t>& out);
+    static std::unique_ptr<Node> cloneNode(const Node* node);
+    static bool assignIds(Node& node, const std::vector<uint64_t>& order, size_t& index);
     static const Node* findLeaf(const Node& node, uint64_t windowId);
     static Node* findLeaf(Node& node, uint64_t windowId);
     static double equalRatio(const Node& node, int extent, int gap);

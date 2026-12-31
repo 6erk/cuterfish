@@ -30,8 +30,11 @@ install_app_removal_helper() {
     as_root install -Dm755 "$helper" /usr/local/bin/cutefish-uninstall-app
     local rule="$WORKDIR/cutefish-uninstall-app.sudoers"
     # One app id, or a comma-separated batch for Launchpad bulk delete: the
-    # batch is one argument, and the helper validates every id itself.
-    printf '%s\n' 'ALL ALL=(root) NOPASSWD: /usr/local/bin/cutefish-uninstall-app --root-delete [A-Za-z0-9_.+@-]*' > "$rule"
+    # batch is one argument, and the helper validates every id itself.  Use a
+    # wildcard for the argument so ids with spaces, parentheses or commas do
+    # not fall back to a password prompt; the helper only accepts
+    # --root-delete and only builds plans from root-owned desktop entries.
+    printf '%s\n' 'ALL ALL=(root) NOPASSWD: /usr/local/bin/cutefish-uninstall-app --root-delete *' > "$rule"
     if command -v visudo >/dev/null 2>&1 && ! visudo -cf "$rule" >/dev/null 2>&1; then
         warn "The sudoers rule for cutefish-uninstall-app did not validate; system-wide apps will need a password prompt."
         return 0

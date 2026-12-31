@@ -164,6 +164,12 @@ public:
 
     void setResizable(bool resizable) { m_resizable = resizable; }
 
+    // True for popup and dialog windows that stay floating beside the tiling
+    // grid: xdg-dialog and modal windows, skip-taskbar windows, and small
+    // browser sign-in popups.
+    bool isTilingFloating() const { return m_tilingFloating; }
+    void setTilingFloating(bool floating) { m_tilingFloating = floating; }
+
     // In output coordinates. Input follows it; bounds() does not.
     base::Point presentationOffset() const { return m_presentationOffset; }
     // Where a sliding panel's offset is heading; its offset when not sliding.
@@ -221,6 +227,7 @@ public:
 
     // Multiplied by the client's own set_opacity.
     void setOpacity(float opacity);
+    float opacity() const { return m_opacity; }
 
     // How much of its shadow the client has there, 0 to 1.
     float shadowOpacity() const { return m_shadowOpacity; }
@@ -380,6 +387,7 @@ private:
     base::Size m_minimumSize {1, 1};
     base::Size m_maximumSize;
     bool m_resizable = true;
+    bool m_tilingFloating = false;
     bool m_visible = true;
     bool m_hidden = false;
     bool m_deskHidden = false;

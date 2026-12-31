@@ -9,8 +9,12 @@ user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 user_pref("browser.tabs.drawInTitlebar", true);
 user_pref("browser.tabs.inTitlebar", 1);
 user_pref("browser.compactmode.show", true);
-user_pref("browser.theme.toolbar-theme", 0);
-user_pref("browser.theme.content-theme", 0);
+// Follow the Cutefish light/dark setting live through the system theme
+// (XDG desktop portal color-scheme). Do not pin 0/1 or ui.systemUsesDarkTheme
+// here: that stops Firefox from switching with the desktop while it runs.
+user_pref("browser.theme.toolbar-theme", 2);
+user_pref("browser.theme.content-theme", 2);
+user_pref("layout.css.prefers-color-scheme.content-override", 2);
 user_pref("widget.non-native-theme.enabled", true);
 user_pref("ui.useStandinsForNativeColors", true);
 

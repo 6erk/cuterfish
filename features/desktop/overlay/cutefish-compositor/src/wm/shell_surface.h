@@ -143,7 +143,7 @@ public:
 
     bool hasDialogObject() const { return m_hasDialogObject; }
 
-    void setHasDialogObject(bool has) { m_hasDialogObject = has; }
+    void setHasDialogObject(bool has);
 
     // Kept across a remap; applied to the window whenever there is one.
     void setModal(bool modal);

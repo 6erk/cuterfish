@@ -106,6 +106,7 @@ public:
 
 private:
     FontConfig fontConfig();
+    void refreshFirefoxTheme();
     template<typename... Args>
     void emitSignal(const std::string &name, const Args &...args);
     template<typename T>

@@ -7,6 +7,7 @@
 #include "wm/window_visual_controller.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <optional>
@@ -56,6 +57,24 @@ namespace {
 std::string placementKey(const std::string &applicationId, const std::string &restoreId)
 {
     return applicationId + '\0' + restoreId;
+}
+
+// Browsers open sign-in and other popup windows as normal xdg_toplevels with
+// no parent or dialog hint. They are recognised by their small requested size
+// next to another window of the same browser; normal windows stay tiled.
+bool isBrowserApplication(const std::string &applicationId)
+{
+    std::string id = applicationId;
+    std::transform(id.begin(), id.end(), id.begin(),
+                   [](unsigned char c) { return char(std::tolower(c)); });
+    static constexpr const char *kNames[] = {
+            "firefox", "librewolf", "waterfox", "zen-browser", "zen_browser",
+            "chromium", "chrome", "brave", "vivaldi", "opera", "microsoft-edge",
+            "org.mozilla.firefox", "app.zen-browser.zen",
+    };
+    return std::any_of(std::begin(kNames), std::end(kNames), [&id](const char *name) {
+        return id == name || id.find(name) != std::string::npos;
+    });
 }
 
 const display::LogicalDisplay *displayAround(const std::vector<display::LogicalDisplay> &displays,
@@ -539,6 +558,9 @@ void WindowManager::setTilingEnabled(bool enabled)
     if (enabled == m_tilingEnabled)
         return;
     if (!enabled) {
+        if (m_tilingDrag.active && hasWindow(m_tilingDrag.window))
+            m_tilingDrag.window->setOpacity(m_tilingDrag.opacity);
+        m_tilingDrag = {};
         // Leave the tiling grid: windows that tiling maximized or snapped go
         // back to floating at the size they had before.
         for (Window *window : m_stackingOrder) {
@@ -601,7 +623,9 @@ void WindowManager::updateTiling()
 {
     const auto gridMember = [](const Window *window) {
         if (window->role() != WindowRole::Normal || window->isPopup() || window->isShellWindow()
-            || window->transientParent() || !window->isResizable())
+            || window->transientParent() || !window->isResizable()
+            || window->isTilingFloating() || window->isModal()
+            || (window->shellSurface() && window->shellSurface()->hasDialogObject()))
             return false;
         const WindowStateType type = window->stateType();
         return type == WindowStateType::Normal || type == WindowStateType::Maximized
@@ -734,6 +758,13 @@ void WindowManager::updateTiling()
                     // Recorded first: a synchronous X11 configure answer fits
                     // the window right inside applyTilingCell().
                     m_tilingCells[window] = cell.rect;
+                    // While a tiled window is dragged, its leaf is the landing
+                    // slot; the window follows the pointer instead of its cell.
+                    if (m_tilingDrag.active && m_tilingDrag.window == window) {
+                        if (m_tilingDrag.applied)
+                            m_tilingDrag.preview = cell.rect;
+                        continue;
+                    }
                     applyTilingCell(window, cell.rect);
                 }
                 for (TilingDivider &divider : dividers) {
@@ -765,7 +796,9 @@ void WindowManager::updateTiling()
 bool WindowManager::tilingShown(const Window *window) const
 {
     if (!window || window->role() != WindowRole::Normal || window->isPopup()
-        || window->isShellWindow() || window->transientParent() || !window->isResizable())
+        || window->isShellWindow() || window->transientParent() || !window->isResizable()
+        || window->isTilingFloating() || window->isModal()
+        || (window->shellSurface() && window->shellSurface()->hasDialogObject()))
         return false;
     if (!window->isVisible() || window->state()->isMinimized()
         || window->stateType() == WindowStateType::Fullscreen)
@@ -939,6 +972,134 @@ bool WindowManager::dropTiledWindow(Window *dragged, const TilingDropTarget &tar
         return true;
     }
     return false;
+}
+
+bool WindowManager::beginTilingDrag(Window *window)
+{
+    if (!m_tilingEnabled || !window || !isTiledWindow(window) || m_tilingDrag.active)
+        return false;
+    m_tilingDrag = {};
+    m_tilingDrag.active = true;
+    m_tilingDrag.window = window;
+    m_tilingDrag.original = m_tilingLayouts;
+    m_tilingDrag.opacity = window->opacity();
+    // A light fade lets the landing preview and the reflowing tiles show
+    // through the window that follows the pointer.
+    window->setOpacity(m_tilingDrag.opacity * 0.8f);
+    return true;
+}
+
+base::Rect WindowManager::updateTilingDragPreview(Window *window, const base::PointF &location)
+{
+    if (!m_tilingDrag.active || m_tilingDrag.window != window || !window)
+        return {};
+    const base::Rect output = outputBoundsFor(window);
+    const auto restoreOriginal = [this] {
+        if (m_tilingDrag.applied) {
+            m_tilingLayouts = m_tilingDrag.original;
+            m_tilingDrag.applied = false;
+            m_tilingDrag.preview = base::Rect();
+            updateTiling();
+        }
+    };
+    if (output.isEmpty() || !output.contains(location.toPoint())) {
+        restoreOriginal();
+        return {};
+    }
+    const base::Rect workArea = tilingWorkAreaFor(output);
+    base::Rect area = workArea.adjusted(kTilingGap, kTilingGap, -kTilingGap, -kTilingGap);
+    if (area.isEmpty()) {
+        restoreOriginal();
+        return {};
+    }
+    // The outer gap, the menu bar and the dock count as the corner tile.
+    const base::Point point(std::clamp(int(std::floor(location.x())), area.x(), area.right() - 1),
+                            std::clamp(int(std::floor(location.y())), area.y(), area.bottom() - 1));
+    if (m_tilingDrag.applied && !m_tilingDrag.preview.isEmpty()
+        && m_tilingDrag.preview.adjusted(-kTilingGap, -kTilingGap, kTilingGap, kTilingGap).contains(point))
+        return m_tilingDrag.preview;
+    if (!m_tilingDrag.applied) {
+        const auto own = m_tilingCells.find(window);
+        if (own != m_tilingCells.end() && own->second.contains(point))
+            return {};
+    }
+
+    const Window *target = nullptr;
+    double best = 1e30;
+    for (const auto &[other, cell] : m_tilingCells) {
+        if (!other || other == window || !other->isVisible() || cell.isEmpty())
+            continue;
+        const double dx = point.x() < cell.x() ? cell.x() - point.x()
+                : (point.x() >= cell.right() ? point.x() - cell.right() + 1 : 0);
+        const double dy = point.y() < cell.y() ? cell.y() - point.y()
+                : (point.y() >= cell.bottom() ? point.y() - cell.bottom() + 1 : 0);
+        const double distance = dx * dx + dy * dy;
+        if (distance < best) {
+            best = distance;
+            target = other;
+        }
+    }
+    if (!target) {
+        restoreOriginal();
+        return {};
+    }
+
+    // Reorder the layout that is on screen now: the dragged window takes the
+    // target's leaf and the windows between them move one slot along, exactly
+    // like dragging a tile in the Control Center. Going back reorders again,
+    // so the preview always matches the pointer.
+    for (OutputTiling &tiling : m_tilingLayouts) {
+        if (tiling.output != output)
+            continue;
+        const std::vector<uint64_t> order = tiling.layout.ids();
+        const auto from = std::find(order.begin(), order.end(), window->id());
+        if (from == order.end() || !tiling.layout.contains(target->id()))
+            break;
+        const size_t fromIndex = size_t(from - order.begin());
+        const size_t targetIndex = size_t(std::find(order.begin(), order.end(), target->id()) - order.begin());
+        std::vector<uint64_t> next = order;
+        next.erase(next.begin() + fromIndex);
+        const size_t targetAfter = size_t(std::find(next.begin(), next.end(), target->id()) - next.begin());
+        const size_t insertAt = fromIndex < targetIndex ? targetAfter + 1 : targetAfter;
+        next.insert(next.begin() + insertAt, window->id());
+        if (next == order)
+            break;
+        if (!tiling.layout.reorder(next))
+            break;
+        tiling.custom = true;
+        m_tilingDrag.applied = true;
+        m_tilingDrag.preview = base::Rect();
+        updateTiling();
+        return m_tilingDrag.preview;
+    }
+    restoreOriginal();
+    return {};
+}
+
+bool WindowManager::tilingDragHasPreview(const Window *window) const
+{
+    return m_tilingDrag.active && m_tilingDrag.window == window && m_tilingDrag.applied
+            && !m_tilingDrag.preview.isEmpty();
+}
+
+bool WindowManager::isTilingDragging(const Window *window) const
+{
+    return m_tilingDrag.active && m_tilingDrag.window == window;
+}
+
+void WindowManager::finishTilingDrag(Window *window, bool commit)
+{
+    if (!m_tilingDrag.active || m_tilingDrag.window != window)
+        return;
+    const float opacity = m_tilingDrag.opacity;
+    const bool applied = m_tilingDrag.applied;
+    std::vector<OutputTiling> original = std::move(m_tilingDrag.original);
+    m_tilingDrag = {};
+    if (hasWindow(window))
+        window->setOpacity(opacity);
+    if (!commit || !applied)
+        m_tilingLayouts = std::move(original);
+    updateTiling();
 }
 
 bool WindowManager::tilingDividerCursorAt(const base::PointF &location, input::CursorShape *shape) const
@@ -1170,6 +1331,35 @@ Window *WindowManager::createWindow(compositor::Surface *rootSurface, const Wind
         if (metadata->role == WindowRole::Sheet)
             attachSheet(window, metadata->parentWindow);
     }
+
+    // Popups and dialogs stay floating instead of entering the tiling grid.
+    bool floating = init.dialog || init.modal || window->isModal() || window->skipTaskbar();
+    if (!floating && window->role() == WindowRole::Normal && !window->isPopup()
+        && isBrowserApplication(init.applicationId)) {
+        bool sibling = false;
+        for (const auto &owned : m_windows) {
+            const Window *other = owned.get();
+            if (other == window || other->applicationId() != init.applicationId
+                || other->role() != WindowRole::Normal || other->isPopup()
+                || other->isTilingFloating())
+                continue;
+            sibling = true;
+            break;
+        }
+        if (sibling) {
+            base::Rect area = placementWorkAreaForOutput(init.output);
+            if (area.isEmpty())
+                area = placementWorkAreaForOutput(outputForNewWindow());
+            const base::Size size = init.requestedSize;
+            if (!area.isEmpty() && !size.isEmpty()) {
+                const double areaRatio = double(size.width()) * double(size.height())
+                        / (double(area.width()) * double(area.height()));
+                floating = areaRatio <= 0.45 && size.width() <= area.width() * 0.62
+                        && size.height() <= area.height();
+            }
+        }
+    }
+    window->setTilingFloating(floating);
 
     m_stackingOrder.push_back(window);
     insertIntoStackingOrder(window);
@@ -1581,8 +1771,10 @@ void WindowManager::placeSheet(Window *sheet)
 
 void WindowManager::onWindowModalChanged(Window *window)
 {
-    if (hasWindow(window))
+    if (hasWindow(window)) {
         m_modality.updateModality(window, true);
+        scheduleTiling();
+    }
 }
 
 void WindowManager::onWindowModalityInputsChanged(Window *window)

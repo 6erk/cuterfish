@@ -108,7 +108,8 @@ TIMER
         for home in /home/* /root; do
             for profile in "$home"/.mozilla/firefox/* "$home"/.config/mozilla/firefox/*; do
                 [[ -d $profile/chrome ]] || continue
-                for f in userChrome.css userContent.css user.js; do
+                [[ -f $profile/user.js ]] && printf '%s\n' "$profile/user.js"
+                for f in userChrome.css userContent.css; do
                     [[ -f $profile/chrome/$f ]] && printf '%s\n' "$profile/chrome/$f"
                 done
             done

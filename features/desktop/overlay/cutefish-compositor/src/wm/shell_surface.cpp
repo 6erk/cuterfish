@@ -288,6 +288,18 @@ void ShellSurface::refreshTilingConfigure()
     configure();
 }
 
+void ShellSurface::setHasDialogObject(bool has)
+{
+    if (m_hasDialogObject == has)
+        return;
+    m_hasDialogObject = has;
+    // A dialog object can arrive after the window mapped; keep it floating.
+    if (has && m_window) {
+        m_window->setTilingFloating(true);
+        m_manager->scheduleTiling();
+    }
+}
+
 void ShellSurface::setModal(bool modal)
 {
     m_modal = modal;
@@ -873,6 +885,7 @@ void ShellSurface::mapToplevel()
     init.transientParent = m_transientParentShell ? m_transientParentShell->window() : nullptr;
     init.positionManaged = isPositionManaged();
     init.modal = m_modal;
+    init.dialog = m_hasDialogObject;
     init.output = isPositionManaged() ? m_initialOutput : base::Rect();
     m_window = m_manager->createWindow(m_surface, init);
     m_window->setShellSurface(this);

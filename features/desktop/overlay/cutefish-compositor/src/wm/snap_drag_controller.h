@@ -51,6 +51,7 @@ private:
     void fireDwell();
     void setSnapType(SnapType type);
     void updatePreview();
+    void showPreview(const base::Rect &bounds);
     void clearPreview();
     SnapType constrained(SnapType type) const;
     bool isBelowTopEdge(const base::PointF &location) const;
@@ -59,6 +60,8 @@ private:
     Window *m_window = nullptr;
     SnapType m_snapType = SnapType::None;
     bool m_canSnapToMaximize = false;
+    // A tiled window uses the live tiling reorder instead of edge snapping.
+    bool m_tiledDrag = false;
     std::optional<base::PointF> m_dwellLocation;
     bool m_dwellPending = false;
     base::Timer m_dwellTimer;

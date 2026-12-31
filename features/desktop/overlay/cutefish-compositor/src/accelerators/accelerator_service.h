@@ -98,7 +98,8 @@ private:
                                                           AcceleratorActionId *id) const;
     std::optional<AcceleratorConfigResult> validateAccelerator(const Accelerator &accelerator) const;
     std::optional<base::json::Value> preprocessAddAccelerator(AcceleratorActionId id,
-                                                              const Accelerator &accelerator);
+                                                              const Accelerator &accelerator,
+                                                              bool *confirmedConflict = nullptr);
     ConflictErrorState maybeHandleNonMetaAccelerator(const Accelerator &accelerator,
                                                      AcceleratorActionId id);
     std::string result(AcceleratorConfigResult result, const std::string &conflictAction = {}) const;
