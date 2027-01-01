@@ -8,9 +8,16 @@ On Debian 13 x86_64 (and on Cutefish, which is built on Debian 13) the
 installer uses those packages by default:
 
 ```sh
-curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default
-# or pick features: --all, --features desktop,spotlight,...
+curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
+# walkthrough: pick features, review the list, confirm
 ```
+
+The first run saves the installer in `~/.local/share/cuterfish` and links the
+short command `cuterfish` in `~/.local/bin`, so later runs can use `cuterfish`
+(or the saved copy, `~/.local/share/cuterfish/install.sh` by default). For
+unattended runs pass a selection after `bash -s --`, for example
+`curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default`;
+`cuterfish --help` lists every feature flag and what it bundles.
 
 The standalone installer downloads only the feature files and the `.deb` files
 of the selected features from `prebuilt/debian13/`, checks them against
