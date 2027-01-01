@@ -299,7 +299,7 @@ while (( $# > 0 )); do
         -h|--help)       usage; exit 0 ;;
         --)              shift; break ;;
         -*)              printf 'error: unknown option: %s (try --help).\n' "$1" >&2; usage >&2; exit 2 ;;
-        *)               printf 'error: unexpected argument: %s (try --help).\n' "$1" >&2; exit 2 ;;
+        *)               printf 'error: unexpected argument: %s (try --help).\n' "$1" >&2; usage >&2; exit 2 ;;
     esac
     shift
 done
