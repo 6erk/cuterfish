@@ -53,6 +53,42 @@ namespace cutefish::wm {
 
 namespace {
 
+// How close the pointer must come to a side edge before a dragged tiled window
+// pins itself there, how far a drag must travel before an edge counts, and the
+// margin used when the work area already reaches the top or bottom output edge.
+constexpr int kTilingDragSideBand = 16;
+constexpr double kTilingDragDeadband = 8;
+constexpr int kTilingDragAlignedBand = 8;
+
+std::optional<TilingLayout::Side> tilingDragEdgeAt(const base::Rect &output,
+                                                   const base::Rect &workArea,
+                                                   const base::PointF &location)
+{
+    // The top band covers the menu bar, like the normal window top snap; the
+    // bottom band covers the dock when one reserves space there.
+    const int topEdge = workArea.top()
+            + (workArea.top() == output.top() ? kTilingDragAlignedBand : 0);
+    const int bottomEdge = workArea.bottom()
+            - (workArea.bottom() == output.bottom() ? kTilingDragAlignedBand : 0);
+    const bool left = location.x() <= output.left() + kTilingDragSideBand;
+    const bool right = location.x() >= output.right() - kTilingDragSideBand;
+    const bool top = location.y() <= topEdge;
+    const bool bottom = location.y() >= bottomEdge;
+    std::optional<TilingLayout::Side> edge;
+    double nearest = 1e30;
+    const auto consider = [&](bool active, double distance, TilingLayout::Side side) {
+        if (active && distance < nearest) {
+            nearest = distance;
+            edge = side;
+        }
+    };
+    consider(left, location.x() - output.left(), TilingLayout::Side::Left);
+    consider(right, output.right() - location.x(), TilingLayout::Side::Right);
+    consider(top, location.y() - output.top(), TilingLayout::Side::Top);
+    consider(bottom, output.bottom() - location.y(), TilingLayout::Side::Bottom);
+    return edge;
+}
+
 // Wayland strings carry no NUL, so it cannot occur in either part.
 std::string placementKey(const std::string &applicationId, const std::string &restoreId)
 {
@@ -974,13 +1010,14 @@ bool WindowManager::dropTiledWindow(Window *dragged, const TilingDropTarget &tar
     return false;
 }
 
-bool WindowManager::beginTilingDrag(Window *window)
+bool WindowManager::beginTilingDrag(Window *window, const base::PointF &start)
 {
     if (!m_tilingEnabled || !window || !isTiledWindow(window) || m_tilingDrag.active)
         return false;
     m_tilingDrag = {};
     m_tilingDrag.active = true;
     m_tilingDrag.window = window;
+    m_tilingDrag.start = start;
     m_tilingDrag.original = m_tilingLayouts;
     m_tilingDrag.opacity = window->opacity();
     // A light fade lets the landing preview and the reflowing tiles show
@@ -998,6 +1035,7 @@ base::Rect WindowManager::updateTilingDragPreview(Window *window, const base::Po
         if (m_tilingDrag.applied) {
             m_tilingLayouts = m_tilingDrag.original;
             m_tilingDrag.applied = false;
+            m_tilingDrag.edge.reset();
             m_tilingDrag.preview = base::Rect();
             updateTiling();
         }
@@ -1012,6 +1050,41 @@ base::Rect WindowManager::updateTilingDragPreview(Window *window, const base::Po
         restoreOriginal();
         return {};
     }
+
+    // Reaching an edge of the screen reshapes the whole layout: the dragged
+    // window pins to that edge and the other tiles fill the rest. The layout
+    // comes from the drag-start tree, so moving from edge to edge always
+    // rebuilds a clean shape with the other windows in their old order. A
+    // small deadband keeps a click near a window border from reshaping at once.
+    const std::optional<TilingLayout::Side> edge = tilingDragEdgeAt(output, workArea, location);
+    if (edge && (location - m_tilingDrag.start).length() >= kTilingDragDeadband) {
+        if (m_tilingDrag.applied && m_tilingDrag.edge == edge && !m_tilingDrag.preview.isEmpty())
+            return m_tilingDrag.preview;
+        const auto original = std::find_if(m_tilingDrag.original.begin(), m_tilingDrag.original.end(),
+                                           [&output](const OutputTiling &tiling) {
+                                               return tiling.output == output;
+                                           });
+        const auto current = std::find_if(m_tilingLayouts.begin(), m_tilingLayouts.end(),
+                                          [&output](const OutputTiling &tiling) {
+                                              return tiling.output == output;
+                                          });
+        if (original != m_tilingDrag.original.end() && current != m_tilingLayouts.end()) {
+            std::vector<uint64_t> others;
+            for (uint64_t id : original->layout.ids()) {
+                if (id != window->id())
+                    others.push_back(id);
+            }
+            current->layout = TilingLayout::pinnedTo(*edge, window->id(), others);
+            current->custom = true;
+            m_tilingDrag.applied = true;
+            m_tilingDrag.edge = edge;
+            m_tilingDrag.preview = base::Rect();
+            updateTiling();
+            return m_tilingDrag.preview;
+        }
+    }
+    m_tilingDrag.edge.reset();
+
     // The outer gap, the menu bar and the dock count as the corner tile.
     const base::Point point(std::clamp(int(std::floor(location.x())), area.x(), area.right() - 1),
                             std::clamp(int(std::floor(location.y())), area.y(), area.bottom() - 1));

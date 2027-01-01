@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -271,7 +272,8 @@ public:
     // A tiled window dragged to an edge snaps the layout itself: left or right
     // puts it in that half at full height with the other tiles stacked in the
     // other half; the top edge gives it the top half at full width with the
-    // others side by side below. Returns false when nothing changed.
+    // others side by side below. Returns false when nothing changed. The live
+    // drag in updateTilingDragPreview handles all four edges.
     bool snapTiledWindow(Window *window, SnapType type);
     // Where that snap would put the dragged window, for the blue preview.
     base::Rect tilingSnapPreview(const Window *window, SnapType type) const;
@@ -297,9 +299,12 @@ public:
 
     // Live drag of a tiled window, like dragging tiles in the Control Center:
     // the window over the pointer takes the dragged window's place, the other
-    // windows reflow at once, and the preview shows the landing cell. The new
-    // layout is saved on drop; a cancel restores the layout from drag start.
-    bool beginTilingDrag(Window *window);
+    // windows reflow at once, and the preview shows the landing cell. Near an
+    // edge of the output the layout reshapes itself: left or right puts the
+    // dragged window in a full-height column, top or bottom gives it a
+    // full-width row and tiles the others on the other side. The new layout is
+    // saved on drop; a cancel restores the layout from drag start.
+    bool beginTilingDrag(Window *window, const base::PointF &start);
     base::Rect updateTilingDragPreview(Window *window, const base::PointF &location);
     bool tilingDragHasPreview(const Window *window) const;
     bool isTilingDragging(const Window *window) const;
@@ -509,8 +514,11 @@ private:
     struct TilingDrag {
         bool active = false;
         Window *window = nullptr;
+        base::PointF start;
         std::vector<OutputTiling> original;
         bool applied = false;
+        // The edge the live layout is pinned to, when it came from an edge.
+        std::optional<TilingLayout::Side> edge;
         base::Rect preview;
         float opacity = 1;
     };

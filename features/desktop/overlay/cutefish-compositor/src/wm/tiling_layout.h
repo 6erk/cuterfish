@@ -66,8 +66,18 @@ public:
     static TilingLayout sideBySide(uint64_t pinned, const std::vector<uint64_t>& others,
                                    bool pinnedFirst);
     // `pinned` takes the top half at full width; `others` share the bottom half
-    // in equal shares. With no others the pinned window has the whole area.
+    // side by side in equal shares. With no others the pinned window has the
+    // whole area.
     static TilingLayout topRow(uint64_t pinned, const std::vector<uint64_t>& others);
+    // `pinned` takes the bottom half at full width; `others` share the top half
+    // side by side in equal shares. With no others the pinned window has the
+    // whole area.
+    static TilingLayout bottomRow(uint64_t pinned, const std::vector<uint64_t>& others);
+    // The layout for a window dragged to an edge of the screen: left or right
+    // gives it a full-height column and stacks the others in the other column;
+    // top or bottom gives it a full-width row and puts the others side by side
+    // in the other row.
+    static TilingLayout pinnedTo(Side side, uint64_t pinned, const std::vector<uint64_t>& others);
 
     bool empty() const;
     size_t size() const;

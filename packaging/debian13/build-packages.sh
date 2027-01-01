@@ -126,7 +126,7 @@ stage_name() {
 publish_stage() {
     local repo=$1 stage="$STAGE/$(stage_name "$1")"
     [[ -d $stage/usr ]] || return 0
-    as_root cp -a "$stage/usr/." /usr/
+    as_root cp -a --remove-destination "$stage/usr/." /usr/
     if command -v ldconfig >/dev/null 2>&1; then as_root ldconfig; fi
 }
 

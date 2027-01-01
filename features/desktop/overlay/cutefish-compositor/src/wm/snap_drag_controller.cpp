@@ -42,7 +42,8 @@ void SnapDragController::begin(Window *window, const base::PointF &start)
 {
     m_window = window;
     m_snapType = SnapType::None;
-    m_tiledDrag = window && m_manager->isTiledWindow(window) && m_manager->beginTilingDrag(window);
+    m_tiledDrag = window && m_manager->isTiledWindow(window)
+            && m_manager->beginTilingDrag(window, start);
     m_canSnapToMaximize = !m_tiledDrag && window && isBelowTopEdge(start);
     m_dwellLocation.reset();
     stopDwell();

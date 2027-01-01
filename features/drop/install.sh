@@ -262,7 +262,7 @@ DESTDIR="$stage" cmake --install "$build" --prefix /usr || die "Could not stage 
 backup_dir=$(make_backup_dir drop)
 backup_path /usr/share/cutefish-drop "$backup_dir"
 as_root rm -rf /usr/lib/cutefish-drop
-as_root cp -a "$stage/usr/." /usr/
+as_root cp -a --remove-destination "$stage/usr/." /usr/
 as_root install -Dm644 "$src/data/icons/cutefish-drop.png" /usr/share/icons/hicolor/512x512/apps/cutefish-drop.png
 as_root install -Dm644 "$src/data/icons/cutefish-drop-256.png" /usr/share/icons/hicolor/256x256/apps/cutefish-drop-256.png
 if command -v update-desktop-database >/dev/null 2>&1; then

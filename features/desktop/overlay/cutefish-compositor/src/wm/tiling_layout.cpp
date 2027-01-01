@@ -215,6 +215,35 @@ TilingLayout TilingLayout::topRow(uint64_t pinned, const std::vector<uint64_t>& 
     return layout;
 }
 
+TilingLayout TilingLayout::bottomRow(uint64_t pinned, const std::vector<uint64_t>& others)
+{
+    TilingLayout layout;
+    if (others.empty()) {
+        layout.m_root = makeLeaf(pinned);
+        return layout;
+    }
+    std::unique_ptr<Node> othersNode = makeEqualSplit(others, 0, others.size(), true,
+                                                      layout.m_nextSplitId);
+    const uint64_t splitId = layout.allocateSplitId();
+    layout.m_root = makeSplit(std::move(othersNode), makeLeaf(pinned), false, 0.5, splitId);
+    return layout;
+}
+
+TilingLayout TilingLayout::pinnedTo(Side side, uint64_t pinned, const std::vector<uint64_t>& others)
+{
+    switch (side) {
+    case Side::Left:
+        return sideBySide(pinned, others, true);
+    case Side::Right:
+        return sideBySide(pinned, others, false);
+    case Side::Top:
+        return topRow(pinned, others);
+    case Side::Bottom:
+        return bottomRow(pinned, others);
+    }
+    return TilingLayout();
+}
+
 bool TilingLayout::empty() const
 {
     return !m_root;
