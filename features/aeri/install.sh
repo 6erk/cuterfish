@@ -117,17 +117,24 @@ fi
 [[ -f $src/Cargo.toml ]] || die "No Cargo.toml in the Cutefish Aeri source: $src"
 
 # --- build and install ------------------------------------------------------
-JOBS=${CUTERFISH_JOBS:-$(nproc 2>/dev/null || echo 2)}
-# The release profile uses fat LTO and one codegen unit; its link needs more
-# than 4 GiB RAM. Turn LTO off on small machines.
-rust_flags=()
-mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
-if (( mem_kb > 0 && mem_kb < 6291456 )); then
-    rust_flags=(--config 'profile.release.lto=false' --config 'profile.release.codegen-units=16')
+JOBS=$(default_jobs)
+# The release profile uses fat LTO and one codegen unit. On a laptop that
+# link takes many GiB of RAM and makes the whole desktop unusable, so source
+# builds turn LTO off and use more codegen units.
+rust_flags=(--config 'profile.release.lto=false' --config 'profile.release.codegen-units=16')
+locked=()
+if [[ -f $src/Cargo.lock ]]; then
+    if (cd "$src" && cargo metadata --locked --no-deps --format-version 1 >/dev/null 2>&1); then
+        locked=(--locked)
+    else
+        warn "Cargo.lock is out of date; building without --locked."
+    fi
 fi
-info "Building Cutefish Aeri from $src (cargo, jobs: $JOBS)"
-( cd "$src" && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked "${rust_flags[@]}" 2>/dev/null || \
-  cd "$src" && CARGO_BUILD_JOBS="$JOBS" cargo build --release "${rust_flags[@]}" ) || die "The Cutefish Aeri build failed."
+info "Building Cutefish Aeri from $src (cargo, jobs: $JOBS)."
+info "This can take a while on a laptop. The build runs at low priority and shows cargo progress below."
+export CARGO_BUILD_JOBS="$JOBS"
+( cd "$src" && run_low_priority cargo build --release "${locked[@]}" "${rust_flags[@]}" ) || \
+    die "The Cutefish Aeri build failed. See the cargo output above."
 bin="$src/target/release/ytm-rs"
 [[ -x $bin ]] || bin="$src/target/release/cutefish-aeri"
 [[ -x $bin ]] || die "The build finished but no ytm-rs binary was found under $src/target/release."

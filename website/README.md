@@ -73,7 +73,8 @@ The install copy describes the standalone one-script install (fetched with
 `Are you running the regular CutefishOS based on Debian? (Y/n)` (`Y` installs
 pre-built `.deb` packages with `apt`; `n` builds from source). It then lists
 the features with nothing picked at first, lets you pick features (`d` picks
-the defaults), lists the picks again and asks to confirm. The first run saves
+the defaults), asks whether to add the desktop when `drop` is picked alone and
+the desktop is not installed yet, lists the picks again and asks to confirm. The first run saves
 the installer in `~/.local/share/cuterfish` and links the short command
 `cuterfish` in `~/.local/bin`; `cuterfish --help` lists every feature flag with
 a short note on what it bundles. The installer downloads only the files of the

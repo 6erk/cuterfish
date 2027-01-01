@@ -79,6 +79,35 @@ work_temp_file() {
     mktemp "$parent/${1:-tmp}.XXXXXX"
 }
 
+# Default parallel compile jobs. Source builds can use 1-2 GiB per job, so
+# cap the jobs by RAM (about one job per 2 GiB, leaving 1 GiB for the desktop)
+# and by the CPU count. CUTERFISH_JOBS overrides this.
+default_jobs() {
+    if [[ -n ${CUTERFISH_JOBS:-} ]]; then
+        printf '%s\n' "$CUTERFISH_JOBS"
+        return 0
+    fi
+    local cpus mem_gib mem_jobs
+    cpus=$(nproc 2>/dev/null || echo 1)
+    mem_gib=$(awk '/^MemTotal:/ { print int($2 / 1048576) }' /proc/meminfo 2>/dev/null || echo 0)
+    if (( mem_gib > 0 )); then
+        mem_jobs=$(( (mem_gib - 1) / 2 ))
+        (( mem_jobs < 1 )) && mem_jobs=1
+        (( mem_jobs < cpus )) && cpus=$mem_jobs
+    fi
+    (( cpus < 1 )) && cpus=1
+    printf '%s\n' "$cpus"
+}
+
+# Runs a heavy build command at low CPU and disk priority, so the desktop and
+# pointer stay responsive while the compiler works.
+run_low_priority() {
+    local -a cmd=()
+    command -v nice >/dev/null 2>&1 && cmd+=(nice -n 10)
+    command -v ionice >/dev/null 2>&1 && cmd+=(ionice -c2 -n7)
+    "${cmd[@]}" "$@"
+}
+
 # ---------------------------------------------------------------------------
 # Package manager and root
 # ---------------------------------------------------------------------------
@@ -363,6 +392,12 @@ prebuilt_ensure() {
     dir=$(prebuilt_default_dir)
     if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]]; then
         [[ -f $dir/SHA256SUMS ]] || die "No pre-built package index in $dir (SHA256SUMS is missing)."
+        printf '%s\n' "$dir"
+        return 0
+    fi
+    # A checkout uses its own prebuilt/debian13 files directly. Only a
+    # standalone install refreshes the index from GitHub.
+    if [[ ${CUTERFISH_LIBRARY_REMOTE:-0} != 1 && -z ${CUTERFISH_PREBUILT_URL:-} && -f $dir/SHA256SUMS ]]; then
         printf '%s\n' "$dir"
         return 0
     fi

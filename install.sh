@@ -234,7 +234,10 @@ Choose features:
                         this is the regular Debian-based CutefishOS (yes uses
                         pre-built .deb packages, no builds from source). Then
                         pick features from an empty list, review, confirm.
-                        Press d to pick the defaults instead.
+                        Press d to pick the defaults instead. When drop is
+                        picked without desktop and the desktop is not yet
+                        installed, it asks whether to install the desktop
+                        too; drop works on its own either way.
   --all                 Bundle every feature.
   --default             Bundle the features marked default below.
   --features a,b,c      Bundle these features (plus what they depend on).
@@ -472,14 +475,11 @@ normalize_feature_id() {
     esac
 }
 
-# Source builds of Drop need the Cutefish Toolkit from the desktop feature;
-# prebuilt Drop installs cutefish-toolkit itself, so it needs no desktop pick.
+# Drop works on its own: source builds build the Cutefish Toolkit they need,
+# and the pre-built package brings cutefish-toolkit with it.
 feature_depends() {
     local id=$1
     printf '%s\n' ${DEPENDS[$id]}
-    if [[ $id == drop ]] && (( ! CUTERFISH_PREBUILT )); then
-        printf '%s\n' desktop
-    fi
 }
 
 add_with_depends() {
@@ -694,6 +694,23 @@ EOF
         if (( ${#ADDED_DEPENDS[@]} > 0 )); then
             for note in "${ADDED_DEPENDS[@]}"; do
                 printf '\n  Note: %s needs %s; added %s to the pick.\n' "${note%%:*}" "${note##*:}" "${note##*:}"
+            done
+        fi
+        if [[ -n ${SELECTED[drop]:-} && -z ${SELECTED[desktop]:-} && -z ${EXCLUDED[desktop]:-} ]] && ! feature_installed desktop; then
+            printf '\n  Drop works on its own, without the Cutefish desktop.\n'
+            while true; do
+                printf '  Install the Cutefish desktop too? [y/N]: '
+                read_choice
+                case $answer in
+                    ""|n|N|no|NO) break ;;
+                    y|Y|yes|YES)
+                        SELECTED[desktop]=1
+                        printf '  Added desktop to the pick.\n'
+                        break
+                        ;;
+                    q|Q|quit) info "Cancelled: nothing was changed."; exit 0 ;;
+                    *) printf '  Please answer y or n.\n' ;;
+                esac
             done
         fi
         PICKED=()

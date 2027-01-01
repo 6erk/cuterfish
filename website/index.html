@@ -642,7 +642,7 @@
               <div class="step">
                 <h4>Run the installer</h4>
                 <pre class="code"><code>curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash</code></pre>
-                <p>No clone needed. This starts the walkthrough: it asks <code>Are you running the regular CutefishOS based on Debian? (Y/n)</code> (<code>Y</code> = pre-built packages, no build; <code>n</code> = build from source), then lists every feature with nothing picked at first. Type numbers or names to pick or unpick features (<code>1 3 7</code> or <code>1,3,7</code>), <code>a</code> for all, <code>n</code> for none, <code>d</code> to use the defaults, <code>s</code> to show details, <code>i</code> to review, <code>q</code> to quit. It then lists your picks again and asks you to confirm before it changes anything.</p>
+                <p>No clone needed. This starts the walkthrough: it asks <code>Are you running the regular CutefishOS based on Debian? (Y/n)</code> (<code>Y</code> = pre-built packages, no build; <code>n</code> = build from source), then lists every feature with nothing picked at first. Type numbers or names to pick or unpick features (<code>1 3 7</code> or <code>1,3,7</code>), <code>a</code> for all, <code>n</code> for none, <code>d</code> to use the defaults, <code>s</code> to show details, <code>i</code> to review, <code>q</code> to quit. If <code>drop</code> is picked without <code>desktop</code> and the desktop is not installed yet, it asks whether to install the Cutefish desktop too; Drop works on its own either way. It then lists your picks again and asks you to confirm before it changes anything.</p>
               </div>
               <div class="step">
                 <h4>Run it again with a short command</h4>
@@ -662,7 +662,7 @@ cuterfish --dry-run --all       <span class="c"># the plan only</span></code></p
             </div>
             <div class="callout">
               <svg><use href="#i-download"/></svg>
-              <span><strong>Debian 13: no build needed.</strong> Answer <strong>Y</strong> to the CutefishOS question and the installer downloads only the pre-built packages your picked features use and installs them with <code>apt</code>, including the compositor, apps, Spotlight, theme, greeter, Aeri, Drop and Apple emojis. Answer <strong>n</strong>, or use <code>--from-source</code>, to build from source instead. On other systems the same walkthrough downloads and builds only the sources those features need. Build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>.</span>
+              <span><strong>Debian 13: no build needed.</strong> Answer <strong>Y</strong> to the CutefishOS question and the installer downloads only the pre-built packages your picked features use and installs them with <code>apt</code>, including the compositor, apps, Spotlight, theme, greeter, Aeri, Drop and Apple emojis. Answer <strong>n</strong>, or use <code>--from-source</code>, to build from source instead. On other systems the same walkthrough downloads and builds only the sources those features need. Build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>; source builds pick a safe job count from the RAM and run at low priority so the computer stays responsive.</span>
             </div>
           </div>
 
@@ -680,11 +680,11 @@ cuterfish --dry-run --all       <span class="c"># the plan only</span></code></p
               <li><code>macos-cursors</code><span>Bundled MacOS-Like-Dark and MacOS-Like-Light cursors; sets MacOS-Like-Dark as the Cutefish cursor.</span><em class="def">default</em></li>
               <li><code>apple-emojis-ttf</code><span>Apple Color Emoji from samuelngs/apple-emoji-ttf, installed system-wide and preferred by fontconfig.</span><em class="def">default</em></li>
               <li><code>aeri</code><span>Aeri, the native YouTube Music player in the Cutefish look; pre-built package on Debian 13.</span><em class="def">default</em></li>
-              <li><code>drop</code><span>Drop, the local file transfer app (LocalSend fork) with the Cutefish look; pre-built package on Debian 13.</span><em class="def">default</em></li>
+              <li><code>drop</code><span>Drop, the local file transfer app (LocalSend fork) with the Cutefish look; works without the desktop, pre-built package on Debian 13.</span><em class="def">default</em></li>
             </ul>
             <div class="callout">
               <svg><use href="#i-info"/></svg>
-              <span><strong>Drop</strong> is part of the installer now: pick <code>drop</code> in the walkthrough or run <code>cuterfish --features drop</code>. Its source lives at <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>; Debian 13 installs the pre-built package.</span>
+              <span><strong>Drop</strong> is part of the installer now: pick <code>drop</code> in the walkthrough or run <code>cuterfish --features drop</code>. Drop works on its own: when it is picked without the desktop, the walkthrough asks whether to install the desktop too, and source builds build the Cutefish Toolkit they need. Its source lives at <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>; Debian 13 installs the pre-built package.</span>
             </div>
           </div>
         </div>

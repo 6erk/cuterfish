@@ -38,7 +38,18 @@ BLD=${BLD:-/home/berk/cf/build}
 STAGE=${STAGE:-/home/berk/cf/stage}
 DEBS=${DEBS:-/home/berk/cf/debs}
 LOG=${LOG:-/home/berk/cf/logs}
-JOBS=${JOBS:-$(nproc)}
+if [[ -z ${JOBS:-} ]]; then
+    # About one compile job per 2 GiB of RAM, leaving 1 GiB free; capped by
+    # the CPU count. JOBS still overrides this.
+    JOBS=$(nproc 2>/dev/null || echo 1)
+    mem_gib=$(awk '/^MemTotal:/ { print int($2 / 1048576) }' /proc/meminfo 2>/dev/null || echo 0)
+    if (( mem_gib > 0 )); then
+        mem_jobs=$(( (mem_gib - 1) / 2 ))
+        (( mem_jobs < 1 )) && mem_jobs=1
+        (( mem_jobs < JOBS )) && JOBS=$mem_jobs
+    fi
+    (( JOBS < 1 )) && JOBS=1
+fi
 DO_AERI=1
 ONLY=
 while (( $# > 0 )); do
@@ -185,7 +196,7 @@ install_ghostty_vt() {
     rm -rf stage
     (
         cd "libghostty-vt-$ver"
-        DESTDIR="$dir/stage" "../$zigdir/zig" build --prefix /usr \
+        DESTDIR="$dir/stage" "../$zigdir/zig" build -j"$JOBS" --prefix /usr \
             --prefix-lib-dir lib/cutefish-ghostty-vt \
             --prefix-include-dir include/cutefish-ghostty-vt \
             --system "../libghostty-vt-$ver-deps" -Doptimize=ReleaseFast
@@ -251,13 +262,9 @@ if (( DO_AERI )) && selected cutefish-aeri; then
     if [[ -f $aeri/Cargo.toml ]]; then
         echo "== building cutefish-aeri"
         export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-        # The release profile uses fat LTO and one codegen unit; its link needs
-        # more than 4 GiB RAM. Turn LTO off on small build VMs.
-        rust_flags=()
-        mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
-        if (( mem_kb > 0 && mem_kb < 6291456 )); then
-            rust_flags=(--config 'profile.release.lto=false' --config 'profile.release.codegen-units=16')
-        fi
+        # The release profile uses fat LTO and one codegen unit; its link takes
+        # many GiB of RAM. Turn LTO off and use more codegen units.
+        rust_flags=(--config 'profile.release.lto=false' --config 'profile.release.codegen-units=16')
         ( cd "$aeri" && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked "${rust_flags[@]}" ) > "$LOG/build-aeri.log" 2>&1 || \
         ( cd "$aeri" && CARGO_BUILD_JOBS="$JOBS" cargo build --release "${rust_flags[@]}" ) > "$LOG/build-aeri.log" 2>&1 || {
             tail -30 "$LOG/build-aeri.log" >&2; exit 1; }

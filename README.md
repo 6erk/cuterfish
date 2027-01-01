@@ -38,7 +38,8 @@ Run it as your normal user. It calls `sudo` when a feature needs root. With no o
 
 1. It asks `Are you running the regular CutefishOS based on Debian? (Y/n)`. `Y` installs the pre-built `.deb` packages and builds nothing; `n` builds from source. `--from-source` and `--prebuilt-dir` skip this question.
 2. It lists every feature with nothing picked at first. Type feature numbers or names to pick or unpick them. You can type several at once (`1 3 7`, `1,3,7`, or `drop spotlight`). `a` = all, `n` = none, `d` = use the defaults, `s` = show details of the picked features, `i` = review, `q` = quit.
-3. It lists your picks again and asks you to confirm before it changes anything.
+3. If `drop` is picked without `desktop` and the desktop is not installed yet, it asks `Install the Cutefish desktop too? [y/N]:`. Drop works on its own either way; answer `n` for just the app.
+4. It lists your picks again and asks you to confirm before it changes anything.
 
 The installer saves itself and the files of the picked features in `~/.local/share/cuterfish`, and links a short command, `cuterfish`, in `~/.local/bin`. Log out and back in once; after that, `cuterfish` opens the walkthrough again at any time. If the command is not found, run the saved copy, `~/.local/share/cuterfish/install.sh` by default.
 
@@ -126,8 +127,8 @@ On **Debian 13 (trixie, x86_64)** and on **Cutefish** (built on Debian 13), answ
 | `update-guard` | Maintenance | yes | `cuterfish-guard` with the pacman hook, apt hook and systemd timer. |
 | `macos-cursors` | Theme | yes | The bundled MacOS-Like-Dark and MacOS-Like-Light cursor themes; sets the Cutefish cursor to MacOS-Like-Dark. |
 | `apple-emojis-ttf` | Theme | yes | Apple Color Emoji from samuelngs/apple-emoji-ttf, installed system-wide with a fontconfig rule so apps render emoji with the Apple font. |
-| `aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look. Pre-built package on Debian 13; built from source elsewhere. |
-| `drop` | Apps | yes | Drop: the local file transfer app (a LocalSend fork with the Cutefish look, native C++20/Skia). Pre-built package on Debian 13; built from source with CMake/Ninja and Rust elsewhere. |
+| `aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look. Pre-built package on Debian 13; built from source elsewhere (LTO off, low priority, about one job per 2 GiB RAM so the computer stays usable). |
+| `drop` | Apps | yes | Drop: the local file transfer app (a LocalSend fork with the Cutefish look, native C++20/Skia). Pre-built package on Debian 13; built from source with CMake/Ninja and Rust elsewhere. Works without the desktop; the source build builds the Cutefish Toolkit automatically when it is missing. |
 
 In a source checkout of this repository, each feature script also runs on its own:
 
@@ -137,7 +138,7 @@ bash features/macos-cursors/install.sh
 
 ### Install options
 
-Desktop options: `--full` (default, all apps), `--minimal` (core desktop), `--no-xwayland`, `-d PATH` work directory for source builds (default `~/cuterfish-build`), `-j N` jobs, `--repo-base URL`, `--skip-deps`.
+Desktop options: `--full` (default, all apps), `--minimal` (core desktop), `--no-xwayland`, `-d PATH` work directory for source builds (default `~/cuterfish-build`), `-j N` jobs, `--repo-base URL`, `--skip-deps`. Source builds pick a safe job count from the RAM (about one job per 2 GiB, leaving 1 GiB for the desktop) and run compilers at low priority, so the computer stays responsive; `-j N` overrides the job count.
 
 State lives in `~/.config/cuterfish/features.state` (one line per installed feature: id, date). Backups go to `~/.local/share/cutefish-enhancements/backups/<stamp>/<feature>/`. A standalone install keeps the files of the features you picked in `~/.local/share/cuterfish`. The library log of a run is `$WORKDIR/library.log`; the desktop build log is `$WORKDIR/install.log`.
 
@@ -182,8 +183,8 @@ Spotlight lives in the compositor's sources under `src/shell/spotlight/` and is 
 
 ### Apps
 
-- **Aeri** - source at [6erk/cutefish-aeri](https://github.com/6erk/cutefish-aeri), a fork of ytm-rs. On Debian 13 the feature (`aeri`) installs the pre-built package. On other systems it uses a local checkout (`../cutefish-aeri` or `$CUTEFISH_AERI_SRC`) or clones the repository, builds with `cargo build --release` and installs `/usr/local/bin/cutefish-aeri` with its menu entry and icon.
-- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `--features drop`, or in a source checkout on its own with `bash features/drop/install.sh`. On Debian 13 and Cutefish the feature installs the pre-built `cutefish-drop` package. On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the native C++20/Skia app with CMake, Ninja and Cargo, and installs `/usr/bin/cutefish-drop`, `/usr/share/cutefish-drop`, the menu entry, the icons and the D-Bus service. That source build needs the Cutefish Toolkit, so selecting `drop` in the installer also selects `desktop` when building from source; standalone `features/drop/install.sh` needs the toolkit installed or `CUTEFISH_TOOLKIT_PREFIX` set.
+- **Aeri** - source at [6erk/cutefish-aeri](https://github.com/6erk/cutefish-aeri), a fork of ytm-rs. On Debian 13 the feature (`aeri`) installs the pre-built package. On other systems it uses a local checkout (`../cutefish-aeri` or `$CUTEFISH_AERI_SRC`) or clones the repository, builds with `cargo build --release` and installs `/usr/local/bin/cutefish-aeri` with its menu entry and icon. The source build turns LTO off, limits cargo to a RAM-safe job count, runs at low priority and shows cargo's progress.
+- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `--features drop`, or in a source checkout on its own with `bash features/drop/install.sh`. On Debian 13 and Cutefish the feature installs the pre-built `cutefish-drop` package (which brings `cutefish-toolkit`). On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the native C++20/Skia app with CMake, Ninja and Cargo, and installs `/usr/bin/cutefish-drop`, `/usr/share/cutefish-drop`, the menu entry, the icons and the D-Bus service. Drop works on its own without the desktop: when the Cutefish Toolkit is not installed, the feature clones and builds the toolkit (with Skia) first, then builds Drop. If `drop` is picked without `desktop` in the walkthrough, it asks whether to install the desktop too; answering `n` installs just Drop. `CUTEFISH_TOOLKIT_PREFIX` points at an existing toolkit, and `--features desktop,drop` installs the full desktop as before.
 
 ### Keyboard shortcuts
 

@@ -2,16 +2,16 @@ Package: cutefish-aeri
 Version: 1.0.0
 Architecture: amd64
 Maintainer: Berk <153332246+6erk@users.noreply.github.com>
-Installed-Size: 63747
+Installed-Size: 74106
 Depends: libabsl20240722, libaom3, libasound2t64, libatk-bridge2.0-0t64, libatk1.0-0t64, libatomic1, libatspi2.0-0t64, libavif16, libblkid1, libbrotli1, libbz2-1.0, libc6, libcairo-gobject2, libcairo2, libcap2, libcloudproviders0, libcom-err2, libdatrie1, libdav1d7, libdbus-1-3, libdrm2, libegl1, libenchant-2-2, libepoxy0, libevdev2, libexpat1, libffi8, libfontconfig1, libfreetype6, libfribidi0, libgav1-1, libgbm1, libgcc-s1, libgcrypt20, libgdk-pixbuf-2.0-0, libgl1, libglib2.0-0t64, libglvnd0, libglx0, libgpg-error0, libgraphite2-3, libgssapi-krb5-2, libgstreamer-gl1.0-0, libgstreamer-plugins-base1.0-0, libgstreamer1.0-0, libgtk-3-0t64, libgudev-1.0-0, libharfbuzz-icu0, libharfbuzz0b, libhidapi-hidraw0, libhwy1t64, libhyphen0, libicu76, libidn2-0, libjavascriptcoregtk-4.1-0, libjpeg62-turbo, libjxl0.11, libk5crypto3, libkeyutils1, libkrb5-3, libkrb5support0, liblcms2-2, liblzma5, libmanette-0.2-0, libmount1, libnghttp2-14, liborc-0.4-0t64, libpango-1.0-0, libpangocairo-1.0-0, libpangoft2-1.0-0, libpcre2-8-0, libpixman-1-0, libpng16-16t64, libpsl5t64, librav1e0.7, libseccomp2, libsecret-1-0, libselinux1, libsharpyuv0, libsoup-3.0-0, libsqlite3-0, libstdc++6, libsvtav1enc2, libsystemd0, libtasn1-6, libthai0, libudev1, libunistring5, libwayland-client0, libwayland-cursor0, libwayland-egl1, libwayland-server0, libwebkit2gtk-4.1-0, libwebp7, libwebpdemux2, libwebpmux3, libx11-6, libx11-xcb1, libxau6, libxcb-render0, libxcb-shm0, libxcb1, libxcomposite1, libxcursor1, libxdamage1, libxdmcp6, libxext6, libxfixes3, libxi6, libxinerama1, libxkbcommon0, libxml2, libxrandr2, libxrender1, libxslt1.1, libyuv0, zlib1g
 Section: x11
 Priority: optional
 Description: Aeri - YouTube Music player with the Cutefish look
  Aeri (ytm-rs with the Cutefish theme): a native YouTube Music player in Rust and egui.
 Filename: cutefish-aeri_1.0.0_amd64.deb
-Size: 20212016
-MD5sum: 7d74982ee92b30706078e4988705e7d2
-SHA256: 9b103f96bce891bbd4cb6b645c6f8773185d4c342f9ab910c1160c26374b0420
+Size: 21104428
+MD5sum: 78ede57cee7db1fe743e7942101bb5b0
+SHA256: 08aac021d08f0c02437f202fc3c01876c9b1dd61d9767d3b17aab75366bfe557
 
 Package: cutefish-calculator
 Version: 1.0.0
@@ -24,9 +24,9 @@ Priority: optional
 Description: Cutefish calculator
  The Cutefish calculator application.
 Filename: cutefish-calculator_1.0.0_amd64.deb
-Size: 68712
-MD5sum: 3ccd2937f07a6171048dfc813e47e9f1
-SHA256: 540f4eeb86d8cc5997d9dc37eedb908f3a106d8984b604e7a880ccc6834f3dd2
+Size: 68780
+MD5sum: 275eb45cecb7a62272a3a2e966a1d273
+SHA256: 67c30fc009627e4763e2799913b63a334ff6137dc0daa68b570eed64f2e0c70e
 
 Package: cutefish-calendar
 Version: 1.0.0
@@ -39,9 +39,9 @@ Priority: optional
 Description: Cutefish calendar
  The Cutefish calendar application.
 Filename: cutefish-calendar_1.0.0_amd64.deb
-Size: 603620
-MD5sum: be05c55d82958fc78b9a2805176504d8
-SHA256: 1e450c818567b278d70062ae1c3a3e3c24869fd1225ae6122a43c747d72d7ff7
+Size: 603976
+MD5sum: ff3465be52d8440a84a18ddae30b5d05
+SHA256: 20df0c87f63932875e9331cc265e84e527eb0c573913ccdd63647987fe471563
 
 Package: cutefish-clock
 Version: 1.0.0
@@ -54,39 +54,39 @@ Priority: optional
 Description: Cutefish clock
  The Cutefish clock application with world clock, alarms, stopwatch and timers.
 Filename: cutefish-clock_1.0.0_amd64.deb
-Size: 424104
-MD5sum: e165bfb8dd0db2d69d8adbbc0187c80c
-SHA256: 3a789f6b4a21d1b0d18c455db3a7d9fe359943e263cb7d01e2494e6a5e0a102b
+Size: 424084
+MD5sum: 181da8ecfb42705748dac9d3b6f37862
+SHA256: 8be7e1cca03e04bcc4717912d112960b1f3f27f448e39db92756dc1f9d958f4d
 
 Package: cutefish-compositor
 Version: 1.0.0
 Architecture: amd64
 Maintainer: Berk <153332246+6erk@users.noreply.github.com>
-Installed-Size: 15520
+Installed-Size: 16312
 Depends: cutefish-framework, cutefish-icons, cutefish-toolkit, libatomic1, libaudit1, libbrotli1, libbz2-1.0, libc6, libcap-ng0, libcap2, libdeflate0, libdrm2, libegl1, libevdev2, libexpat1, libffi8, libfontconfig1, libfreetype6, libgbm1, libgcc-s1, libgles2, libglib2.0-0t64, libglvnd0, libgraphite2-3, libgudev-1.0-0, libharfbuzz0b, libheif1, libicu76, libinput10, libjbig0, libjpeg62-turbo, liblerc4, liblzma5, libmtdev1t64, libpam0g, libpcre2-8-0, libpipewire-0.3-0t64, libpng16-16t64, libseat1, libsharpyuv0, libstdc++6, libsystemd0, libtiff6, libudev1, libwacom9, libwayland-client0, libwayland-egl1, libwayland-server0, libwebp7, libwebpdemux2, libxau6, libxcb-composite0, libxcb-render0, libxcb-shape0, libxcb-sync1, libxcb-xfixes0, libxcb1, libxdmcp6, libxkbcommon0, libzstd1, qml6-module-qt-labs-folderlistmodel, qml6-module-qt-labs-platform, qml6-module-qt-labs-settings, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window, seatd, zlib1g
 Section: x11
 Priority: optional
 Description: Cutefish Wayland compositor (Cuterfish overlay, Spotlight included)
  The Cutefish Wayland compositor with the Cuterfish overlay: glass menu bar, Control Center, overview, tiling, dock, Launchpad, notifications, Spotlight, smooth window moves and the login handover.
 Filename: cutefish-compositor_1.0.0_amd64.deb
-Size: 4009116
-MD5sum: 643e0e79a0727cc10b5cfa21e604c998
-SHA256: 223a14189ee1f02c7f6f7efa4703fb751927adeaa95bd6018919658d7aec9919
+Size: 4040348
+MD5sum: d1471883c3b268a3a7e8e9af4b8622b7
+SHA256: b7827f41ee9b9cf8dad5dcd064e026db09047e17a9897225f74393ef9f718f71
 
 Package: cutefish-core
 Version: 1.0.0
 Architecture: amd64
 Maintainer: Berk <153332246+6erk@users.noreply.github.com>
-Installed-Size: 5117
+Installed-Size: 5319
 Depends: accountsservice, cutefish-framework, cutefish-icons, cutefish-toolkit, libaom3, libatomic1, libavcodec61, libavformat61, libavutil59, libblkid1, libbluray2, libbrotli1, libbsd0, libbz2-1.0, libc6, libcairo-gobject2, libcairo2, libcap2, libchromaprint1, libcjson1, libcodec2-1.2, libcom-err2, libdatrie1, libdav1d7, libdeflate0, libdrm2, libdvdnav4, libdvdread8t64, libegl1, libexpat1, libffi8, libfontconfig1, libfreetype6, libfribidi0, libgbm1, libgcc-s1, libgdk-pixbuf-2.0-0, libgles2, libglib2.0-0t64, libglvnd0, libgme0, libgmp10, libgnutls30t64, libgomp1, libgraphite2-3, libgsm1, libgssapi-krb5-2, libharfbuzz0b, libheif1, libhogweed6t64, libhwy1t64, libicu76, libidn2-0, libjbig0, libjpeg62-turbo, libjxl0.11, libk5crypto3, libkeyutils1, libkrb5-3, libkrb5support0, liblcms2-2, liblerc4, liblzma5, libmbedcrypto16, libmd0, libmount1, libmp3lame0, libmpg123-0t64, libnettle8t64, libnorm1t64, libnuma1, libogg0, libopenjp2-7, libopenmpt0t64, libopus0, libp11-kit0, libpango-1.0-0, libpangocairo-1.0-0, libpangoft2-1.0-0, libpcre2-8-0, libpgm-5.3-0t64, libpipewire-0.3-0t64, libpixman-1-0, libpng16-16t64, librabbitmq4, librav1e0.7, librist4, librsvg2-2, libselinux1, libsharpyuv0, libshine3, libsnappy1v5, libsodium23, libsoxr0, libspeex1, libsrt1.5-gnutls, libssh-4, libssl3t64, libstdc++6, libsvtav1enc2, libswresample5, libswscale8, libsystemd0, libtasn1-6, libthai0, libtheoradec1, libtheoraenc1, libtiff6, libtwolame0, libudev1, libudfread0, libunistring5, libva-drm2, libva-x11-2, libva2, libvdpau1, libvorbis0a, libvorbisenc2, libvorbisfile3, libvpl2, libvpx9, libwayland-client0, libwayland-egl1, libwebp7, libwebpdemux2, libwebpmux3, libx11-6, libx11-xcb1, libx264-164, libx265-215, libxau6, libxcb-dri3-0, libxcb-render0, libxcb-shm0, libxcb1, libxdmcp6, libxext6, libxfixes3, libxkbcommon0, libxml2, libxrender1, libxvidcore4, libzmq5, libzstd1, libzvbi0t64, ocl-icd-libopencl1, polkitd, qml6-module-qt-labs-folderlistmodel, qml6-module-qt-labs-platform, qml6-module-qt-labs-settings, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window, seatd, zlib1g
 Section: x11
 Priority: optional
 Description: Cutefish core services and session
  The Cutefish session, services, screen recorder, privacy switch, polkit agent and application runtime.
 Filename: cutefish-core_1.0.0_amd64.deb
-Size: 1107080
-MD5sum: a7fc23589d1658a2d90398bec3e30999
-SHA256: 5126db4383c41718c6ac1a34dd31c823d55a3a04ca9e99e10dd7daacbcc32940
+Size: 1111184
+MD5sum: ac3cc2b5f3ce562786bb558c0322e085
+SHA256: 38ebd51e40b4e73822c09514231b01c7d05c941a9d69b83c0794c9768e96d189
 
 Package: cutefish-desktop-minimal
 Version: 1.0.0
@@ -100,8 +100,8 @@ Description: Cuterfish desktop, core packages, for Debian 13
  Installs the core Cutefish 1.0 desktop with the Cuterfish overlay using the pre-built Debian 13 packages.
 Filename: cutefish-desktop-minimal_1.0.0_amd64.deb
 Size: 1116
-MD5sum: 2e170fab1df763a1abe9d5165e96f19d
-SHA256: 8fa9b28cf38dc10621460cc87360d7d2199f5c9ee45ca10ac22c30a6970d3d99
+MD5sum: cf43729585a9bd896bfee17e1403c3da
+SHA256: 3c4827c9916b89a16117fab3cef3934482704e1c500f637be5a5071c41417e9d
 
 Package: cutefish-desktop
 Version: 1.0.0
@@ -115,8 +115,8 @@ Description: Cuterfish desktop for Debian 13
  Installs the full Cutefish 1.0 desktop with the Cuterfish overlay using the pre-built Debian 13 packages.
 Filename: cutefish-desktop_1.0.0_amd64.deb
 Size: 1172
-MD5sum: d7f3290ae5d28844800966a4b0af3dbd
-SHA256: bd2755c2e0b8470589be29aae755d5df4788cab89528541a16b2860d132f03fd
+MD5sum: 34afaaa63ddb81ec6e3e4ed44b7edc3e
+SHA256: c10de7cad9094eb5d5e8de52ffad29a0f3ee9d5fb62b5ca71840e2c5d956be42
 
 Package: cutefish-disk-utility
 Version: 1.0.0
@@ -129,24 +129,24 @@ Priority: optional
 Description: Cutefish disk utility
  The Cutefish disk and partition utility.
 Filename: cutefish-disk-utility_1.0.0_amd64.deb
-Size: 860484
-MD5sum: 4c34c6e618014e649479466a9f544c63
-SHA256: 6a67488cd4d5b16a6b0f5c9317fd42ebc23eb169882fe8fba5ae691dc6b80ca1
+Size: 860296
+MD5sum: 7e15ca390e5294e2373aec15cc13eb05
+SHA256: 7cbdc7ee0d30c69cdb451a02ea376a2c5d9c06935233f8b613d2855b9702626e
 
 Package: cutefish-drop
 Version: 1.0.0
 Architecture: amd64
 Maintainer: Berk <153332246+6erk@users.noreply.github.com>
-Installed-Size: 15260
-Depends: cutefish-toolkit, libc6, libstdc++6, libgcc-s1
-Section: net
+Installed-Size: 15030
+Depends: cutefish-toolkit, libatomic1, libbrotli1, libbz2-1.0, libc6, libcap2, libdeflate0, libegl1, libexpat1, libffi8, libfontconfig1, libfreetype6, libgcc-s1, libgles2, libglib2.0-0t64, libglvnd0, libgraphite2-3, libharfbuzz0b, libheif1, libicu76, libjbig0, libjpeg62-turbo, liblerc4, liblzma5, libpcre2-8-0, libpng16-16t64, libsharpyuv0, libstdc++6, libsystemd0, libtiff6, libwayland-client0, libwayland-egl1, libwebp7, libwebpdemux2, libxkbcommon0, libzstd1, zlib1g
+Section: x11
 Priority: optional
 Description: Drop - local file transfer app for Cutefish
- Drop, the Cutefish fork of LocalSend: send and receive files, folders and messages with nearby devices over the local network. Native C++20/Skia app with the Cutefish look, the round orbit-ring logo, spinning Receive logo, full settings, history and web link pages.
+ Drop, a LocalSend fork with the Cutefish look, the name Drop and the round orbit-ring logo: send files and messages to nearby devices over the local network. Native C++20/Skia app.
 Filename: cutefish-drop_1.0.0_amd64.deb
-Size: 4827184
-MD5sum: b03de49a5c41aac83bf64453617bdb87
-SHA256: fb4354e1de23bfd55d12b90e5ba71583ba86afa0e175012416274acb6fa70a5b
+Size: 4437048
+MD5sum: 82433a95ca480519d63df90daf50420e
+SHA256: 09b32f1c91fa6f4e5d6f5e710b9e8d07b9a57423511e0e810b2ff68b94164a1d
 
 Package: cutefish-filemanager
 Version: 1.0.0
@@ -159,9 +159,9 @@ Priority: optional
 Description: Cutefish file manager
  Cutefish Files with the Cuterfish overlay: zoom, cards view, file dialog cards view and Send via Drop.
 Filename: cutefish-filemanager_1.0.0_amd64.deb
-Size: 1343808
-MD5sum: cb57a87fcfc49dd47e63021eecb24397
-SHA256: 1a8978317a23cec9cd5f9a84f7a393b06a11b0381943d813efaa16d33ff81f63
+Size: 1344276
+MD5sum: df4dd4595a9d20bb264aa1c5eca6bcda
+SHA256: bc48a9a04393501c87b5a074e4c5eac1ed7c0900cfa912f2133a9f074a61506e
 
 Package: cutefish-framework
 Version: 1.0.0
@@ -174,9 +174,9 @@ Priority: optional
 Description: Cutefish framework library (QML widgets and PDF)
  The Cutefish application framework: QML components, platform services and the PDF library built on PDFium.
 Filename: cutefish-framework_1.0.0_amd64.deb
-Size: 3604360
-MD5sum: 2096044bcbf1004ad4c43ce10f242f71
-SHA256: b58d66b24f6e9c2c73a2f7d93469534d8344717db56f3a3692a12cb0e4e19051
+Size: 3602780
+MD5sum: 9c5b864f7243c0a5af9c25ae0ee361de
+SHA256: d16769f6a93b97594811e991b96aae974da748d00de078c534d1ddb44e83313d
 
 Package: cutefish-icons
 Version: 1.0.0
@@ -189,9 +189,9 @@ Priority: optional
 Description: Cutefish icon theme
  The Cutefish icon theme used by the desktop, applications and the menu bar.
 Filename: cutefish-icons_1.0.0_amd64.deb
-Size: 309956
-MD5sum: 8b5dc62fbdf3bb26260234b537c7db83
-SHA256: 984e041febc729c719d38e8b57eb86f17ac1c0d51f8c426b0e05c4fbe4fc12d9
+Size: 310184
+MD5sum: 71d524efef3e09f8923f0d96de3545b9
+SHA256: aa9bb9cec38d17e3d60121743fb8db1b3dc91fa23b49b6de4727a8cdc3c69b6a
 
 Package: cutefish-portal
 Version: 1.0.0
@@ -204,9 +204,9 @@ Priority: optional
 Description: XDG desktop portal for Cutefish
  The XDG desktop portal backend used by sandboxed and portal-aware applications on Cutefish.
 Filename: cutefish-portal_1.0.0_amd64.deb
-Size: 226604
-MD5sum: 7bfd620869d414a81deb64eae0267c8f
-SHA256: cf2b0ba187b6bb90a8640bcace4d7dff06d91bdc01268b83fe1df95a03159e05
+Size: 226520
+MD5sum: 8db4b2115192e04068bbb2601ad723b7
+SHA256: 8df15741a172f5b566f84d3dde2acfb32e5beee842bb1a77adace4fe12b58b83
 
 Package: cutefish-preview
 Version: 1.0.0
@@ -219,9 +219,9 @@ Priority: optional
 Description: Cutefish image and document preview
  The Cutefish preview and viewer application.
 Filename: cutefish-preview_1.0.0_amd64.deb
-Size: 297680
-MD5sum: 335d77587d06fae3986973e51a6d7d37
-SHA256: de4ed13ae1e9d4f8f262ddbd5eb3f3ec215eae2572337434f9c23b2d9a3e5cbd
+Size: 297628
+MD5sum: f5628490a36cbeee84790910d2dfee75
+SHA256: 4a56a38f6c5cb81c28fc9db7e6f2cbe418556938b353a1c5d6cfd170eefbe25b
 
 Package: cutefish-qt-plugins
 Version: 1.0.0
@@ -234,24 +234,24 @@ Priority: optional
 Description: Qt 6 platform theme plugins for Cutefish
  Qt 6 platform theme and style plugins that give Qt applications the Cutefish look.
 Filename: cutefish-qt-plugins_1.0.0_amd64.deb
-Size: 139356
-MD5sum: 6a48eb656b780fc03980841306714cb9
-SHA256: 1de7d78ac2fab23b79305f94d6d765536530ba4e844750be422a279fd6440d35
+Size: 139304
+MD5sum: 0442a09fd4eddd1ea2f8b3549af33c03
+SHA256: 7867f6ad6aacccb9d1149b4b327ffd0e993f32e606e7f6cd528887fc1543117c
 
 Package: cutefish-settings
 Version: 1.0.0
 Architecture: amd64
 Maintainer: Berk <153332246+6erk@users.noreply.github.com>
-Installed-Size: 6030
+Installed-Size: 6292
 Depends: cutefish-core, cutefish-framework, cutefish-toolkit, libatomic1, libbrotli1, libbz2-1.0, libc6, libcap2, libcrypt1, libdeflate0, libegl1, libexpat1, libffi8, libfontconfig1, libfreetype6, libgcc-s1, libgles2, libglib2.0-0t64, libglvnd0, libgraphite2-3, libharfbuzz0b, libheif1, libicu76, libjbig0, libjpeg62-turbo, liblerc4, liblzma5, libpcre2-8-0, libpipewire-0.3-0t64, libpng16-16t64, libsharpyuv0, libstdc++6, libsystemd0, libtiff6, libwayland-client0, libwayland-egl1, libwebp7, libwebpdemux2, libx11-6, libxau6, libxcb1, libxcursor1, libxdmcp6, libxfixes3, libxkbcommon0, libxrender1, libzstd1, qml6-module-qt-labs-folderlistmodel, qml6-module-qt-labs-platform, qml6-module-qt-labs-settings, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-shapes, qml6-module-qtquick-templates, qml6-module-qtquick-window, zlib1g
 Section: x11
 Priority: optional
 Description: Cutefish Settings
  Cutefish Settings with the Cuterfish overlay: menu bar, dock and desktop, notifications, Login Manager live preview and more.
 Filename: cutefish-settings_1.0.0_amd64.deb
-Size: 1358192
-MD5sum: de438d03b96fadb751ea8914a3fa123c
-SHA256: 3782eb88840d68777187e28aa0840c535ff9e78234de462cdab184885527fcbe
+Size: 1373744
+MD5sum: 17b11381fb1993c1f7d5d50d377bf070
+SHA256: 25bb47c96feb4fb8c31a23815aadcddced3ad55baa57c9ef5a94f60ca9e0cf23
 
 Package: cutefish-system-monitor
 Version: 1.0.0
@@ -264,9 +264,9 @@ Priority: optional
 Description: Cutefish system monitor
  The Cutefish system monitor application.
 Filename: cutefish-system-monitor_1.0.0_amd64.deb
-Size: 298272
-MD5sum: 527ed80b4a27ceac78de5853ab00e568
-SHA256: e9dc4be4dc119f5cdcfb3c1a758b7529cba470e569da2d7292e8d0c5a7d8a867
+Size: 298260
+MD5sum: 7b292584fb4234c769740dfbbf5b46a8
+SHA256: 88e301d1bf10787493fae55d56831d9f0fe8be5f534eb0abf014e635edd0d9ac
 
 Package: cutefish-terminal
 Version: 1.0.0
@@ -279,9 +279,9 @@ Priority: optional
 Description: Cutefish terminal emulator
  The Cutefish terminal, built with libghostty-vt and the Cuterfish overlay.
 Filename: cutefish-terminal_1.0.0_amd64.deb
-Size: 3101812
-MD5sum: 34359a064ffc8e60dc3de83da06e0464
-SHA256: 4e6de7041be5d1e520c15932892dcc92af206556044afd4448478be8c82190bd
+Size: 3102064
+MD5sum: 5cfc72c61e65c1cc9203e19c2cfc5f79
+SHA256: 1dbef7d90e8b96559d666b11682c2d9dc02909cb5284fbb489477458213bb5cd
 
 Package: cutefish-text-editor
 Version: 1.0.0
@@ -294,9 +294,9 @@ Priority: optional
 Description: Cutefish text editor
  The Cutefish text editor application.
 Filename: cutefish-text-editor_1.0.0_amd64.deb
-Size: 379676
-MD5sum: b7b774d8c108b7b3ebdd1679c899dd38
-SHA256: d15b479aa26945b5a1f3bf691ff134b607c71b0c509a8a5693b6e1e78c91b511
+Size: 379792
+MD5sum: 94bbc67943167085cf368141b7e7745c
+SHA256: 4c713761d2f5a6c2f2f93212ef89bc070ce8ce1c3c5852cff151c5757dffbd95
 
 Package: cutefish-toolkit
 Version: 1.0.0
@@ -309,9 +309,9 @@ Priority: optional
 Description: Cutefish toolkit library (Skia based)
  The Cutefish UI toolkit: windowing, widgets, image codecs, Skia rendering and Wayland/XDG helpers.
 Filename: cutefish-toolkit_1.0.0_amd64.deb
-Size: 4153192
-MD5sum: 41cc113977b45961094e3f2e41d6c560
-SHA256: f3ae068de4708eab1fa44a033db2cbb80b4774accda432ab057d307fac6c8a1f
+Size: 4151292
+MD5sum: 37b9ed131a82d697fd1d6e1896e99568
+SHA256: ccf73718e2a165cb8b504ca3ed26e4ccba19e1e2e97d12ac7e642ef65f25c3fe
 
 Package: cutefish-video-player
 Version: 1.0.0
@@ -324,9 +324,9 @@ Priority: optional
 Description: Cutefish video player
  The Cutefish video player application.
 Filename: cutefish-video-player_1.0.0_amd64.deb
-Size: 469360
-MD5sum: 4b5097d2236c459548c484941d551d31
-SHA256: 4cb1da58d5511771e6c8ed641c9fc598d2cbc4637be19062559cf1015ad5c539
+Size: 469412
+MD5sum: 8f2ffd81786b732c0293a17276d7ff04
+SHA256: ff7a9952ec0a3476940b373152f859813d03264faec317b2e45067a837d3de3d
 
 Package: cutefish-wallpapers
 Version: 1.0.0
@@ -339,6 +339,6 @@ Priority: optional
 Description: Cutefish wallpapers and user avatars
  The Cutefish 1.0 wallpapers and the avatar pictures shown in Settings and on the login screen.
 Filename: cutefish-wallpapers_1.0.0_amd64.deb
-Size: 8360876
-MD5sum: fec3d17fc728d22861fdfd830d3e0157
-SHA256: c549f64bdb0c257e6965dcefae952fd1472dd506a6e18fb56b809066e84e4f54
+Size: 8361232
+MD5sum: 5e3534b1d9a82153cbe2aa901e899d58
+SHA256: f7e08f1715b82643f48e1608f234a2be21a78c8d0bac4d918ef66ce7547d4bda

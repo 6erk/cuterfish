@@ -50,10 +50,10 @@ bld="$WORKDIR/build/cutefish-compositor"
 grep -q 'CUTEFISH_SPOTLIGHT' "$src/CMakeLists.txt" || \
     die "The compositor source in $src is too old for Spotlight. Re-run ./install.sh --features desktop,spotlight."
 
-JOBS=${CUTERFISH_JOBS:-$(nproc 2>/dev/null || echo 2)}
-info "Switching Spotlight on in the compositor build ($bld)"
+JOBS=$(default_jobs)
+info "Switching Spotlight on in the compositor build ($bld) with $JOBS job(s)"
 cmake -S "$src" -B "$bld" -DCUTEFISH_SPOTLIGHT=ON >/dev/null || die "CMake configure failed for the compositor."
-cmake --build "$bld" --target cutefish-compositor --parallel "$JOBS" || die "The compositor build with Spotlight failed."
+run_low_priority cmake --build "$bld" --target cutefish-compositor --parallel "$JOBS" || die "The compositor build with Spotlight failed."
 
 init_root
 as_root install -Dm755 "$bld/cutefish-compositor" /usr/bin/cutefish-compositor || \

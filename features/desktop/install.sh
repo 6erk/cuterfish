@@ -415,17 +415,9 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
 fi
 
 if [[ -z $JOBS ]]; then
-    cpus=$(nproc)
-    mem_gib=$(awk '/^MemTotal:/ { print int($2 / 1048576) }' /proc/meminfo)
-    # Each compile job needs about 0.7-1 GiB at peak (Skia, PDFium): allow
-    # three jobs per 4 GiB so 8 GiB machines use 6 jobs, not 4.
-    mem_jobs=$(( (mem_gib * 3) / 4 ))
-    (( mem_jobs < 1 )) && mem_jobs=1
-    JOBS=$cpus
-    (( mem_jobs < JOBS )) && JOBS=$mem_jobs
-    (( JOBS < 1 )) && JOBS=1
+    JOBS=$(default_jobs)
 fi
-info "Using $JOBS parallel compile job(s)."
+info "Using $JOBS parallel compile job(s), at low priority so the desktop stays responsive."
 
 # ---------------------------------------------------------------------------
 # Cutefish desktop: clone, overlay, build
@@ -559,7 +551,7 @@ install_ghostty_vt() {
 
     (
         cd "libghostty-vt-$GHOSTTY_VERSION"
-        DESTDIR="$dir/stage" "../$zigdir/zig" build --prefix /usr \
+        DESTDIR="$dir/stage" run_low_priority "../$zigdir/zig" build -j"$JOBS" --prefix /usr \
             --prefix-lib-dir lib/cutefish-ghostty-vt \
             --prefix-include-dir include/cutefish-ghostty-vt \
             --system "../libghostty-vt-$GHOSTTY_VERSION-deps" \
@@ -622,7 +614,7 @@ install_lzfse() {
 
     rm -rf "$source"
     tar --no-same-owner -xzf "$tarball"
-    make -C "$source"
+    run_low_priority make -C "$source"
     [[ -f "$source/build/bin/liblzfse.a" && -f "$source/build/bin/lzfse" ]] || \
         die "LZFSE build did not produce liblzfse.a."
 
@@ -643,6 +635,7 @@ build_project() {
     [[ -f "$src/CMakeLists.txt" ]] || die "Missing source file: $src/CMakeLists.txt"
     info "Building $repo with $parallel job(s)"
     local flags=(-DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF)
+    local skia_ninja=
     # A fast linker (mold, lld) cuts the long final link of the Qt and Skia
     # binaries; both are optional and only used when installed.
     if command -v mold >/dev/null 2>&1; then
@@ -655,8 +648,17 @@ build_project() {
     if command -v ccache >/dev/null 2>&1; then
         flags+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
     fi
+    if [[ $repo == cutefish-toolkit ]] && command -v ninja >/dev/null 2>&1; then
+        # Skia runs its own ninja from an ExternalProject; cap it to the same
+        # job count so it cannot start one compiler per CPU.
+        mkdir -p "$WORKDIR/tmp"
+        skia_ninja="$WORKDIR/tmp/skia-ninja.sh"
+        printf '#!/bin/sh\nexec ninja -j %s "$@"\n' "$parallel" > "$skia_ninja"
+        chmod +x "$skia_ninja"
+        flags+=(-DSKIA_NINJA="$skia_ninja")
+    fi
     cmake -S "$src" -B "$bld" -G Ninja "${flags[@]}" "$@"
-    cmake --build "$bld" --parallel "$parallel"
+    run_low_priority cmake --build "$bld" --parallel "$parallel"
     as_root cmake --install "$bld"
 }
 
@@ -664,13 +666,34 @@ build_project() {
 # time, each with a share of the compile jobs) and installs them.
 build_level() {
     local -a repos=("$@")
+    local cpus
+    cpus=$(nproc 2>/dev/null || echo 1)
+    # The toolkit's Skia build is the heavy part of its level. Build it alone
+    # with all JOBS so the inner ninja gets the full budget, then build the
+    # small projects of the level.
+    if (( ${#repos[@]} > 1 )); then
+        local -a without_toolkit=()
+        local repo toolkit_jobs
+        for repo in "${repos[@]}"; do
+            [[ $repo == cutefish-toolkit ]] || without_toolkit+=("$repo")
+        done
+        if (( ${#without_toolkit[@]} != ${#repos[@]} )); then
+            toolkit_jobs=$JOBS
+            (( toolkit_jobs > cpus )) && toolkit_jobs=$cpus
+            info "Building cutefish-toolkit (Skia) with $toolkit_jobs job(s)"
+            ( build_project cutefish-toolkit "$toolkit_jobs" ) > "$WORKDIR/build-cutefish-toolkit.log" 2>&1 || {
+                info "Last lines of cutefish-toolkit:"
+                tail -n 12 "$WORKDIR/build-cutefish-toolkit.log"
+                die "Building cutefish-toolkit failed. The full output is in $WORKDIR/build-cutefish-toolkit.log."
+            }
+            repos=("${without_toolkit[@]}")
+        fi
+    fi
     local count=${#repos[@]}
     # Share the compile jobs across the projects without exceeding JOBS in
     # total, capped by the CPU count so one project cannot flood the machine.
     local per=$(( JOBS / count ))
     (( per < 1 )) && per=1
-    local cpus
-    cpus=$(nproc 2>/dev/null || echo 1)
     (( per > cpus )) && per=$cpus
     local -a pids=()
     local failed=0 repo pid extra_args
