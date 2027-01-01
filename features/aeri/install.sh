@@ -3,14 +3,15 @@
 # Feature: Cutefish Aeri, the YouTube Music player (a ytm-rs fork with the
 # Cutefish look, dark and light themes that follow Cutefish).
 #
-# Builds the Rust project with cargo and installs it into /usr/local as
-# `cutefish-aeri`. Source lookup, in order:
+# Debian 13 x86_64: installs the pre-built cutefish-aeri package.
+# Other systems: builds the Rust project with cargo and installs it into
+# /usr/local as `cutefish-aeri`. Source lookup, in order:
 #   1. $CUTEFISH_AERI_SRC
 #   2. ../cutefish-aeri next to this library (a source checkout)
 #   3. $CUTERFISH_WORKDIR/cutefish-aeri (cloned from
 #      https://github.com/6erk/cutefish-aeri when missing)
 #
-# Works on its own:  bash features/cutefish-aeri/install.sh
+# Works on its own:  bash features/aeri/install.sh
 
 set -Eeuo pipefail
 FEATURE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -18,7 +19,14 @@ CUTERFISH_ROOT=$(cd "$FEATURE_DIR/../.." && pwd -P)
 # shellcheck source=../../lib/common.sh
 source "$CUTERFISH_ROOT/lib/common.sh"
 
-(( CUTERFISH_DRY_RUN )) && { info "dry run: would build and install Cutefish Aeri into /usr/local"; exit 0; }
+if (( CUTERFISH_DRY_RUN )); then
+    if prebuilt_enabled; then
+        info "dry run: would install Cutefish Aeri from the pre-built Debian 13 package"
+    else
+        info "dry run: would build and install Cutefish Aeri into /usr/local"
+    fi
+    exit 0
+fi
 
 # Debian 13 x86_64: install the pre-built cutefish-aeri package (no cargo build).
 if prebuilt_enabled; then
@@ -38,20 +46,59 @@ fi
 AERI_URL=${CUTEFISH_AERI_URL:-https://github.com/6erk/cutefish-aeri.git}
 INSTALL_DEPS=1
 (( CUTERFISH_SKIP_DEPS )) && INSTALL_DEPS=0
+init_root
 
-# cargo: use rustup's default location when it is not on PATH.
-if [[ -d ${CARGO_HOME:-$HOME/.cargo}/bin ]]; then
-    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-fi
-if ! command -v cargo >/dev/null 2>&1; then
-    if (( INSTALL_DEPS )); then
-        info "Installing Rust with rustup (minimal profile)"
-        command -v curl >/dev/null 2>&1 || pkg_install curl || true
-        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal || true
-        export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+# Aeri links GTK 3, WebKitGTK, libxdo, D-Bus and ALSA on Linux. Install the
+# development packages when a pkg-config module is missing.
+if (( INSTALL_DEPS )); then
+    missing_aeri_deps=0
+    for tool in pkg-config git curl cc; do
+        command -v "$tool" >/dev/null 2>&1 || { missing_aeri_deps=1; break; }
+    done
+    if (( ! missing_aeri_deps )); then
+        for module in gdk-3.0 gtk+-3.0 webkit2gtk-4.1 libsoup-3.0 libxdo dbus-1 alsa; do
+            pkg-config --exists "$module" || { missing_aeri_deps=1; break; }
+        done
+    fi
+    if (( missing_aeri_deps )); then
+        info "Installing Aeri build dependencies"
+        case $(pkg_manager || true) in
+            pacman)
+                aeri_deps=(base-devel git curl pkgconf perl gtk3 webkit2gtk-4.1\
+                    xdotool dbus alsa-lib)
+                ;;
+            apt-get)
+                aeri_deps=(build-essential git curl pkg-config perl libasound2-dev\
+                    libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev)
+                ;;
+            dnf)
+                aeri_deps=(gcc gcc-c++ make git curl pkgconf-pkg-config perl\
+                    alsa-lib-devel gtk3-devel webkit2gtk4.1-devel libxdo-devel dbus-devel)
+                ;;
+            zypper)
+                aeri_deps=(gcc gcc-c++ make git curl pkg-config perl alsa-devel\
+                    gtk3-devel webkit2gtk3-devel libxdo-devel dbus-1-devel)
+                ;;
+            *)
+                aeri_deps=()
+                ;;
+        esac
+        if (( ${#aeri_deps[@]} > 0 )); then
+            pkg_install "${aeri_deps[@]}" || {
+                warn "Installing the whole Aeri package set failed; trying each package alone."
+                for dep in "${aeri_deps[@]}"; do
+                    pkg_install "$dep" >/dev/null 2>&1 || true
+                done
+            }
+        fi
     fi
 fi
-command -v cargo >/dev/null 2>&1 || die "cargo is missing: install Rust (https://rustup.rs), then run the feature again (or drop --skip-deps)."
+
+# Rust: Aeri's locked dependencies need Rust 1.95 or newer.
+if (( INSTALL_DEPS )); then
+    ensure_rust 1 || die "Could not install Rust 1.95 or newer with rustup."
+fi
+ensure_rust 0 || die "Rust 1.95 or newer (cargo and rustc) is needed: install it with rustup (https://rustup.rs), then run the feature again."
 
 # --- source -----------------------------------------------------------------
 src=${CUTEFISH_AERI_SRC:-}
@@ -71,20 +118,23 @@ fi
 
 # --- build and install ------------------------------------------------------
 JOBS=${CUTERFISH_JOBS:-$(nproc 2>/dev/null || echo 2)}
+# The release profile uses fat LTO and one codegen unit; its link needs more
+# than 4 GiB RAM. Turn LTO off on small machines.
+rust_flags=()
+mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+if (( mem_kb > 0 && mem_kb < 6291456 )); then
+    rust_flags=(--config 'profile.release.lto=false' --config 'profile.release.codegen-units=16')
+fi
 info "Building Cutefish Aeri from $src (cargo, jobs: $JOBS)"
-( cd "$src" && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked 2>/dev/null || \
-  cd "$src" && CARGO_BUILD_JOBS="$JOBS" cargo build --release ) || die "The Cutefish Aeri build failed."
+( cd "$src" && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked "${rust_flags[@]}" 2>/dev/null || \
+  cd "$src" && CARGO_BUILD_JOBS="$JOBS" cargo build --release "${rust_flags[@]}" ) || die "The Cutefish Aeri build failed."
 bin="$src/target/release/ytm-rs"
 [[ -x $bin ]] || bin="$src/target/release/cutefish-aeri"
 [[ -x $bin ]] || die "The build finished but no ytm-rs binary was found under $src/target/release."
 
-init_root
-stage=$(mktemp -d)
-cp -a "$bin" "$stage/cutefish-aeri"
 icon="$src/assets/icon/icon.png"
 [[ -f $icon ]] || icon="$src/assets/icon/128x128.png"
-as_root install -Dm755 "$stage/cutefish-aeri" /usr/local/bin/cutefish-aeri
-rm -rf "$stage"
+as_root install -Dm755 "$bin" /usr/local/bin/cutefish-aeri
 installed=(/usr/local/bin/cutefish-aeri)
 if [[ -f $icon ]]; then
     as_root install -Dm644 "$icon" /usr/local/share/icons/hicolor/256x256/apps/cutefish-aeri.png

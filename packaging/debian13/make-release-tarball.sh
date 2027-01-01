@@ -14,7 +14,8 @@ PREBUILT=${2:-$ROOT/out/debian13/prebuilt/debian13}
 OUT=${3:-$ROOT/cuterfish-1.0.0.tar.gz}
 [[ -d $REPO ]] || { echo "missing repo dir: $REPO" >&2; exit 1; }
 [[ -f $PREBUILT/SHA256SUMS ]] || { echo "missing prebuilt dir: $PREBUILT" >&2; exit 1; }
-tmp=$(mktemp -d)
+mkdir -p "$(dirname "$OUT")"
+tmp=$(mktemp -d "$(dirname "$OUT")/.cuterfish-release.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 cp -a "$REPO/." "$tmp/"
 rm -rf "$tmp/.git"

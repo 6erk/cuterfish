@@ -184,7 +184,8 @@ Usage: cuterfish [options]
 Start here:
   curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
                         Fetch and run the installer. With no options it starts
-                        a walkthrough: pick features, review the list, confirm.
+                        a walkthrough: answer the CutefishOS/Debian question,
+                        pick features, review the list, confirm.
   cuterfish             Short command for the saved installer, linked in
                         ~/.local/bin. Log out and back in once to get it on
                         your PATH.
@@ -197,8 +198,9 @@ Start here:
 
 The first run saves the installer and the files of the picked features in
 ~/.local/share/cuterfish (or $XDG_DATA_HOME/cuterfish). It downloads only the
-files and pre-built Debian 13 packages of the features you pick; other systems
-build from source.
+files of the features you pick. The walkthrough asks whether this is the
+regular Debian-based CutefishOS: yes uses pre-built .deb packages, no builds
+from source.
 EOF
     else
         cat <<'EOF'
@@ -220,15 +222,19 @@ Start here:
 
 This checkout uses the files next to it and does not create the library in
 ~/.local/share/cuterfish or the cuterfish command. A standalone run downloads
-only the files and pre-built Debian 13 packages of the features you pick;
-other systems build from source.
+only the files of the features you pick. The walkthrough asks whether this is
+the regular Debian-based CutefishOS: yes uses pre-built .deb packages, no
+builds from source.
 EOF
     fi
     cat <<'EOF'
 
 Choose features:
-  (no options)          Walkthrough: pick features in a menu, review the list,
-                        confirm, then install (needs a terminal).
+  (no options)          Walkthrough (needs a terminal): first answer whether
+                        this is the regular Debian-based CutefishOS (yes uses
+                        pre-built .deb packages, no builds from source). Then
+                        pick features from an empty list, review, confirm.
+                        Press d to pick the defaults instead.
   --all                 Bundle every feature.
   --default             Bundle the features marked default below.
   --features a,b,c      Bundle these features (plus what they depend on).
@@ -257,10 +263,10 @@ Build and install:
   --skip-deps           Do not install packages; use what is already installed.
   --prebuilt-dir PATH   Debian 13: install the pre-built .deb packages from PATH
                         (default: download the selected ones from GitHub).
-  --from-source         Debian 13: build from source even though pre-built
-                        packages are available. On Debian 13 x86_64 the
-                        installer uses the pre-built packages by default and
-                        compiles nothing.
+  --from-source         Build from source on Debian 13 x86_64 too. Unattended
+                        runs on Debian 13 x86_64 use the pre-built packages by
+                        default; the walkthrough asks first and builds from
+                        source when the answer is n.
   -y, --yes             Do not ask; pass the non-interactive flag to packages.
   -h, --help            Show this help.
 
@@ -454,6 +460,7 @@ if (( OPT_LIST )); then show_list; fi
 # ---------------------------------------------------------------------------
 
 declare -A SELECTED
+declare -A USER_PICKS
 select_all()     { local id; for id in "${ORDER[@]}"; do SELECTED[$id]=1; done; }
 select_default() { local id; for id in "${ORDER[@]}"; do if [[ ${DEFAULT[$id]} == yes ]]; then SELECTED[$id]=1; fi; done; }
 
@@ -465,13 +472,23 @@ normalize_feature_id() {
     esac
 }
 
+# Source builds of Drop need the Cutefish Toolkit from the desktop feature;
+# prebuilt Drop installs cutefish-toolkit itself, so it needs no desktop pick.
+feature_depends() {
+    local id=$1
+    printf '%s\n' ${DEPENDS[$id]}
+    if [[ $id == drop ]] && (( ! CUTERFISH_PREBUILT )); then
+        printf '%s\n' desktop
+    fi
+}
+
 add_with_depends() {
     local id=$1 dep
     id=$(normalize_feature_id "$id")
     feature_exists "$id" || die "Unknown feature: $id (see --list)."
     [[ -n ${SELECTED[$id]:-} ]] && return 0
     SELECTED[$id]=1
-    for dep in ${DEPENDS[$id]}; do
+    for dep in $(feature_depends "$id"); do
         add_with_depends "$dep"
     done
 }
@@ -483,7 +500,7 @@ add_missing_depends() {
     ADDED_DEPENDS=()
     for id in "$@"; do
         [[ -n ${SELECTED[$id]:-} ]] || continue
-        for dep in ${DEPENDS[$id]}; do
+        for dep in $(feature_depends "$id"); do
             dep=$(normalize_feature_id "$dep")
             if [[ -z ${SELECTED[$dep]:-} && -z ${EXCLUDED[$dep]:-} ]]; then
                 add_with_depends "$dep"
@@ -517,7 +534,7 @@ apply_excludes() {
     # A kept feature whose dependency was excluded cannot work without it.
     for id in "${ORDER[@]}"; do
         [[ -n ${SELECTED[$id]:-} ]] || continue
-        for dep in ${DEPENDS[$id]}; do
+        for dep in $(feature_depends "$id"); do
             dep=$(normalize_feature_id "$dep")
             if [[ -n ${EXCLUDED[$dep]:-} ]]; then
                 die "$id needs $dep, but --exclude leaves $dep out. Do not exclude $dep, or exclude $id too."
@@ -594,9 +611,41 @@ EOF
         (( shown )) || printf '\n  No features are picked yet.\n'
     }
 
-    select_default
     printf '\n\033[1mCuterfish walkthrough\033[0m\n'
-    printf 'Pick the features you want. The defaults start picked ([x]).\n'
+    if (( ! CUTERFISH_FROM_SOURCE )) && [[ -z ${CUTERFISH_PREBUILT_DIR:-} ]]; then
+        printf 'Are you running the regular CutefishOS based on Debian? (Y/n)\n'
+        printf '  Y: install pre-built .deb packages (no build)\n'
+        printf '  n: build from source\n'
+        while true; do
+            printf '\nCutefishOS on Debian? [Y/n]: '
+            read_choice
+            case $answer in
+                ""|y|Y|yes|YES)
+                    if ! is_debian13 || [[ $(uname -m) != x86_64 ]] || ! command -v apt-get >/dev/null 2>&1; then
+                        printf '  The pre-built packages need Debian 13 / CutefishOS x86_64 with apt-get. Answer n to build from source.\n'
+                        continue
+                    fi
+                    CUTERFISH_PREBUILT=1
+                    CUTERFISH_FROM_SOURCE=0
+                    break
+                    ;;
+                n|N|no|NO)
+                    CUTERFISH_PREBUILT=0
+                    CUTERFISH_FROM_SOURCE=1
+                    break
+                    ;;
+                q|Q|quit) info "Cancelled: nothing was changed."; exit 0 ;;
+                *) printf '  Please answer y or n.\n' ;;
+            esac
+        done
+        export CUTERFISH_PREBUILT CUTERFISH_FROM_SOURCE
+    fi
+    if (( CUTERFISH_PREBUILT )); then
+        printf 'Install method: pre-built .deb packages (no build).\n'
+    else
+        printf 'Install method: build from source.\n'
+    fi
+    printf 'No features are picked at first. Pick the features you want ([x]).\n'
     while true; do
         while true; do
             printf '\n  %-4s %-4s %-19s %-11s %-11s %s\n' "No." "PICK" "FEATURE" "CATEGORY" "INSTALLED" "WHAT IT ADDS"
@@ -605,10 +654,10 @@ EOF
                 mark=" "
                 if [[ -n ${SELECTED[$id]:-} ]]; then mark="x"; fi
                 if feature_installed "$id"; then status="yes"; else status="-"; fi
-                printf '  %-4s [%s]  %-19s %-11s %-11s %s\n' "$(( i + 1 ))" "$mark" "$id" "$status" "${CATEGORY[$id]}" "${TITLE[$id]}"
+                printf '  %-4s [%s]  %-19s %-11s %-11s %s\n' "$(( i + 1 ))" "$mark" "$id" "${CATEGORY[$id]}" "$status" "${TITLE[$id]}"
             done
             printf '\n  Type a number or name to pick or unpick a feature. You can type several: 1 3 7 or 1,3,7\n'
-            printf '  a = all  n = none  d = defaults  s = show details  i = install  q = quit\n'
+            printf '  a = all  n = none  d = use defaults  s = show details  i = install  q = quit\n'
             printf '\nChoice: '
             read_choice
             case $answer in
@@ -634,6 +683,12 @@ EOF
             esac
         done
 
+        # Keep the user's own picks so declining the review drops dependencies
+        # that were only added for that review.
+        USER_PICKS=()
+        for id in "${ORDER[@]}"; do
+            [[ -n ${SELECTED[$id]:-} ]] && USER_PICKS[$id]=1
+        done
         add_missing_depends "${ORDER[@]}"
         apply_excludes
         if (( ${#ADDED_DEPENDS[@]} > 0 )); then
@@ -662,7 +717,13 @@ EOF
         case $answer in
             ""|y|Y|yes|YES) break ;;
             q|Q|quit) info "Cancelled: nothing was changed."; exit 0 ;;
-            *) continue ;;
+            *)
+                SELECTED=()
+                for id in "${ORDER[@]}"; do
+                    [[ -n ${USER_PICKS[$id]:-} ]] && SELECTED[$id]=1
+                done
+                continue
+                ;;
         esac
     done
 fi

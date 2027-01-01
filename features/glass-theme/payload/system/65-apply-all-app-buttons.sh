@@ -128,7 +128,7 @@ obsolete_env_keys=(
     YTM_NATIVE_TITLEBAR
 )
 
-stage=$(mktemp -d)
+stage=$(cuterfish_temp_dir app-buttons)
 cleanup_stage() { rm -rf "$stage"; }
 trap cleanup_stage EXIT
 

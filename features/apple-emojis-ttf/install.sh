@@ -54,12 +54,9 @@ backup_path "$FONT_DEST" "$backup_dir"
 backup_path "$CONF_DEST" "$backup_dir"
 backup_path "$OLD_CONF" "$backup_dir"
 as_root install -d /usr/share/fonts/truetype/apple-emoji /etc/fonts/conf.d
-tmp_font=$(mktemp)
-cp "$font" "$tmp_font"
-as_root install -Dm644 "$tmp_font" "$FONT_DEST"
-rm -f "$tmp_font"
+as_root install -Dm644 "$font" "$FONT_DEST"
 
-tmp_conf=$(mktemp)
+tmp_conf=$(work_temp_file apple-emoji-conf)
 cat > "$tmp_conf" <<'EOF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">

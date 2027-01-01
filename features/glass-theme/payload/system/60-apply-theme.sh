@@ -102,7 +102,7 @@ fi
 #    themes + matching KDE colours for the current dark mode and accent.
 # ---------------------------------------------------------------------------
 info "Building and installing the CutefishGlass and CutefishGlassDark Kvantum themes"
-stage=$(mktemp -d)
+stage=$(cuterfish_temp_dir theme)
 # One theme per system accent for both variants; services switches between them
 # when the accent or dark mode changes.
 accent_specs=("blue #1a76ff" "red #ff5c6d" "green #35bf56" "purple #8266ff" "pink #ca64ac" "orange #fea042" "grey #4f596b")

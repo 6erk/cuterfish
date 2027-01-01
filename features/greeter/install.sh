@@ -102,7 +102,7 @@ install_theme() {
     as_root install -Dm755 "$PREVIEW_SRC" /usr/local/bin/cutefish-greeter-preview
 
     local stage
-    stage=$(mktemp -d)
+    stage=$(work_temp_dir greeter)
     cp -a "$THEME_DIR/." "$stage/"
     as_root rm -rf "$THEME_DEST"
     as_root install -d -m 755 "$THEME_DEST"

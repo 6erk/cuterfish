@@ -86,7 +86,7 @@ PY
     esac
     [[ -n $existing_size && $existing_size =~ ^[0-9]+$ ]] && size=$existing_size
 fi
-stage=$(mktemp -d)
+stage=$(work_temp_dir macos-cursors)
 python3 - "$conf" "$stage/services.conf" "$theme" "$size" <<'PY'
 import sys, configparser
 src, dst, theme, size = sys.argv[1:5]

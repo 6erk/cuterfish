@@ -180,9 +180,9 @@ start_marker="// >>> Cutefish Enhancements (managed; remove to revert) >>>"
 end_marker="// <<< Cutefish Enhancements <<<"
 css_start_marker="/* >>> Cutefish Enhancements (managed; remove to revert) >>> */"
 css_end_marker="/* <<< Cutefish Enhancements <<< */"
-block_file=$(mktemp)
-user_chrome_file=$(mktemp)
-user_content_file=$(mktemp)
+block_file=$(cuterfish_temp_file firefox-block)
+user_chrome_file=$(cuterfish_temp_file firefox-chrome)
+user_content_file=$(cuterfish_temp_file firefox-content)
 cleanup_temps() { rm -f "$block_file" "$user_chrome_file" "$user_content_file"; }
 trap cleanup_temps EXIT
 {

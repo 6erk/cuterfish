@@ -660,18 +660,24 @@ build_project() {
     as_root cmake --install "$bld"
 }
 
-# Builds the given projects in parallel (one compile job each, at most JOBS
-# projects at the same time) and installs them.
+# Builds the given projects in parallel (at most JOBS projects at the same
+# time, each with a share of the compile jobs) and installs them.
 build_level() {
     local -a repos=("$@")
     local count=${#repos[@]}
+    # Share the compile jobs across the projects without exceeding JOBS in
+    # total, capped by the CPU count so one project cannot flood the machine.
     local per=$(( JOBS / count ))
     (( per < 1 )) && per=1
+    local cpus
+    cpus=$(nproc 2>/dev/null || echo 1)
+    (( per > cpus )) && per=$cpus
     local -a pids=()
     local failed=0 repo pid extra_args
     for repo in "${repos[@]}"; do
-        # At most JOBS projects compile at the same time, each with one job:
-        # a 4 GiB machine with JOBS=3 never starts twelve compilers at once.
+        # At most JOBS projects compile at the same time, each with a share
+        # of the jobs: a 4 GiB machine with JOBS=3 never starts twelve
+        # compilers at once.
         while (( ${#pids[@]} >= JOBS )); do
             wait "${pids[0]}" || failed=1
             pids=("${pids[@]:1}")

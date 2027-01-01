@@ -17,7 +17,14 @@ CUTERFISH_ROOT=$(cd "$FEATURE_DIR/../.." && pwd -P)
 # shellcheck source=../../lib/common.sh
 source "$CUTERFISH_ROOT/lib/common.sh"
 
-(( CUTERFISH_DRY_RUN )) && { info "dry run: would build the compositor with the Spotlight addon into /usr/bin/cutefish-compositor"; exit 0; }
+if (( CUTERFISH_DRY_RUN )); then
+    if prebuilt_enabled; then
+        info "dry run: Spotlight is included in the pre-built cutefish-compositor package; nothing to build"
+    else
+        info "dry run: would build the compositor with the Spotlight addon into /usr/bin/cutefish-compositor"
+    fi
+    exit 0
+fi
 
 # Debian 13: the pre-built cutefish-compositor package already includes Spotlight.
 if prebuilt_enabled; then

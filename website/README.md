@@ -69,15 +69,17 @@ sprite at the top of `index.html`.
 ## Install section
 
 The install copy describes the standalone one-script install (fetched with
-`curl`, no clone): the plain command opens the walkthrough, which lists the
-features, asks which ones to pick, lists the picks again and asks to confirm.
-The first run saves the installer in `~/.local/share/cuterfish` and links the
-short command `cuterfish` in `~/.local/bin`; `cuterfish --help` lists every
-feature flag with a short note on what it bundles. The installer downloads only
-the files of the picked features, installs the pre-built Debian 13 `.deb`
-packages with `apt` instead of building from source, and uses the from-source
-path on other distributions. The workflow copies `install.sh` to
-`website/install.sh`, so the site also serves the installer at `/install.sh`.
+`curl`, no clone): the plain command opens the walkthrough, which first asks
+`Are you running the regular CutefishOS based on Debian? (Y/n)` (`Y` installs
+pre-built `.deb` packages with `apt`; `n` builds from source). It then lists
+the features with nothing picked at first, lets you pick features (`d` picks
+the defaults), lists the picks again and asks to confirm. The first run saves
+the installer in `~/.local/share/cuterfish` and links the short command
+`cuterfish` in `~/.local/bin`; `cuterfish --help` lists every feature flag with
+a short note on what it bundles. The installer downloads only the files of the
+picked features and uses the pre-built or from-source path according to the
+answer. The workflow copies `install.sh` to `website/install.sh`, so the site
+also serves the installer at `/install.sh`.
 
 ## Publishing
 

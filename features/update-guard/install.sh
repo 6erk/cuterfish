@@ -86,7 +86,7 @@ TIMER
             warn "Could not enable cuterfish-guard.timer; run: sudo systemctl enable --now cuterfish-guard.timer"
     fi
     local list
-    list=$(mktemp)
+    list=$(work_temp_file guard-list)
     {
         for manifest in "$WORKDIR"/build/*/install_manifest.txt; do
             [[ -f $manifest ]] && cat "$manifest"

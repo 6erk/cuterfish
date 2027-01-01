@@ -31,7 +31,6 @@ export CUTERFISH_LIB CUTERFISH_ROOT
 : "${CUTERFISH_ALLOW_ROOT:=0}"
 : "${CUTERFISH_INSTALLED_FEATURES:=}"
 : "${CUTERFISH_FEATURE:=}"
-: "${CUTERFISH_PREBUILT:=0}"
 : "${CUTERFISH_FROM_SOURCE:=0}"
 : "${CUTERFISH_PREBUILT_DIR:=}"
 : "${CUTERFISH_LIBRARY_REMOTE:=0}"
@@ -64,6 +63,20 @@ retry() {
         sleep 5
         attempt=$(( attempt + 1 ))
     done
+}
+
+# Temporary files and staging trees live in the work directory, on the same
+# disk as the sources, not in /tmp (which is often a small tmpfs).
+work_temp_dir() {
+    local parent=${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}/tmp
+    mkdir -p "$parent" || die "Cannot create temporary directory under $parent."
+    mktemp -d "$parent/${1:-tmp}.XXXXXX"
+}
+
+work_temp_file() {
+    local parent=${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}/tmp
+    mkdir -p "$parent" || die "Cannot create temporary directory under $parent."
+    mktemp "$parent/${1:-tmp}.XXXXXX"
 }
 
 # ---------------------------------------------------------------------------
@@ -274,6 +287,39 @@ is_debian13() {
         esac
         exit 1
     )
+}
+
+# Standalone feature runs default to the pre-built packages on Debian 13 /
+# Cutefish x86_64; install.sh and --from-source set CUTERFISH_PREBUILT directly.
+if [[ -z ${CUTERFISH_PREBUILT:-} ]]; then
+    if (( ! CUTERFISH_FROM_SOURCE )) && is_debian13 && [[ $(uname -m) == x86_64 ]]; then
+        CUTERFISH_PREBUILT=1
+    else
+        CUTERFISH_PREBUILT=0
+    fi
+fi
+export CUTERFISH_PREBUILT
+
+# Aeri and Drop need Rust 1.95 or newer (Debian 13 ships 1.85). With
+# install=1, installs Rust stable with rustup when the current rustc is older
+# or missing; with install=0, only checks the current rustc.
+ensure_rust() {
+    local install=${1:-1} version
+    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+    version=$(rustc --version 2>/dev/null | awk '{print $2}' || true)
+    if [[ -n $version ]] && [[ $(printf '%s\n1.95\n' "$version" | sort -V | head -n 1) == 1.95 ]]; then
+        return 0
+    fi
+    (( install )) || return 1
+    command -v curl >/dev/null 2>&1 || { warn "curl is needed to install Rust 1.95 or newer."; return 1; }
+    info "Installing Rust stable with rustup (found ${version:-no rustc}; 1.95 or newer is needed)" >&2
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path >/dev/null 2>&1 || {
+        warn "rustup could not install Rust."
+        return 1
+    }
+    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+    version=$(rustc --version 2>/dev/null | awk '{print $2}' || true)
+    [[ -n $version ]] && [[ $(printf '%s\n1.95\n' "$version" | sort -V | head -n 1) == 1.95 ]]
 }
 
 prebuilt_enabled() {

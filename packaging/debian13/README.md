@@ -5,12 +5,16 @@ The pre-built Debian 13 (trixie) x86_64 packages live in the repository under
 archive `cuterfish-1.0.0.tar.gz` as an offline copy).
 
 On Debian 13 x86_64 (and on Cutefish, which is built on Debian 13) the
-installer uses those packages by default:
+walkthrough asks whether you run the regular Debian-based CutefishOS; answer
+`Y` to install those packages and build nothing:
 
 ```sh
 curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
-# walkthrough: pick features, review the list, confirm
+# walkthrough: answer Y to the CutefishOS question, pick features, review, confirm
 ```
+
+Answer `n` to build from source instead. Unattended runs on Debian 13 x86_64
+still use the packages by default.
 
 The first run saves the installer in `~/.local/share/cuterfish` and links the
 short command `cuterfish` in `~/.local/bin`, so later runs can use `cuterfish`
@@ -58,8 +62,12 @@ The scripts in this folder are meant to run inside Debian 13 (trixie) x86_64
 with network access, for example a VM:
 
 1. Install the build dependencies (the list is at the top of
-   `build-packages.sh`; include `cargo`, `libasound2-dev`, `libgtk-3-dev`,
-   `libwebkit2gtk-4.1-dev`, `libxdo-dev`, `libdbus-1-dev` for Aeri).
+   `build-packages.sh`; it includes the Qt private headers, `librsvg2-dev`,
+   `libmpv-dev`, `libical-dev`, the XCB composite/sync headers and the Aeri
+   libraries `libasound2-dev`, `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`,
+   `libxdo-dev`, `libdbus-1-dev`). Aeri's locked dependencies need Rust 1.95
+   or newer, so `build-packages.sh` installs Rust stable with rustup when the
+   system `cargo` is older (Debian 13 ships 1.85).
 2. Put the Cuterfish overlay in `~/cf/overlay` (the
    `features/desktop/overlay/` folder of the cuterfish repository), the Aeri
    source in `~/cf/src/cutefish-aeri` and the Drop source in

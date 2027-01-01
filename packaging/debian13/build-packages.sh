@@ -6,8 +6,9 @@
 #
 #   apt-get install -y build-essential git cmake ninja-build clang pkg-config \
 #       python3 gettext curl minisign ccache mold qt6-base-dev qt6-declarative-dev \
+#       qt6-base-private-dev qt6-declarative-private-dev \
 #       qt6-svg-dev qt6-tools-dev qt6-l10n-tools qt6-wayland-dev qt6-5compat-dev \
-#       qt6-multimedia-dev qt6-scxml-dev qt6-shadertools-dev libwayland-dev \
+#       qt6-multimedia-dev qt6-scxml-dev qt6-shadertools-dev librsvg2-dev libwayland-dev \
 #       wayland-protocols libglvnd-dev libxkbcommon-dev libsystemd-dev \
 #       libgl1-mesa-dev libegl-dev libgles-dev libgbm-dev mesa-common-dev \
 #       libfontconfig-dev libfreetype-dev libharfbuzz-dev libicu-dev libpng-dev \
@@ -19,8 +20,13 @@
 #       libcurl4-openssl-dev libxcursor-dev libcrypt-dev libpcre2-dev \
 #       libx11-dev libxcb1-dev libxcb-icccm4-dev libxcb-image0-dev \
 #       libxcb-keysyms1-dev libxcb-render-util0-dev libxcb-shape0-dev \
-#       libxcb-xkb-dev libxkbcommon-x11-dev libxcb-xfixes0-dev libbz2-dev \
-#       zlib1g-dev libgtest-dev cargo
+#       libxcb-xkb-dev libxkbcommon-x11-dev libxcb-xfixes0-dev \
+#       libxcb-composite0-dev libxcb-sync-dev libbz2-dev \
+#       zlib1g-dev libgtest-dev libmpv-dev libical-dev cargo \
+#       libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev
+#
+# Aeri's locked dependencies need Rust 1.95 or newer; Debian 13's cargo is
+# 1.85. build-packages.sh installs Rust stable with rustup when rustc is older.
 #
 # Usage: build-packages.sh [--no-aeri] [--only repo,repo]
 # Output: $DEBS/*.deb with a Packages index and SHA256SUMS.
@@ -69,6 +75,31 @@ fi
 selected() {
     [[ -z $ONLY ]] && return 0
     [[ ",$ONLY," == *",$1,"* ]]
+}
+
+# Aeri's locked dependencies need Rust 1.95 or newer; Debian 13 ships 1.85.
+ensure_rust() {
+    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+    local version
+    version=$(rustc --version 2>/dev/null | awk '{print $2}' || true)
+    if [[ -n $version ]] && [[ $(printf '%s\n1.95\n' "$version" | sort -V | head -n 1) == 1.95 ]]; then
+        return 0
+    fi
+    echo "== installing Rust stable with rustup (found ${version:-no cargo})"
+    command -v curl >/dev/null 2>&1 || { echo "curl is needed to install Rust" >&2; return 1; }
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+        sh -s -- -y --profile minimal --no-modify-path > "$LOG/rustup.log" 2>&1 || {
+        tail -30 "$LOG/rustup.log" >&2
+        return 1
+    }
+    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+    version=$(rustc --version 2>/dev/null | awk '{print $2}' || true)
+    if [[ -n $version ]] && [[ $(printf '%s\n1.95\n' "$version" | sort -V | head -n 1) == 1.95 ]]; then
+        echo "rustc $version"
+        return 0
+    fi
+    echo "rustc 1.95 or newer is still missing after rustup" >&2
+    return 1
 }
 
 stage_name() {
@@ -212,13 +243,23 @@ for repo in qt-plugins cutefish-core filemanager terminal xdg-desktop-portal-cut
 done
 
 # --- Aeri (Rust) -----------------------------------------------------------
+if { (( DO_AERI )) && selected cutefish-aeri; } || selected cutefish-drop; then
+    ensure_rust || exit 1
+fi
 if (( DO_AERI )) && selected cutefish-aeri; then
     aeri="$SRC/cutefish-aeri"
     if [[ -f $aeri/Cargo.toml ]]; then
         echo "== building cutefish-aeri"
         export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-        ( cd "$aeri" && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked ) > "$LOG/build-aeri.log" 2>&1 || \
-        ( cd "$aeri" && CARGO_BUILD_JOBS="$JOBS" cargo build --release ) > "$LOG/build-aeri.log" 2>&1 || {
+        # The release profile uses fat LTO and one codegen unit; its link needs
+        # more than 4 GiB RAM. Turn LTO off on small build VMs.
+        rust_flags=()
+        mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+        if (( mem_kb > 0 && mem_kb < 6291456 )); then
+            rust_flags=(--config 'profile.release.lto=false' --config 'profile.release.codegen-units=16')
+        fi
+        ( cd "$aeri" && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked "${rust_flags[@]}" ) > "$LOG/build-aeri.log" 2>&1 || \
+        ( cd "$aeri" && CARGO_BUILD_JOBS="$JOBS" cargo build --release "${rust_flags[@]}" ) > "$LOG/build-aeri.log" 2>&1 || {
             tail -30 "$LOG/build-aeri.log" >&2; exit 1; }
         bin="$aeri/target/release/ytm-rs"
         [[ -x $bin ]] || bin="$aeri/target/release/cutefish-aeri"
@@ -259,6 +300,7 @@ if selected cutefish-drop; then
         cmake -S "$drop" -B "$db" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
             -DCMAKE_PREFIX_PATH="${CUTEFISH_TOOLKIT_PREFIX:-/usr}" \
+            -DCARGO_EXECUTABLE="$(command -v cargo)" \
             ${CXX:+-DCMAKE_CXX_COMPILER="$CXX"} > "$LOG/build-drop.log" 2>&1 || {
             tail -30 "$LOG/build-drop.log" >&2; exit 1; }
         cmake --build "$db" -j "$JOBS" >> "$LOG/build-drop.log" 2>&1 || {

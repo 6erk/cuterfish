@@ -267,8 +267,8 @@ library_sync_entries() {
     local -A failed=()
     for attempt in 1 2; do
         (( ${#pending[@]} > 0 )) || break
-        entry_file=$(mktemp) || die "Cannot create a temporary file."
-        cfg=$(mktemp) || { rm -f "$entry_file"; die "Cannot create a temporary file."; }
+        entry_file=$(work_temp_file fetch-entries) || die "Cannot create a temporary file."
+        cfg=$(work_temp_file curl-config) || { rm -f "$entry_file"; die "Cannot create a temporary file."; }
         : > "$entry_file"
         : > "$cfg"
         for job in "${pending[@]}"; do
@@ -318,8 +318,8 @@ library_sync_entries() {
 library_prune() {
     [[ -d $LIBRARY_DIR/features ]] || return 0
     local tree_list local_list rel pruned=0
-    tree_list=$(mktemp) || return 0
-    local_list=$(mktemp) || { rm -f "$tree_list"; return 0; }
+    tree_list=$(work_temp_file tree-list) || return 0
+    local_list=$(work_temp_file local-list) || { rm -f "$tree_list"; return 0; }
     cut -f4 "$LIBRARY_TREE_TSV" > "$tree_list"
     ( cd "$LIBRARY_DIR" && find features \( -type f -o -type l \) -print ) > "$local_list"
     # awk lookup instead of comm: comm needs both inputs sorted in one
