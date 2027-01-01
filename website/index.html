@@ -631,8 +631,8 @@
       <div class="wrap">
         <div class="section-head">
           <span class="kicker">Installation</span>
-          <h2 id="install-title">One script, one feature picker</h2>
-          <p>Cuterfish runs on x86_64 Linux with systemd and a Wayland-capable GPU. The installer is one script: it downloads only the files of the features you pick, plus pre-built packages for them on <strong>Debian 13</strong> and Cutefish (nothing is built from source), or their sources on other distributions (git and a supported package manager: pacman, apt, dnf or zypper).</p>
+          <h2 id="install-title">One script, one walkthrough</h2>
+          <p>Cuterfish runs on x86_64 Linux with systemd and a Wayland-capable GPU. The installer is one script: it shows a walkthrough, downloads only the files of the features you pick, plus pre-built packages for them on <strong>Debian 13</strong> and Cutefish (nothing is built from source), or their sources on other distributions (git and a supported package manager: pacman, apt, dnf or zypper).</p>
         </div>
         <div class="install-grid">
           <div class="panel">
@@ -642,16 +642,18 @@
               <div class="step">
                 <h4>Run the installer</h4>
                 <pre class="code"><code>curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash</code></pre>
-                <p>No clone needed. First run shows every feature with <code>[x]</code> on the defaults. Type a number to toggle, <code>a</code> for all, <code>n</code> for none, <code>d</code> for defaults, <code>i</code> to install.</p>
+                <p>No clone needed. This starts the walkthrough: it lists every feature with a short note and the defaults marked <code>[x]</code>. Type numbers or names to pick or unpick features (<code>1 3 7</code> or <code>1,3,7</code>), <code>a</code> for all, <code>n</code> for none, <code>d</code> for defaults, <code>s</code> to show details, <code>i</code> to review, <code>q</code> to quit. It then lists your picks again and asks you to confirm before it changes anything.</p>
               </div>
               <div class="step">
-                <h4>Or pick features directly</h4>
-                <pre class="code"><code>curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default
-~/.local/share/cuterfish/install.sh --list         <span class="c"># what is installed</span>
-~/.local/share/cuterfish/install.sh --all          <span class="c"># everything</span>
-~/.local/share/cuterfish/install.sh --features spotlight,aeri
-~/.local/share/cuterfish/install.sh --remove aeri  <span class="c"># remove again</span>
-~/.local/share/cuterfish/install.sh --dry-run --all  <span class="c"># the plan only</span></code></pre>
+                <h4>Run it again with a short command</h4>
+                <pre class="code"><code>cuterfish                       <span class="c"># walkthrough again</span>
+cuterfish --help                <span class="c"># every feature flag and what it bundles</span>
+cuterfish --list                <span class="c"># what is installed</span>
+cuterfish --all                 <span class="c"># everything</span>
+cuterfish --features spotlight,aeri
+cuterfish --remove aeri         <span class="c"># remove again</span>
+cuterfish --dry-run --all       <span class="c"># the plan only</span></code></pre>
+                <p>The first run saves the installer and the files of your picked features in <code>~/.local/share/cuterfish</code>, and links <code>cuterfish</code> in <code>~/.local/bin</code>. Log out and back in once so the command is on your PATH. If <code>cuterfish</code> is not found, run the saved copy, <code>~/.local/share/cuterfish/install.sh</code> by default.</p>
               </div>
               <div class="step">
                 <h4>Log out and back in</h4>
@@ -660,7 +662,7 @@
             </div>
             <div class="callout">
               <svg><use href="#i-download"/></svg>
-              <span><strong>Debian 13: no build needed.</strong> The installer downloads only the pre-built packages your picked features use and installs them with <code>apt</code>, including the compositor, apps, Spotlight, theme, greeter, Aeri, Drop and Apple emojis. On other systems the same picker downloads and builds only the sources those features need. Build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>.</span>
+              <span><strong>Debian 13: no build needed.</strong> The installer downloads only the pre-built packages your picked features use and installs them with <code>apt</code>, including the compositor, apps, Spotlight, theme, greeter, Aeri, Drop and Apple emojis. On other systems the same walkthrough downloads and builds only the sources those features need. Build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>.</span>
             </div>
           </div>
 
@@ -682,7 +684,7 @@
             </ul>
             <div class="callout">
               <svg><use href="#i-info"/></svg>
-              <span><strong>Drop</strong> is part of the installer now: pick <code>drop</code> in the menu or run <code>~/.local/share/cuterfish/install.sh --features drop</code>. Its source lives at <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>; Debian 13 installs the pre-built package.</span>
+              <span><strong>Drop</strong> is part of the installer now: pick <code>drop</code> in the walkthrough or run <code>cuterfish --features drop</code>. Its source lives at <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>; Debian 13 installs the pre-built package.</span>
             </div>
           </div>
         </div>
