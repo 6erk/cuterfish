@@ -5,17 +5,17 @@
 # ones you want: all of them, the defaults, or a hand-picked set.
 #
 #   curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
-#   curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default
-#   ./install.sh                 pick features in a menu and install them
-#   ~/.local/share/cuterfish/install.sh --list
-#   ~/.local/share/cuterfish/install.sh --features glass-theme,firefox-glass
-#   ~/.local/share/cuterfish/install.sh --remove aeri
+#   bash install.sh              from a checkout: walkthrough
+#   cuterfish                    walkthrough: pick features, review, install
+#   cuterfish --list
+#   cuterfish --features glass-theme,firefox-glass
+#   cuterfish --remove aeri
+#   cuterfish --help             every feature flag with a short note
 #
 # A standalone run downloads only the files of the selected features from
-# GitHub and keeps them in ~/.local/share/cuterfish. A checkout uses the
-# files next to it. Run it as your normal user; it calls sudo when a feature
-# needs root.
-# Help: ./install.sh --help
+# GitHub and keeps them in ~/.local/share/cuterfish, with a cuterfish command
+# in ~/.local/bin. A checkout uses the files next to it. Run it as your normal
+# user; it calls sudo when a feature needs root.
 
 set -Eeuo pipefail
 
@@ -92,6 +92,19 @@ else
     _fetch_self() {
         curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$_saved.part" "$_raw_url/install.sh" 2>/dev/null
     }
+    _link_command() {
+        [[ -f $_saved ]] || return 0
+        local link=$HOME/.local/bin/cuterfish tmp=$HOME/.local/bin/cuterfish.part.$$ quoted
+        [[ -e $link || -L $link ]] && return 0
+        mkdir -p "$HOME/.local/bin" 2>/dev/null || return 0
+        quoted=${_saved//\'/\'\\\'\'}
+        {
+            printf '#!/bin/sh\n'
+            printf 'exec bash '\''%s'\'' "$@"\n' "$quoted"
+        } > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
+        chmod +x "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
+        mv -f "$tmp" "$link" 2>/dev/null || rm -f "$tmp"
+    }
     if [[ -z $SCRIPT_DIR || $SCRIPT_DIR/install.sh != "$_saved" ]]; then
         # Save this installer and run the saved copy, so a rerun, a piped
         # script and the files it downloads always match one revision.
@@ -112,6 +125,7 @@ else
             exec bash "$_saved" "$@" </dev/null
         fi
     else
+        _link_command
         # The saved copy refreshes itself when the repository has a new one.
         if _fetch_self; then
             if ! cmp -s "$_saved.part" "$_saved"; then
@@ -160,26 +174,74 @@ if (( CUTERFISH_LIBRARY_REMOTE )); then
 fi
 
 usage() {
-    cat <<EOF
+    local id state
+    if (( CUTERFISH_LIBRARY_REMOTE )); then
+        cat <<'EOF'
 Cuterfish: a library of extra features for Cutefish 1.0.
 
-Usage: $SCRIPT_NAME [options]
+Usage: cuterfish [options]
 
-One script installs Cuterfish: from a checkout it uses the files next to it;
-on its own it keeps them in ~/.local/share/cuterfish and downloads only the
-files of the features you pick.
+Start here:
+  curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
+                        Fetch and run the installer. With no options it starts
+                        a walkthrough: pick features, review the list, confirm.
+  cuterfish             Short command for the saved installer, linked in
+                        ~/.local/bin. Log out and back in once to get it on
+                        your PATH.
+  ~/.local/share/cuterfish/install.sh
+                        Run the saved installer again at any time (the default
+                        library location; XDG_DATA_HOME moves it).
+  cuterfish --list      Show every feature, its category, what it needs and
+                        whether it is installed.
+  cuterfish --help      Show this help with a short note on every feature.
+
+The first run saves the installer and the files of the picked features in
+~/.local/share/cuterfish (or $XDG_DATA_HOME/cuterfish). It downloads only the
+files and pre-built Debian 13 packages of the features you pick; other systems
+build from source.
+EOF
+    else
+        cat <<'EOF'
+Cuterfish: a library of extra features for Cutefish 1.0.
+
+Usage: bash install.sh [options]    (from a source checkout)
+
+Start here:
+  bash install.sh       Walkthrough: pick features, review the list, confirm.
+  bash install.sh --list
+                        Show every feature, its category, what it needs and
+                        whether it is installed.
+  bash install.sh --help
+                        Show this help with a short note on every feature.
+  curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
+                        One-script install without a clone: saves the installer
+                        and the picked features in ~/.local/share/cuterfish and
+                        links the cuterfish command in ~/.local/bin.
+
+This checkout uses the files next to it and does not create the library in
+~/.local/share/cuterfish or the cuterfish command. A standalone run downloads
+only the files and pre-built Debian 13 packages of the features you pick;
+other systems build from source.
+EOF
+    fi
+    cat <<'EOF'
 
 Choose features:
-  (no options)          Pick features in a menu (needs a terminal) and install them.
-  --all                 Select every feature.
-  --default             Select the features marked as default.
-  --features a,b,c      Select these features (plus what they depend on).
-  --exclude a,b,c       Do not install these features, even when --all, --default
+  (no options)          Walkthrough: pick features in a menu, review the list,
+                        confirm, then install (needs a terminal).
+  --all                 Bundle every feature.
+  --default             Bundle the features marked default below.
+  --features a,b,c      Bundle these features (plus what they depend on).
+  --exclude a,b,c       Leave these features out, even when --all, --default
                         or --features selects them. Repeatable and stackable.
   --remove a,b,c        Remove installed features that ship a remove script.
-  --list, --status      Show every feature, its category, what it needs and
-                        whether it is installed.
+  --list, --status      Show every feature and what is installed.
   --dry-run             Print the plan and exit; nothing is installed.
+
+Unattended use (for scripts, no walkthrough):
+  curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default
+  cuterfish --features drop,spotlight
+  cuterfish --all --exclude desktop
 
 Build and install:
   -d, --dir PATH        Work directory for sources and builds (default ~/cuterfish-build).
@@ -202,12 +264,21 @@ Build and install:
   -y, --yes             Do not ask; pass the non-interactive flag to packages.
   -h, --help            Show this help.
 
-Features (see --list for the full table and README.md for details):
+Feature flags (use the id with --features, --exclude or --remove):
 EOF
-    local id
     while IFS= read -r id; do
         feature_meta "$id" || continue
-        printf '  %-20s %s\n' "$id" "$F_TITLE"
+        state=optional
+        [[ $F_DEFAULT == yes ]] && state=default
+        printf '\n  %s  -  %s\n' "$id" "$F_TITLE"
+        printf '      %s, %s\n' "$F_CATEGORY" "$state"
+        printf '      %s\n' "$F_SUMMARY"
+        if [[ -n $F_DEPENDS ]]; then
+            printf '      needs features: %s\n' "$F_DEPENDS"
+        fi
+        if [[ -n $F_NEEDS ]]; then
+            printf '      needs on the system: %s\n' "$F_NEEDS"
+        fi
     done < <(feature_order)
     cat <<'EOF'
 
@@ -405,6 +476,23 @@ add_with_depends() {
     done
 }
 
+# Adds missing dependencies of the selected features for the walkthrough.
+# ADDED_DEPENDS records "feature:dependency" pairs to show a note.
+add_missing_depends() {
+    local id dep
+    ADDED_DEPENDS=()
+    for id in "$@"; do
+        [[ -n ${SELECTED[$id]:-} ]] || continue
+        for dep in ${DEPENDS[$id]}; do
+            dep=$(normalize_feature_id "$dep")
+            if [[ -z ${SELECTED[$dep]:-} && -z ${EXCLUDED[$dep]:-} ]]; then
+                add_with_depends "$dep"
+                ADDED_DEPENDS+=("$id:$dep")
+            fi
+        done
+    done
+}
+
 # --exclude names features to leave out whatever --all, --default, --features
 # or the menu picked. Unknown names fail like unknown --features names.
 declare -A EXCLUDED
@@ -460,48 +548,123 @@ if [[ $ACTION == menu ]]; then
     fi
     if [[ ! -t 1 ]] || { [[ ! -t 0 ]] && (( MENU_FD == 0 )); }; then
         cat >&2 <<EOF
-error: no feature selection given and there is no terminal for the menu.
-  Use --all, --default or --features a,b,c. See --help.
+error: no feature selection given and there is no terminal for the walkthrough.
+  Run it in a terminal to pick features, or pass --all, --default or
+  --features a,b,c. See --help.
 EOF
         exit 2
     fi
-    select_default
-    while true; do
-        printf '\n\033[1mCuterfish feature library\033[0m\n\n'
-        printf '  %-4s %-4s %-19s %-13s %s\n' "No." "PICK" "FEATURE" "INSTALLED" "WHAT IT ADDS"
-        for (( i = 0; i < ${#ORDER[@]}; i++ )); do
-            id=${ORDER[$i]}
-            mark=" "
-            if [[ -n ${SELECTED[$id]:-} ]]; then mark="x"; fi
-            if feature_installed "$id"; then status="yes"; else status="-"; fi
-            printf '  %-4s [%s]  %-19s %-13s %s\n' "$(( i + 1 ))" "$mark" "$id" "$status" "${TITLE[$id]}"
-        done
-        printf '\n  Enter a number to pick or unpick a feature  |  a = all  n = none  d = defaults\n'
-        printf '  i = install the picked features   q = quit\n'
-        printf '\nChoice: '
+
+    read_choice() {
         if (( MENU_FD == 0 )); then
             IFS= read -r answer || exit 130
         else
             IFS= read -r answer <&3 || exit 130
         fi
+    }
+
+    toggle_pick() {
+        local token=$1 pick number
+        token=$(normalize_feature_id "$token")
+        if [[ $token =~ ^[0-9]+$ ]]; then
+            number=$(( 10#$token ))
+            if (( number < 1 || number > ${#ORDER[@]} )); then
+                printf '  No feature number %s\n' "$token"
+                return 0
+            fi
+            pick=${ORDER[$(( number - 1 ))]}
+        elif feature_exists "$token"; then
+            pick=$token
+        else
+            printf '  Unknown feature or number: %s\n' "$token"
+            return 0
+        fi
+        if [[ -n ${SELECTED[$pick]:-} ]]; then unset 'SELECTED[$pick]'; else SELECTED[$pick]=1; fi
+    }
+
+    show_selected_details() {
+        local id shown=0
+        printf '\n\033[1mPicked features\033[0m\n'
+        for id in "${ORDER[@]}"; do
+            [[ -n ${SELECTED[$id]:-} ]] || continue
+            shown=1
+            printf '\n  %s  -  %s (%s)\n' "$id" "${TITLE[$id]}" "${CATEGORY[$id]}"
+            printf '    %s\n' "${SUMMARY[$id]}"
+        done
+        (( shown )) || printf '\n  No features are picked yet.\n'
+    }
+
+    select_default
+    printf '\n\033[1mCuterfish walkthrough\033[0m\n'
+    printf 'Pick the features you want. The defaults start picked ([x]).\n'
+    while true; do
+        while true; do
+            printf '\n  %-4s %-4s %-19s %-11s %-11s %s\n' "No." "PICK" "FEATURE" "CATEGORY" "INSTALLED" "WHAT IT ADDS"
+            for (( i = 0; i < ${#ORDER[@]}; i++ )); do
+                id=${ORDER[$i]}
+                mark=" "
+                if [[ -n ${SELECTED[$id]:-} ]]; then mark="x"; fi
+                if feature_installed "$id"; then status="yes"; else status="-"; fi
+                printf '  %-4s [%s]  %-19s %-11s %-11s %s\n' "$(( i + 1 ))" "$mark" "$id" "$status" "${CATEGORY[$id]}" "${TITLE[$id]}"
+            done
+            printf '\n  Type a number or name to pick or unpick a feature. You can type several: 1 3 7 or 1,3,7\n'
+            printf '  a = all  n = none  d = defaults  s = show details  i = install  q = quit\n'
+            printf '\nChoice: '
+            read_choice
+            case $answer in
+                "") continue ;;
+                i|I|install|done) break ;;
+                q|Q|quit) info "Cancelled: nothing was changed."; exit 0 ;;
+                a|A|all) select_all ;;
+                n|N|none) SELECTED=() ;;
+                d|D|default|defaults) SELECTED=(); select_default ;;
+                s|S|show|details) show_selected_details ;;
+                *)
+                    _pick_input=${answer//,/ }
+                    _pick_input=${_pick_input//;/ }
+                    read -r -a _pick_tokens <<< "$_pick_input"
+                    if (( ${#_pick_tokens[@]} == 0 )); then
+                        printf '  Unknown choice: %s\n' "$answer"
+                    else
+                        for _pick_token in "${_pick_tokens[@]}"; do
+                            toggle_pick "$_pick_token"
+                        done
+                    fi
+                    ;;
+            esac
+        done
+
+        add_missing_depends "${ORDER[@]}"
+        apply_excludes
+        if (( ${#ADDED_DEPENDS[@]} > 0 )); then
+            for note in "${ADDED_DEPENDS[@]}"; do
+                printf '\n  Note: %s needs %s; added %s to the pick.\n' "${note%%:*}" "${note##*:}" "${note##*:}"
+            done
+        fi
+        PICKED=()
+        for id in "${ORDER[@]}"; do
+            if [[ -n ${SELECTED[$id]:-} ]]; then PICKED+=("$id"); fi
+        done
+        if (( ${#PICKED[@]} == 0 )); then
+            printf '\n  No features are picked. Pick at least one, or press q to quit.\n'
+            continue
+        fi
+        printf '\n\033[1mYour features (%d)\033[0m\n\n' "${#PICKED[@]}"
+        printf '  %-4s %-19s %-11s %s\n' "No." "FEATURE" "CATEGORY" "WHAT IT ADDS"
+        for (( i = 0; i < ${#PICKED[@]}; i++ )); do
+            id=${PICKED[$i]}
+            printf '  %-4s %-19s %-11s %s\n' "$(( i + 1 ))" "$id" "${CATEGORY[$id]}" "${TITLE[$id]}"
+        done
+        printf '\n  Press Enter or y to install these features.\n'
+        printf '  Press n to go back and change the pick, or q to quit.\n'
+        printf '\nInstall these %d feature(s)? [Y/n]: ' "${#PICKED[@]}"
+        read_choice
         case $answer in
-            ""|i|I|install) break ;;
+            ""|y|Y|yes|YES) break ;;
             q|Q|quit) info "Cancelled: nothing was changed."; exit 0 ;;
-            a|A|all) select_all ;;
-            n|N|none) SELECTED=() ;;
-            d|D|default) SELECTED=(); select_default ;;
-            *[!0-9]*|"") printf '  Not a number: %s\n' "$answer" ;;
-            *)
-                if (( answer < 1 || answer > ${#ORDER[@]} )); then
-                    printf '  No feature number %s\n' "$answer"
-                else
-                    id=${ORDER[$(( answer - 1 ))]}
-                    if [[ -n ${SELECTED[$id]:-} ]]; then unset 'SELECTED[$id]'; else SELECTED[$id]=1; fi
-                fi
-                ;;
+            *) continue ;;
         esac
     done
-    apply_excludes
 fi
 
 # ---------------------------------------------------------------------------
@@ -657,10 +820,16 @@ printf '  installed features: %s\n' "${SELECTED_ORDER[*]}"
 printf '  state file:         %s/features.state\n' "$CUTERFISH_STATE_DIR"
 printf '  log:                %s\n' "$LIBRARY_LOG"
 printf '  backups:            %s\n' "$CUTERFISH_BACKUP_DIR"
-run_hint=./install.sh
+run_hint="bash install.sh"
+walk_hint="bash install.sh"
 if (( CUTERFISH_LIBRARY_REMOTE )); then
     run_hint="$CUTERFISH_ROOT/install.sh"
+    walk_hint="$run_hint"
     printf '  library:            %s\n' "$CUTERFISH_ROOT"
+    if [[ -x $HOME/.local/bin/cuterfish ]]; then
+        walk_hint=cuterfish
+        printf '  command:            %s (short command: cuterfish after the next login)\n' "$HOME/.local/bin/cuterfish"
+    fi
 fi
 cat <<EOF
 
@@ -669,4 +838,5 @@ Next steps:
     screen pick up the new files.
   - Run $run_hint --list at any time to see what is installed, or
     $run_hint --features <name> to add another feature later.
+  - Run $walk_hint with no options to open the walkthrough again.
 EOF
