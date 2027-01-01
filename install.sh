@@ -4,35 +4,170 @@
 # feature lives in features/<name>/ and installs on its own, so you pick the
 # ones you want: all of them, the defaults, or a hand-picked set.
 #
+#   curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
+#   curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default
 #   ./install.sh                 pick features in a menu and install them
-#   ./install.sh --list          show every feature and what is installed
-#   ./install.sh --all           install every feature
-#   ./install.sh --features glass-theme,firefox-glass
-#   ./install.sh --remove aeri
+#   ~/.local/share/cuterfish/install.sh --list
+#   ~/.local/share/cuterfish/install.sh --features glass-theme,firefox-glass
+#   ~/.local/share/cuterfish/install.sh --remove aeri
 #
-# Run it as your normal user; it calls sudo when a feature needs root.
+# A standalone run downloads only the files of the selected features from
+# GitHub and keeps them in ~/.local/share/cuterfish. A checkout uses the
+# files next to it. Run it as your normal user; it calls sudo when a feature
+# needs root.
 # Help: ./install.sh --help
 
 set -Eeuo pipefail
 
 SCRIPT_NAME=${0##*/}
-SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+case $SCRIPT_NAME in
+    bash|sh|-bash|-sh) SCRIPT_NAME=install.sh ;;
+esac
 DISTRO_LABEL="this system"
 if [[ -r /etc/os-release ]]; then
     # shellcheck disable=SC1091
     DISTRO_LABEL=$(. /etc/os-release; printf '%s' "${PRETTY_NAME:-${ID:-this system}}")
 fi
-export CUTERFISH_ROOT=$SCRIPT_DIR
-export CUTERFISH_LIB="$SCRIPT_DIR/lib"
+
+# ---------------------------------------------------------------------------
+# The library: a checkout uses its own files; a standalone copy keeps the
+# files it needs in ~/.local/share/cuterfish and fetches only the features it
+# installs or removes.
+# ---------------------------------------------------------------------------
+
+CUTERFISH_LIBRARY_URL=${CUTERFISH_LIBRARY_URL:-https://raw.githubusercontent.com/6erk/cuterfish/main}
+CUTERFISH_LIBRARY_URL=${CUTERFISH_LIBRARY_URL%/}
+CUTERFISH_LIBRARY_TREE_URL=${CUTERFISH_LIBRARY_TREE_URL:-https://api.github.com/repos/6erk/cuterfish/git/trees/main?recursive=1}
+CUTERFISH_LIBRARY_DIR=${CUTERFISH_LIBRARY_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/cuterfish}
+export CUTERFISH_LIBRARY_URL CUTERFISH_LIBRARY_TREE_URL CUTERFISH_LIBRARY_DIR
+
+_self=${BASH_SOURCE[0]:-}
+SCRIPT_DIR=
+if [[ -n $_self && -f $_self ]]; then
+    SCRIPT_DIR=$(cd "$(dirname "$_self")" && pwd -P)
+fi
+
+if [[ -n $SCRIPT_DIR && -f $SCRIPT_DIR/lib/common.sh && ! -e $SCRIPT_DIR/.cutefish-library ]]; then
+    CUTERFISH_LIBRARY_REMOTE=0
+    CUTERFISH_ROOT=$SCRIPT_DIR
+else
+    CUTERFISH_LIBRARY_REMOTE=1
+    command -v curl >/dev/null 2>&1 || {
+        printf 'error: curl is needed to download Cuterfish. Install curl, then run the script again.\n' >&2
+        exit 1
+    }
+    mkdir -p "$CUTERFISH_LIBRARY_DIR/lib" || {
+        printf 'error: cannot create the Cuterfish library directory: %s\n' "$CUTERFISH_LIBRARY_DIR" >&2
+        exit 1
+    }
+    CUTERFISH_LIBRARY_DIR=$(cd "$CUTERFISH_LIBRARY_DIR" && pwd -P)
+    _tree_json=$CUTERFISH_LIBRARY_DIR/.tree.json
+    _now=$(date +%s)
+    _mtime=$(stat -c %Y "$_tree_json" 2>/dev/null || printf 0)
+    if [[ ! -s $_tree_json ]] || (( _now - _mtime > 60 )); then
+        if curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 60 \
+                -o "$_tree_json.part" "$CUTERFISH_LIBRARY_TREE_URL" 2>/dev/null && \
+                grep -q '"tree"' "$_tree_json.part" && \
+                ! grep -q '"truncated": *true' "$_tree_json.part"; then
+            mv -f "$_tree_json.part" "$_tree_json"
+        else
+            rm -f "$_tree_json.part"
+            if [[ ! -s $_tree_json ]]; then
+                printf 'error: cannot read the Cuterfish file list from %s.\n' "$CUTERFISH_LIBRARY_TREE_URL" >&2
+                printf 'Check your network connection, then run the script again. GitHub limits anonymous requests for a short time.\n' >&2
+                exit 1
+            fi
+        fi
+    fi
+    _ref=
+    if command -v python3 >/dev/null 2>&1; then
+        _ref=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("sha", ""))' "$_tree_json" 2>/dev/null || true)
+    fi
+    [[ -n $_ref ]] || _ref=$(awk -F'"' '/"sha":/ { print $4; exit }' "$_tree_json")
+    _raw_url=$CUTERFISH_LIBRARY_URL
+    if [[ $_raw_url == */main && -n $_ref ]]; then
+        _raw_url=${_raw_url%/main}/$_ref
+    fi
+    _saved=$CUTERFISH_LIBRARY_DIR/install.sh
+    _fetch_self() {
+        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$_saved.part" "$_raw_url/install.sh" 2>/dev/null
+    }
+    if [[ -z $SCRIPT_DIR || $SCRIPT_DIR/install.sh != "$_saved" ]]; then
+        # Save this installer and run the saved copy, so a rerun, a piped
+        # script and the files it downloads always match one revision.
+        if _fetch_self; then
+            mv -f "$_saved.part" "$_saved"
+            chmod +x "$_saved" 2>/dev/null || true
+        else
+            rm -f "$_saved.part"
+            if [[ ! -f $_saved ]]; then
+                printf 'error: cannot download the Cuterfish installer from %s/install.sh\n' "$_raw_url" >&2
+                exit 1
+            fi
+            printf 'warning: could not refresh the installer; using the cached copy.\n' >&2
+        fi
+        if { : </dev/tty; } 2>/dev/null; then
+            exec bash "$_saved" "$@" </dev/tty
+        else
+            exec bash "$_saved" "$@" </dev/null
+        fi
+    else
+        # The saved copy refreshes itself when the repository has a new one.
+        if _fetch_self; then
+            if ! cmp -s "$_saved.part" "$_saved"; then
+                mv -f "$_saved.part" "$_saved"
+                chmod +x "$_saved" 2>/dev/null || true
+                if { : </dev/tty; } 2>/dev/null; then
+                    exec bash "$_saved" "$@" </dev/tty
+                else
+                    exec bash "$_saved" "$@" </dev/null
+                fi
+            fi
+            rm -f "$_saved.part"
+        else
+            rm -f "$_saved.part"
+            printf 'warning: could not refresh the installer; using the cached copy.\n' >&2
+        fi
+    fi
+    touch "$CUTERFISH_LIBRARY_DIR/.cutefish-library"
+    _fetch_lib() {
+        local rel=$1 dest="$CUTERFISH_LIBRARY_DIR/$1"
+        if curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$dest.part" "$_raw_url/$rel" 2>/dev/null; then
+            mv -f "$dest.part" "$dest"
+        else
+            rm -f "$dest.part"
+            if [[ ! -f $dest ]]; then
+                printf 'error: cannot download %s from %s/%s\n' "$rel" "$_raw_url" "$rel" >&2
+                exit 1
+            fi
+            printf 'warning: could not refresh %s; using the cached copy.\n' "$rel" >&2
+        fi
+    }
+    _fetch_lib lib/common.sh
+    _fetch_lib lib/library.sh
+    CUTERFISH_ROOT=$CUTERFISH_LIBRARY_DIR
+fi
+export CUTERFISH_ROOT CUTERFISH_LIBRARY_REMOTE
+export CUTERFISH_LIB="$CUTERFISH_ROOT/lib"
 
 # shellcheck source=lib/common.sh
 source "$CUTERFISH_LIB/common.sh"
+# shellcheck source=lib/library.sh
+source "$CUTERFISH_LIB/library.sh"
+
+if (( CUTERFISH_LIBRARY_REMOTE )); then
+    library_init
+fi
 
 usage() {
     cat <<EOF
 Cuterfish: a library of extra features for Cutefish 1.0.
 
 Usage: $SCRIPT_NAME [options]
+
+One script installs Cuterfish: from a checkout it uses the files next to it;
+on its own it keeps them in ~/.local/share/cuterfish and downloads only the
+files of the features you pick.
 
 Choose features:
   (no options)          Pick features in a menu (needs a terminal) and install them.
@@ -44,7 +179,7 @@ Choose features:
   --remove a,b,c        Remove installed features that ship a remove script.
   --list, --status      Show every feature, its category, what it needs and
                         whether it is installed.
-  --dry-run             Print the plan and exit; change nothing.
+  --dry-run             Print the plan and exit; nothing is installed.
 
 Build and install:
   -d, --dir PATH        Work directory for sources and builds (default ~/cuterfish-build).
@@ -59,7 +194,7 @@ Build and install:
                         Obsolete; the session keeps Cutefish's own lock screen.
   --skip-deps           Do not install packages; use what is already installed.
   --prebuilt-dir PATH   Debian 13: install the pre-built .deb packages from PATH
-                        (default: download them from the Cuterfish 1.0.0 release).
+                        (default: download the selected ones from GitHub).
   --from-source         Debian 13: build from source even though pre-built
                         packages are available. On Debian 13 x86_64 the
                         installer uses the pre-built packages by default and
@@ -159,12 +294,12 @@ while (( $# > 0 )); do
             shift
             ;;
         --prebuilt-dir=*) CUTERFISH_PREBUILT_DIR=${1#*=} ;;
-        --from-source)   CUTERFISH_FROM_SOURCE=1 ;;
+        --from-source)   CUTERFISH_FROM_SOURCE=1; CUTERFISH_PREBUILT=0 ;;
         -y|--yes)        CUTERFISH_YES=1 ;;
         -h|--help)       usage; exit 0 ;;
         --)              shift; break ;;
         -*)              printf 'error: unknown option: %s (try --help).\n' "$1" >&2; usage >&2; exit 2 ;;
-        *)               printf 'error: unexpected argument: %s (try --help).\n' "$1" >&2; usage >&2; exit 2 ;;
+        *)               printf 'error: unexpected argument: %s (try --help).\n' "$1" >&2; exit 2 ;;
     esac
     shift
 done
@@ -190,6 +325,9 @@ fi
 # systems always build.
 if (( ! CUTERFISH_FROM_SOURCE )) && is_debian13 && [[ $(uname -m) == x86_64 ]]; then
     CUTERFISH_PREBUILT=1
+fi
+if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]] && (( CUTERFISH_FROM_SOURCE )); then
+    die "--from-source cannot be used with --prebuilt-dir."
 fi
 if [[ -n ${CUTERFISH_PREBUILT_DIR:-} ]] && (( ! CUTERFISH_PREBUILT )); then
     die "--prebuilt-dir needs Debian 13 (trixie) x86_64; the pre-built packages are built for that system."
@@ -313,7 +451,14 @@ if [[ $ACTION == select ]]; then
 fi
 
 if [[ $ACTION == menu ]]; then
-    if [[ ! -t 0 || ! -t 1 ]]; then
+    MENU_FD=0
+    if [[ ! -t 0 ]]; then
+        # curl | bash runs the script from stdin: ask the terminal for input.
+        if [[ -r /dev/tty ]] && { exec 3</dev/tty; } 2>/dev/null; then
+            MENU_FD=3
+        fi
+    fi
+    if [[ ! -t 1 ]] || { [[ ! -t 0 ]] && (( MENU_FD == 0 )); }; then
         cat >&2 <<EOF
 error: no feature selection given and there is no terminal for the menu.
   Use --all, --default or --features a,b,c. See --help.
@@ -334,7 +479,11 @@ EOF
         printf '\n  Enter a number to pick or unpick a feature  |  a = all  n = none  d = defaults\n'
         printf '  i = install the picked features   q = quit\n'
         printf '\nChoice: '
-        IFS= read -r answer || exit 130
+        if (( MENU_FD == 0 )); then
+            IFS= read -r answer || exit 130
+        else
+            IFS= read -r answer <&3 || exit 130
+        fi
         case $answer in
             ""|i|I|install) break ;;
             q|Q|quit) info "Cancelled: nothing was changed."; exit 0 ;;
@@ -361,6 +510,16 @@ fi
 
 if [[ $ACTION == remove ]]; then
     (( ${#REMOVE[@]} > 0 )) || die "--remove needs at least one feature."
+    remove_ids=()
+    for id in "${REMOVE[@]}"; do
+        id=$(normalize_feature_id "$id")
+        [[ -n ${EXCLUDED[$id]:-} ]] && continue
+        feature_exists "$id" || die "Unknown feature: $id (see --list)."
+        remove_ids+=("$id")
+    done
+    if (( ! CUTERFISH_DRY_RUN && ${#remove_ids[@]} > 0 )); then
+        library_prepare remove "${remove_ids[@]}"
+    fi
     local_removed=0
     for id in "${REMOVE[@]}"; do
         id=$(normalize_feature_id "$id")
@@ -368,7 +527,7 @@ if [[ $ACTION == remove ]]; then
         (( ++local_removed ))
         feature_exists "$id" || die "Unknown feature: $id (see --list)."
         dir="$(feature_dir "$id")"
-        if [[ ! -f $dir/remove.sh ]]; then
+        if ! library_has_file "features/$id/remove.sh"; then
             warn "$id has no remove script: it is removed by hand (see the feature's README)."
             continue
         fi
@@ -400,9 +559,6 @@ if (( ${#SELECTED_ORDER[@]} == 0 )); then
     info "No features selected: nothing to do."
     exit 0
 fi
-for id in "${SELECTED_ORDER[@]}"; do
-    [[ -f $(feature_dir "$id")/install.sh ]] || die "Feature '$id' is listed in the library but its install.sh is missing: $(feature_dir "$id")/install.sh"
-done
 CUTERFISH_INSTALLED_FEATURES=${SELECTED_ORDER[*]}
 export CUTERFISH_INSTALLED_FEATURES
 
@@ -410,6 +566,20 @@ export CUTERFISH_INSTALLED_FEATURES
 # screen in place; the compositor is no longer built for the MacShell handover.
 CUTERFISH_INSTALL_GREETER=0
 export CUTERFISH_INSTALL_GREETER
+
+if (( ! CUTERFISH_DRY_RUN )); then
+    if (( EUID == 0 )) && [[ ${CUTERFISH_ALLOW_ROOT:-0} != 1 ]]; then
+        die "Do not run this script as root. Run it as your normal user; it calls sudo when needed."
+    fi
+    # A standalone install fetches the files of the selected features before
+    # it starts, and the pre-built packages when they are in use.
+    if (( CUTERFISH_LIBRARY_REMOTE )); then
+        library_prepare install "${SELECTED_ORDER[@]}"
+    fi
+    for id in "${SELECTED_ORDER[@]}"; do
+        [[ -f $(feature_dir "$id")/install.sh ]] || die "Feature '$id' is listed in the library but its install.sh is missing: $(feature_dir "$id")/install.sh"
+    done
+fi
 
 # Resolve (and if needed download) the pre-built Debian 13 packages before
 # the plan, so every feature script gets the same folder. Only the package
@@ -450,9 +620,6 @@ printf '\n'
 # Install
 # ---------------------------------------------------------------------------
 
-if (( EUID == 0 )) && [[ ${CUTERFISH_ALLOW_ROOT:-0} != 1 ]]; then
-    die "Do not run this script as root. Run it as your normal user; it calls sudo when needed."
-fi
 command -v systemctl >/dev/null 2>&1 || warn "systemctl is not installed. Cutefish needs systemd."
 mkdir -p "$CUTERFISH_WORKDIR" "$CUTERFISH_STATE_DIR" || die "Cannot create the work directory: $CUTERFISH_WORKDIR"
 CUTERFISH_WORKDIR=$(cd "$CUTERFISH_WORKDIR" && pwd -P)
@@ -490,11 +657,16 @@ printf '  installed features: %s\n' "${SELECTED_ORDER[*]}"
 printf '  state file:         %s/features.state\n' "$CUTERFISH_STATE_DIR"
 printf '  log:                %s\n' "$LIBRARY_LOG"
 printf '  backups:            %s\n' "$CUTERFISH_BACKUP_DIR"
-cat <<'EOF'
+run_hint=./install.sh
+if (( CUTERFISH_LIBRARY_REMOTE )); then
+    run_hint="$CUTERFISH_ROOT/install.sh"
+    printf '  library:            %s\n' "$CUTERFISH_ROOT"
+fi
+cat <<EOF
 
 Next steps:
   - Log out and back in (or reboot) so the desktop, the theme and the login
     screen pick up the new files.
-  - Run ./install.sh --list at any time to see what is installed, or
-    ./install.sh --features <name> to add another feature later.
+  - Run $run_hint --list at any time to see what is installed, or
+    $run_hint --features <name> to add another feature later.
 EOF
