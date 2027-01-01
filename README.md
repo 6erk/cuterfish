@@ -32,26 +32,40 @@ Cuterfish is made of this library and three apps with their own repositories: [D
 curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
 ```
 
-That is the whole installer: one script. It downloads only the files of the features you pick, plus the pre-built packages for them on Debian 13 and Cutefish, or their sources on other systems. It keeps the library in `~/.local/share/cuterfish`, and from there you can run the saved `install.sh` again at any time.
+That is the whole installer: one script, no clone. It downloads only the files of the features you pick, plus the pre-built packages for them on Debian 13 and Cutefish, or their sources on other systems.
 
-Run the installer as your normal user. It calls `sudo` when a feature needs root. On first use, it shows every feature with a `[x]` mark for the defaults. Enter a number to pick or unpick a feature, `a` = all, `n` = none, `d` = defaults, `i` = install, `q` = quit.
+Run it as your normal user. It calls `sudo` when a feature needs root. With no options it opens a walkthrough:
+
+1. It lists every feature with a short note; the defaults start picked with `[x]`.
+2. Type feature numbers or names to pick or unpick them. You can type several at once (`1 3 7`, `1,3,7`, or `drop spotlight`). `a` = all, `n` = none, `d` = defaults, `s` = show details of the picked features, `i` = review, `q` = quit.
+3. It lists your picks again and asks you to confirm before it changes anything.
+
+The installer saves itself and the files of the picked features in `~/.local/share/cuterfish`, and links a short command, `cuterfish`, in `~/.local/bin`. Log out and back in once; after that, `cuterfish` opens the walkthrough again at any time. If the command is not found, run the saved copy, `~/.local/share/cuterfish/install.sh` by default.
 
 ```bash
-~/.local/share/cuterfish/install.sh --list         # every feature, what it needs, what is installed
-~/.local/share/cuterfish/install.sh --dry-run --all  # print the plan only
-~/.local/share/cuterfish/install.sh --features macos-cursors,aeri
-~/.local/share/cuterfish/install.sh --all
-~/.local/share/cuterfish/install.sh --default
-~/.local/share/cuterfish/install.sh --default --exclude drop,aeri   # the defaults without these
-~/.local/share/cuterfish/install.sh --all --exclude greeter,firefox-glass   # any selection can leave features out
-~/.local/share/cuterfish/install.sh --all --exclude desktop --exclude spotlight   # repeatable; excludes win
-~/.local/share/cuterfish/install.sh --remove aeri  # features that ship a remove.sh
-~/.local/share/cuterfish/install.sh --help
+cuterfish                       # walkthrough: pick features, review, install
+cuterfish --help                # every feature flag with a short note on what it bundles
+cuterfish --list                # every feature, what it needs, what is installed
+cuterfish --dry-run --all       # print the plan only
+cuterfish --features macos-cursors,aeri
+cuterfish --all
+cuterfish --default
+cuterfish --default --exclude drop,aeri   # the defaults without these
+cuterfish --all --exclude greeter,firefox-glass   # any selection can leave features out
+cuterfish --all --exclude desktop --exclude spotlight   # repeatable; excludes win
+cuterfish --remove aeri         # features that ship a remove.sh
 ```
 
-To skip the menu on the first run, pass the options after `bash -s --`, for example `curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default`.
+To keep the script in your home folder, download it once and run it from there:
 
-`--exclude` accepts a comma list or repeats, alone or with `--all`, `--default` or `--features`. An excluded feature always stays out. If a kept feature needs an excluded one, the installer stops and names both.
+```bash
+curl -fsSL -O https://6erk.github.io/cuterfish/install.sh
+bash install.sh                 # walkthrough; run bash install.sh again later
+```
+
+`--help` explains what each feature flag (`--features desktop`, `--features drop`, ...) installs and which features `--all` and `--default` bundle. `--exclude` accepts a comma list or repeats, alone or with `--all`, `--default` or `--features`. An excluded feature always stays out. If a kept feature needs an excluded one, the installer stops and names both.
+
+For scripts that cannot answer the walkthrough, pass a selection after `bash -s --`, for example `curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default`.
 
 Log out and back in (or reboot) after an install, so the desktop, the theme and the login screen pick up the new files.
 
@@ -138,7 +152,7 @@ State lives in `~/.config/cuterfish/features.state` (one line per installed feat
 ## Repository layout
 
 ```
-install.sh                 feature manager (menu, --features, --all, --default, --exclude, --list, --remove, --dry-run); runs on its own or from a checkout
+install.sh                 feature manager (walkthrough, --help, --list, --features, --all, --default, --exclude, --remove, --dry-run); links the cuterfish command on the first run
 lib/common.sh              shared helpers: output, packages, root, backups, feature state, feature.conf reader
 lib/library.sh             fetches only the selected features' files for a standalone install
 features/<id>/feature.conf manifest: title, summary, category, depends, default, needs
