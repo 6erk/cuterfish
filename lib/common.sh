@@ -190,8 +190,8 @@ feature_installed() {
         greeter) legacy=cutefish-greeter ;;
     esac
     [[ -f $CUTERFISH_STATE_DIR/features.state ]] || return 1
-    grep -q "^$id\t" "$CUTERFISH_STATE_DIR/features.state" 2>/dev/null && return 0
-    [[ -n $legacy ]] && grep -q "^$legacy\t" "$CUTERFISH_STATE_DIR/features.state" 2>/dev/null
+    grep -q "^$id	" "$CUTERFISH_STATE_DIR/features.state" 2>/dev/null && return 0
+    [[ -n $legacy ]] && grep -q "^$legacy	" "$CUTERFISH_STATE_DIR/features.state" 2>/dev/null
 }
 
 feature_mark_installed() {
@@ -201,7 +201,7 @@ feature_mark_installed() {
     tmp="$CUTERFISH_STATE_DIR/features.state.tmp.$$"
     {
         if [[ -f $CUTERFISH_STATE_DIR/features.state ]]; then
-            grep -v -e "^$id\t" -e "^cutefish-$id\t" "$CUTERFISH_STATE_DIR/features.state" || true
+            grep -v -e "^$id	" -e "^cutefish-$id	" "$CUTERFISH_STATE_DIR/features.state" || true
         fi
         printf '%s\t%s\n' "$id" "$date"
     } > "$tmp" && mv -f "$tmp" "$CUTERFISH_STATE_DIR/features.state"
@@ -211,7 +211,7 @@ feature_mark_removed() {
     local id=$1 tmp
     [[ -f $CUTERFISH_STATE_DIR/features.state ]] || return 0
     tmp="$CUTERFISH_STATE_DIR/features.state.tmp.$$"
-    grep -v "^$id\t" "$CUTERFISH_STATE_DIR/features.state" > "$tmp" || true
+    grep -v "^$id	" "$CUTERFISH_STATE_DIR/features.state" > "$tmp" || true
     mv -f "$tmp" "$CUTERFISH_STATE_DIR/features.state"
 }
 
