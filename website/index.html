@@ -85,7 +85,7 @@
           <a class="btn btn-secondary" href="#install">Install Cuterfish</a>
         </div>
         <div class="hero-install">
-          <code id="hero-cmd"><span>git clone https://github.com/6erk/cuterfish.git</span><br><span>cd cuterfish &amp;&amp; ./install.sh</span></code>
+          <code id="hero-cmd">curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash</code>
           <button class="copy-btn" type="button" data-copy="#hero-cmd" aria-label="Copy install command">
             <svg><use href="#i-copy"/></svg><span class="copy-label">Copy</span>
           </button>
@@ -631,8 +631,8 @@
       <div class="wrap">
         <div class="section-head">
           <span class="kicker">Installation</span>
-          <h2 id="install-title">One clone, one feature picker</h2>
-          <p>Cuterfish runs on x86_64 Linux with systemd and a Wayland-capable GPU. On <strong>Debian 13</strong> the installer uses pre-built packages, so nothing is built from source. On other distributions it builds the desktop with git and a supported package manager (pacman, apt, dnf or zypper).</p>
+          <h2 id="install-title">One script, one feature picker</h2>
+          <p>Cuterfish runs on x86_64 Linux with systemd and a Wayland-capable GPU. The installer is one script: it downloads only the files of the features you pick, plus pre-built packages for them on <strong>Debian 13</strong> and Cutefish (nothing is built from source), or their sources on other distributions (git and a supported package manager: pacman, apt, dnf or zypper).</p>
         </div>
         <div class="install-grid">
           <div class="panel">
@@ -640,29 +640,27 @@
             <p class="panel-sub">Run the installer as your normal user. It calls <code>sudo</code> when a feature needs root.</p>
             <div class="steps">
               <div class="step">
-                <h4>Clone and start the picker</h4>
-                <pre class="code"><code>git clone https://github.com/6erk/cuterfish.git
-cd cuterfish
-./install.sh</code></pre>
-                <p>First run shows every feature with <code>[x]</code> on the defaults. Type a number to toggle, <code>a</code> for all, <code>n</code> for none, <code>d</code> for defaults, <code>i</code> to install.</p>
+                <h4>Run the installer</h4>
+                <pre class="code"><code>curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash</code></pre>
+                <p>No clone needed. First run shows every feature with <code>[x]</code> on the defaults. Type a number to toggle, <code>a</code> for all, <code>n</code> for none, <code>d</code> for defaults, <code>i</code> to install.</p>
               </div>
               <div class="step">
                 <h4>Or pick features directly</h4>
-                <pre class="code"><code>./install.sh --list                  <span class="c"># what is installed</span>
-./install.sh --default               <span class="c"># the recommended set</span>
-./install.sh --all                   <span class="c"># everything</span>
-./install.sh --features spotlight,aeri
-./install.sh --remove aeri  <span class="c"># remove again</span>
-./install.sh --dry-run --all         <span class="c"># print the plan only</span></code></pre>
+                <pre class="code"><code>curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default
+~/.local/share/cuterfish/install.sh --list         <span class="c"># what is installed</span>
+~/.local/share/cuterfish/install.sh --all          <span class="c"># everything</span>
+~/.local/share/cuterfish/install.sh --features spotlight,aeri
+~/.local/share/cuterfish/install.sh --remove aeri  <span class="c"># remove again</span>
+~/.local/share/cuterfish/install.sh --dry-run --all  <span class="c"># the plan only</span></code></pre>
               </div>
               <div class="step">
                 <h4>Log out and back in</h4>
-                <p>The new compositor, theme, cursor and login screen start with the next session. State is kept in <code>~/.config/cuterfish/features.state</code>; logs and build files, when building, live in the work directory (<code>~/cuterfish-build</code> by default).</p>
+                <p>The new compositor, theme, cursor and login screen start with the next session. State is kept in <code>~/.config/cuterfish/features.state</code>; the installer and the files of the features you picked live in <code>~/.local/share/cuterfish</code>; logs and build files, when building, live in the work directory (<code>~/cuterfish-build</code> by default).</p>
               </div>
             </div>
             <div class="callout">
               <svg><use href="#i-download"/></svg>
-              <span><strong>Debian 13: no build needed.</strong> The installer downloads the Cuterfish Debian 13 package set and installs it with <code>apt</code>, including the compositor, apps, Spotlight, theme, greeter, Aeri, Drop and Apple emojis. On other systems the same picker builds from source. Build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>.</span>
+              <span><strong>Debian 13: no build needed.</strong> The installer downloads only the pre-built packages your picked features use and installs them with <code>apt</code>, including the compositor, apps, Spotlight, theme, greeter, Aeri, Drop and Apple emojis. On other systems the same picker downloads and builds only the sources those features need. Build options include <code>--full</code> (default), <code>--minimal</code> and <code>-j N</code>.</span>
             </div>
           </div>
 
@@ -684,7 +682,7 @@ cd cuterfish
             </ul>
             <div class="callout">
               <svg><use href="#i-info"/></svg>
-              <span><strong>Drop</strong> is part of the installer now: <code>./install.sh --features drop</code>. Its source lives at <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>; Debian 13 installs the pre-built package.</span>
+              <span><strong>Drop</strong> is part of the installer now: pick <code>drop</code> in the menu or run <code>~/.local/share/cuterfish/install.sh --features drop</code>. Its source lives at <a href="https://github.com/6erk/cutefish-drop" target="_blank" rel="noopener">6erk/cutefish-drop</a>; Debian 13 installs the pre-built package.</span>
             </div>
           </div>
         </div>
