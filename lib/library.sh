@@ -320,14 +320,16 @@ library_prune() {
     local tree_list local_list rel pruned=0
     tree_list=$(mktemp) || return 0
     local_list=$(mktemp) || { rm -f "$tree_list"; return 0; }
-    cut -f4 "$LIBRARY_TREE_TSV" | LC_ALL=C sort -u > "$tree_list"
-    ( cd "$LIBRARY_DIR" && find features \( -type f -o -type l \) -print ) | LC_ALL=C sort -u > "$local_list"
+    cut -f4 "$LIBRARY_TREE_TSV" > "$tree_list"
+    ( cd "$LIBRARY_DIR" && find features \( -type f -o -type l \) -print ) > "$local_list"
+    # awk lookup instead of comm: comm needs both inputs sorted in one
+    # locale order, which differs between machines.
     while IFS= read -r rel; do
         [[ -n $rel ]] || continue
         rm -f "$LIBRARY_DIR/$rel"
         unset 'LIBRARY_STATE[$rel]'
         pruned=1
-    done < <(comm -23 "$local_list" "$tree_list")
+    done < <(awk 'NR == FNR { known[$0] = 1; next } !($0 in known) { print }' "$tree_list" "$local_list")
     rm -f "$tree_list" "$local_list"
     if (( pruned )); then
         library_state_save
