@@ -167,8 +167,8 @@ PACKAGES = {
     "cutefish-drop": (
         "cutefish-drop",
         "Drop - local file transfer app for Cutefish",
-        [],
-        "Drop, a LocalSend fork with the Cutefish look, the name Drop and the round orbit-ring logo: send files and messages to nearby devices over the local network.",
+        ["cutefish-toolkit"],
+        "Drop, a LocalSend fork with the Cutefish look, the name Drop and the round orbit-ring logo: send files and messages to nearby devices over the local network. Native C++20/Skia app.",
     ),
 }
 

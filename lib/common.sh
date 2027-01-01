@@ -280,7 +280,7 @@ prebuilt_pkgs() {
         full)    printf '%s\n' "${PREBUILT_FULL_PKGS[@]}" ;;
         minimal) printf '%s\n' "${PREBUILT_MINIMAL_PKGS[@]}" ;;
         aeri)    printf '%s\n' cutefish-aeri ;;
-        drop)    printf '%s\n' cutefish-drop ;;
+        drop)    printf '%s\n' cutefish-drop cutefish-toolkit ;;
         *)       die "Unknown pre-built package set: $1" ;;
     esac
 }

@@ -246,58 +246,28 @@ DESK
     fi
 fi
 
-# --- Drop (Flutter + Rust) --------------------------------------------------
+# --- Drop (C++20 + Skia toolkit + Rust engine) ------------------------------
 if selected cutefish-drop; then
     drop="$SRC/cutefish-drop"
-    if [[ -f $drop/app/pubspec.yaml ]]; then
+    if [[ -f $drop/CMakeLists.txt ]]; then
         echo "== building cutefish-drop"
-        export PATH="${FLUTTER_ROOT:-$HOME/flutter}/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-        command -v flutter >/dev/null 2>&1 || { echo "flutter is missing (install Flutter 3.41.9 in ~/flutter or set FLUTTER_ROOT)" >&2; exit 1; }
+        export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
         command -v cargo >/dev/null 2>&1 || { echo "cargo is missing" >&2; exit 1; }
-        # Startup optimizations (lazy tray/i18n/fonts, private short fontconfig
-        # fallback list, bundled Inter fonts) live in the main repo so a fresh
-        # cutefish-drop checkout builds the same fast app as the prebuilt deb.
-        drop_patch="$HERE/../../features/drop/drop-startup.patch"
-        drop_fonts="$HERE/../../features/drop/fonts"
-        if [[ -f $drop_patch && -d $drop/.git ]]; then
-            if git -C "$drop" apply --reverse --check "$drop_patch" >/dev/null 2>&1; then
-                :
-            elif git -C "$drop" apply --check "$drop_patch" >/dev/null 2>&1; then
-                git -C "$drop" apply "$drop_patch"
-            else
-                echo "warning: cutefish-drop source does not match drop-startup.patch; building as is" >&2
-            fi
-        fi
-        if [[ -d $drop_fonts && -f $drop/app/pubspec.yaml ]]; then
-            mkdir -p "$drop/app/assets/fonts"
-            cp -f "$drop_fonts"/* "$drop/app/assets/fonts/"
-        fi
-        ( cd "$drop/app" && CARGO_BUILD_JOBS="$JOBS" flutter build linux --release ) > "$LOG/build-drop.log" 2>&1 || {
+        command -v cmake >/dev/null 2>&1 || { echo "cmake is missing" >&2; exit 1; }
+        db="$BLD/cutefish-drop"
+        rm -rf "$db"
+        cmake -S "$drop" -B "$db" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+            -DCMAKE_PREFIX_PATH="${CUTEFISH_TOOLKIT_PREFIX:-/usr}" \
+            ${CXX:+-DCMAKE_CXX_COMPILER="$CXX"} > "$LOG/build-drop.log" 2>&1 || {
             tail -30 "$LOG/build-drop.log" >&2; exit 1; }
-        bundle="$drop/app/build/linux/x64/release/bundle"
-        [[ -x $bundle/cutefish-drop ]] || { echo "Drop release bundle not found at $bundle" >&2; exit 1; }
+        cmake --build "$db" -j "$JOBS" >> "$LOG/build-drop.log" 2>&1 || {
+            tail -30 "$LOG/build-drop.log" >&2; exit 1; }
         st="$STAGE/cutefish-drop"
         rm -rf "$st"
-        install -d "$st/usr/lib/cutefish-drop" "$st/usr/bin" "$st/usr/share/applications" \
-            "$st/usr/share/icons/hicolor/512x512/apps"
-        cp -a "$bundle/." "$st/usr/lib/cutefish-drop/"
-        strip --strip-debug "$st/usr/lib/cutefish-drop/lib/libflutter_linux_gtk.so" 2>/dev/null || true
-        strip --strip-unneeded "$st/usr/lib/cutefish-drop/lib/librust_lib_localsend_app.so" 2>/dev/null || true
-        ln -s ../lib/cutefish-drop/cutefish-drop "$st/usr/bin/cutefish-drop"
-        icon="$drop/app/assets/img/logo-app-512.png"
-        [[ -f $icon ]] || icon="$drop/app/assets/img/logo-512.png"
-        install -Dm644 "$icon" "$st/usr/share/icons/hicolor/512x512/apps/cutefish-drop.png"
-        cat > "$st/usr/share/applications/cutefish-drop.desktop" <<'DESK'
-[Desktop Entry]
-Type=Application
-Name=Drop
-Comment=Send files to nearby devices
-Exec=cutefish-drop
-Icon=cutefish-drop
-Terminal=false
-Categories=Utility;Network;
-StartupWMClass=org.cutefish.drop
-DESK
+        DESTDIR="$st" cmake --install "$db" --prefix /usr >> "$LOG/build-drop.log" 2>&1 || {
+            tail -30 "$LOG/build-drop.log" >&2; exit 1; }
+        strip --strip-unneeded "$st/usr/bin/cutefish-drop" 2>/dev/null || true
         echo "== staged cutefish-drop"
     fi
 fi

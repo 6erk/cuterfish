@@ -111,7 +111,7 @@ On **Debian 13 (trixie, x86_64)** and on **Cutefish** (built on Debian 13) the i
 | `macos-cursors` | Theme | yes | The bundled MacOS-Like-Dark and MacOS-Like-Light cursor themes; sets the Cutefish cursor to MacOS-Like-Dark. |
 | `apple-emojis-ttf` | Theme | yes | Apple Color Emoji from samuelngs/apple-emoji-ttf, installed system-wide with a fontconfig rule so apps render emoji with the Apple font. |
 | `aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look. Pre-built package on Debian 13; built from source elsewhere. |
-| `drop` | Apps | yes | Drop: the local file transfer app (a LocalSend fork with the Cutefish look). Pre-built package on Debian 13; built from source with Flutter elsewhere. |
+| `drop` | Apps | yes | Drop: the local file transfer app (a LocalSend fork with the Cutefish look, native C++20/Skia). Pre-built package on Debian 13; built from source with CMake/Ninja and Rust elsewhere. |
 
 Each feature script also runs on its own:
 
@@ -166,7 +166,7 @@ Spotlight lives in the compositor's sources under `src/shell/spotlight/` and is 
 ### Apps
 
 - **Aeri** - source at [6erk/cutefish-aeri](https://github.com/6erk/cutefish-aeri), a fork of ytm-rs. On Debian 13 the feature (`aeri`) installs the pre-built package. On other systems it uses a local checkout (`../cutefish-aeri` or `$CUTEFISH_AERI_SRC`) or clones the repository, builds with `cargo build --release` and installs `/usr/local/bin/cutefish-aeri` with its menu entry and icon.
-- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `./install.sh --features drop`, or on its own with `bash features/drop/install.sh`. On Debian 13 and Cutefish the feature installs the pre-built `cutefish-drop` package. On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the Flutter Linux release bundle with Flutter 3.41.9 and Rust, and installs `/usr/lib/cutefish-drop`, `/usr/bin/cutefish-drop`, the menu entry and the icon.
+- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `./install.sh --features drop`, or on its own with `bash features/drop/install.sh`. On Debian 13 and Cutefish the feature installs the pre-built `cutefish-drop` package. On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the native C++20/Skia app with CMake, Ninja and Cargo (Cutefish Toolkit needed), and installs `/usr/bin/cutefish-drop`, `/usr/share/cutefish-drop`, the menu entry, the icons and the D-Bus service.
 
 ### Keyboard shortcuts
 

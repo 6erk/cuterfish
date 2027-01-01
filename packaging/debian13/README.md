@@ -53,15 +53,17 @@ with network access, for example a VM:
 2. Put the Cuterfish overlay in `~/cf/overlay` (the
    `features/desktop/overlay/` folder of the cuterfish repository), the Aeri
    source in `~/cf/src/cutefish-aeri` and the Drop source in
-   `~/cf/src/cutefish-drop`. Drop needs Flutter 3.41.9 (`~/flutter` or
-   `FLUTTER_ROOT`) and Rust; its build deps are `clang`, `cmake`, `ninja-build`,
-   `pkg-config`, `libgtk-3-dev` and `liblzma-dev`.
+   `~/cf/src/cutefish-drop`. Drop is the native C++20/Skia app: it needs Rust
+   (`cargo`) for its protocol engine and its build deps are the C++20 compiler,
+   `cmake`, `ninja-build` and the Cutefish Toolkit development files (installed
+   by the toolkit build in the same tree).
 3. Run `fetch-sources.sh`: it fetches the pinned Cutefish 1.0 revisions, applies
    the overlay, and fetches the pinned Skia and PDFium sources.
 4. Run `build-packages.sh`: it builds libghostty-vt and LZFSE, builds every
    project in dependency order, stages each project with `DESTDIR`, builds Aeri
-   with cargo, builds Drop with Flutter and cargo, and runs `make-debs.py`, which creates the `.deb` files with
-   their shared-library dependencies, plus `Packages` and `SHA256SUMS`.
+   with cargo, builds Drop with CMake/Ninja and cargo, and runs `make-debs.py`,
+   which creates the `.deb` files with their shared-library dependencies, plus
+   `Packages` and `SHA256SUMS`.
 
 To rebuild only the compositor after an overlay update:
 

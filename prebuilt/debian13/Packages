@@ -137,16 +137,16 @@ Package: cutefish-drop
 Version: 1.0.0
 Architecture: amd64
 Maintainer: Berk <153332246+6erk@users.noreply.github.com>
-Installed-Size: 62472
-Depends: libgtk-3-0t64, libayatana-appindicator3-1, libdbusmenu-glib4, libglib2.0-0t64, libcairo2, libcairo-gobject2, libpango-1.0-0, libpangocairo-1.0-0, libatk1.0-0t64, libgdk-pixbuf-2.0-0, libharfbuzz0b, libepoxy0, libfontconfig1, zlib1g, libstdc++6, libgcc-s1, libc6
-Section: x11
+Installed-Size: 15260
+Depends: cutefish-toolkit, libc6, libstdc++6, libgcc-s1
+Section: net
 Priority: optional
 Description: Drop - local file transfer app for Cutefish
- Drop, a LocalSend fork with the Cutefish look, the name Drop and the round orbit-ring logo: send files and messages to nearby devices over the local network.
+ Drop, the Cutefish fork of LocalSend: send and receive files, folders and messages with nearby devices over the local network. Native C++20/Skia app with the Cutefish look, the round orbit-ring logo, spinning Receive logo, full settings, history and web link pages.
 Filename: cutefish-drop_1.0.0_amd64.deb
-Size: 18304948
-MD5sum: e1c0fd03264da398ac99487e26274d05
-SHA256: 53ec4253bcdffe22c74f38d16a866dbd015c2ac8c78fb44903268b960a4b00fc
+Size: 4827184
+MD5sum: b03de49a5c41aac83bf64453617bdb87
+SHA256: fb4354e1de23bfd55d12b90e5ba71583ba86afa0e175012416274acb6fa70a5b
 
 Package: cutefish-filemanager
 Version: 1.0.0
