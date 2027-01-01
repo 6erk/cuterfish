@@ -1,28 +1,31 @@
 # Debian 13 pre-built packages
 
-Cuterfish ships pre-built Debian 13 (trixie) x86_64 packages inside the
-`Cuterfish 1.0.0` release archive (`cuterfish-1.0.0.tar.gz`), under
-`prebuilt/debian13/`.
+The pre-built Debian 13 (trixie) x86_64 packages live in the repository under
+`prebuilt/debian13/` (and are also packed into the `Cuterfish 1.0.0` release
+archive `cuterfish-1.0.0.tar.gz` as an offline copy).
 
-On Debian 13 x86_64 the installer uses those packages by default:
+On Debian 13 x86_64 (and on Cutefish, which is built on Debian 13) the
+installer uses those packages by default:
 
 ```sh
-./install.sh --default            # or --all, --features desktop,spotlight,...
+curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default
+# or pick features: --all, --features desktop,spotlight,...
 ```
 
-It runs `apt-get install` on the local `.deb` files. Nothing is cloned or
+The standalone installer downloads only the feature files and the `.deb` files
+of the selected features from `prebuilt/debian13/`, checks them against
+`SHA256SUMS`, and runs `apt-get install` on them. Nothing is cloned or
 compiled: not the Cutefish projects, not Skia or PDFium, not libghostty-vt or
-LZFSE, and not Aeri (no cargo build). Dependencies come from the normal Debian 13
-repositories. Other distributions, and Debian 13 with `--from-source`, keep the
-source build.
+LZFSE, not Aeri or Drop (no cargo build). Dependencies come from the normal
+Debian 13 repositories. Other distributions, and Debian 13 with
+`--from-source`, keep the source build.
 
 Cases:
 
-- The release archive already contains `prebuilt/debian13/`, so no download is
-  needed.
-- A git clone has no `.deb` files; the installer downloads the release archive
-  once into `~/cuterfish-build/cuterfish-1.0.0.tar.gz` and unpacks
-  `prebuilt/debian13/` into `~/cuterfish-build/prebuilt/debian13/`.
+- A standalone run downloads the selected `.deb` files into
+  `~/cuterfish-build/prebuilt/debian13/` and reuses them on later runs. The
+  package index is refreshed on every run, so rebuilt packages are picked up.
+- In a git checkout, `prebuilt/debian13/` is already there and used directly.
 - `--prebuilt-dir PATH` installs from a local folder (offline use, testing).
 - `--from-source` ignores the packages and builds from source as before.
 
@@ -74,6 +77,9 @@ bash ~/cf/build-packages.sh --only cutefish-compositor
 
 ## Publishing
 
-`make-release-tarball.sh` copies the cuterfish repository, the `packaging/`
-folder and `prebuilt/debian13/` into `cuterfish-1.0.0.tar.gz`. Upload that file
-as the single asset of the `Cuterfish 1.0.0` release (tag `v1.0.0`).
+Commit the rebuilt `.deb` files, `Packages` and `SHA256SUMS` under
+`prebuilt/debian13/`; the installer fetches them from the repository. The
+optional full offline archive is made by `make-release-tarball.sh`, which
+copies the cuterfish repository, the `packaging/` folder and
+`prebuilt/debian13/` into `cuterfish-1.0.0.tar.gz` for the `Cuterfish 1.0.0`
+release (tag `v1.0.0`).

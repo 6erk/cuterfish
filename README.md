@@ -29,25 +29,27 @@ Cuterfish is made of this library and three apps with their own repositories: [D
 ## Quick start
 
 ```bash
-git clone https://github.com/6erk/cuterfish.git
-cd cuterfish
-./install.sh                # menu: pick features, then install
+curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash
 ```
 
-Run the installer as your normal user. It calls `sudo` when a feature needs root. On first use, `./install.sh` shows every feature with a `[x]` mark for the defaults. Enter a number to pick or unpick a feature, `a` = all, `n` = none, `d` = defaults, `i` = install, `q` = quit.
+That is the whole installer: one script. It downloads only the files of the features you pick, plus the pre-built packages for them on Debian 13 and Cutefish, or their sources on other systems. It keeps the library in `~/.local/share/cuterfish`, and from there you can run the saved `install.sh` again at any time.
+
+Run the installer as your normal user. It calls `sudo` when a feature needs root. On first use, it shows every feature with a `[x]` mark for the defaults. Enter a number to pick or unpick a feature, `a` = all, `n` = none, `d` = defaults, `i` = install, `q` = quit.
 
 ```bash
-./install.sh --list                          # every feature, what it needs, what is installed
-./install.sh --dry-run --all                 # print the plan, change nothing
-./install.sh --features macos-cursors,aeri
-./install.sh --all
-./install.sh --default
-./install.sh --default --exclude drop,aeri   # install the defaults without these
-./install.sh --all --exclude greeter,firefox-glass   # any selection can leave features out
-./install.sh --all --exclude desktop --exclude spotlight   # repeatable; excludes win
-./install.sh --remove aeri          # features that ship a remove.sh
-./install.sh --help
+~/.local/share/cuterfish/install.sh --list         # every feature, what it needs, what is installed
+~/.local/share/cuterfish/install.sh --dry-run --all  # print the plan only
+~/.local/share/cuterfish/install.sh --features macos-cursors,aeri
+~/.local/share/cuterfish/install.sh --all
+~/.local/share/cuterfish/install.sh --default
+~/.local/share/cuterfish/install.sh --default --exclude drop,aeri   # the defaults without these
+~/.local/share/cuterfish/install.sh --all --exclude greeter,firefox-glass   # any selection can leave features out
+~/.local/share/cuterfish/install.sh --all --exclude desktop --exclude spotlight   # repeatable; excludes win
+~/.local/share/cuterfish/install.sh --remove aeri  # features that ship a remove.sh
+~/.local/share/cuterfish/install.sh --help
 ```
+
+To skip the menu on the first run, pass the options after `bash -s --`, for example `curl -fsSL https://6erk.github.io/cuterfish/install.sh | bash -s -- --default`.
 
 `--exclude` accepts a comma list or repeats, alone or with `--all`, `--default` or `--features`. An excluded feature always stays out. If a kept feature needs an excluded one, the installer stops and names both.
 
@@ -55,7 +57,7 @@ Log out and back in (or reboot) after an install, so the desktop, the theme and 
 
 ### Debian 13 pre-built packages
 
-On **Debian 13 (trixie, x86_64)** and on **Cutefish** (built on Debian 13) the installer uses pre-built packages from the project release and installs them with `apt`. It downloads only the packages for the selected features. Nothing is compiled from source: the desktop, compositor with Spotlight, Settings, Files, Terminal, the Cutefish apps, Aeri and Drop are all installed as packages. Other distributions (or a manual source install) build Cutefish 1.0 from source with the same installer.
+On **Debian 13 (trixie, x86_64)** and on **Cutefish** (built on Debian 13) the installer uses pre-built packages and installs them with `apt`. It downloads only the files and packages of the selected features: nothing is compiled from source, and features you did not pick are not downloaded. The desktop, compositor with Spotlight, Settings, Files, Terminal, the Cutefish apps, Aeri and Drop are all installed as packages. Other distributions (or a manual source install) build Cutefish 1.0 from source with the same installer, and download only the sources and overlay files those features need.
 
 ## Features
 
@@ -113,7 +115,7 @@ On **Debian 13 (trixie, x86_64)** and on **Cutefish** (built on Debian 13) the i
 | `aeri` | Apps | yes | Aeri: the YouTube Music player ytm-rs with the Cutefish look. Pre-built package on Debian 13; built from source elsewhere. |
 | `drop` | Apps | yes | Drop: the local file transfer app (a LocalSend fork with the Cutefish look, native C++20/Skia). Pre-built package on Debian 13; built from source with CMake/Ninja and Rust elsewhere. |
 
-Each feature script also runs on its own:
+In a source checkout of this repository, each feature script also runs on its own:
 
 ```bash
 bash features/macos-cursors/install.sh
@@ -123,7 +125,7 @@ bash features/macos-cursors/install.sh
 
 Desktop options: `--full` (default, all apps), `--minimal` (core desktop), `--no-xwayland`, `-d PATH` work directory for source builds (default `~/cuterfish-build`), `-j N` jobs, `--repo-base URL`, `--skip-deps`.
 
-State lives in `~/.config/cuterfish/features.state` (one line per installed feature: id, date). Backups go to `~/.local/share/cutefish-enhancements/backups/<stamp>/<feature>/`. The library log of a run is `$WORKDIR/library.log`; the desktop build log is `$WORKDIR/install.log`.
+State lives in `~/.config/cuterfish/features.state` (one line per installed feature: id, date). Backups go to `~/.local/share/cutefish-enhancements/backups/<stamp>/<feature>/`. A standalone install keeps the files of the features you picked in `~/.local/share/cuterfish`. The library log of a run is `$WORKDIR/library.log`; the desktop build log is `$WORKDIR/install.log`.
 
 ## More Cuterfish projects
 
@@ -136,14 +138,15 @@ State lives in `~/.config/cuterfish/features.state` (one line per installed feat
 ## Repository layout
 
 ```
-install.sh                 feature manager (menu, --features, --all, --default, --exclude, --list, --remove, --dry-run)
+install.sh                 feature manager (menu, --features, --all, --default, --exclude, --list, --remove, --dry-run); runs on its own or from a checkout
 lib/common.sh              shared helpers: output, packages, root, backups, feature state, feature.conf reader
+lib/library.sh             fetches only the selected features' files for a standalone install
 features/<id>/feature.conf manifest: title, summary, category, depends, default, needs
 features/<id>/install.sh   installs the feature (standalone or through install.sh)
 features/<id>/remove.sh    removes it again (when removal is safe)
 features/<id>/payload/     files the feature installs (theme, greeter, guard, cursor themes)
 features/desktop/overlay/  the Cuterfish sources that are copied over the clean Cutefish 1.0 clones
-prebuilt/debian13/         pre-built Debian 13 packages used by the installer on Debian 13
+prebuilt/debian13/         pre-built Debian 13 packages, downloaded only for the selected features
 packaging/debian13/        scripts that build the Debian 13 packages inside Debian 13
 website/                   the product website (static files, no build step)
 docs/                      screenshots used by this README
@@ -151,13 +154,13 @@ docs/                      screenshots used by this README
 
 ### Desktop feature (`features/desktop`)
 
-On Debian 13 the desktop feature installs the pre-built packages in `prebuilt/debian13/` (Cutefish 1.0 with the Cuterfish overlay, including the compositor with Spotlight) and makes no source build. Aeri is installed from its own pre-built package. On other distributions it clones the Cutefish 1.0 projects, applies the overlay and builds them in dependency levels, with Skia and PDFium pinned and libghostty-vt and LZFSE built as needed.
+On Debian 13 the desktop feature installs the pre-built packages from `prebuilt/debian13/` (Cutefish 1.0 with the Cuterfish overlay, including the compositor with Spotlight) and makes no source build. The installer downloads only the packages of the features you picked; Aeri and Drop are installed from their own pre-built packages. On other distributions the desktop feature downloads its overlay, clones the Cutefish 1.0 projects, applies the overlay and builds them in dependency levels, with Skia and PDFium pinned and libghostty-vt and LZFSE built as needed.
 
 `features/desktop/overlay/` holds the Cuterfish sources for `cutefish-compositor`, `cutefish-toolkit`, `cutefish-core`, `cutefish-settings` and `filemanager`. The compositor overlay includes the glass look with each Control Center module as its own glass, the always-visible level slider knob, the square music module whose cover grows with the tile and works with every MPRIS player, the bigger glass close button on the overview cards, the desk switch strip without the black gap, equal tiling with native resizing to fit the tile, the tiling grid order that stays put across raises and menus, a faster right-click plate on the menu bar, the single-button sound popup, drag-any-image notification banners, and Spotlight. The file manager overlay adds zoom (`Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+wheel`, the zoom buttons and menu; larger or smaller grid cards, list icons and previews) to the browser and the select-files dialog, and the cards view to the select-files dialog.
 
 ### Spotlight
 
-Spotlight lives in the compositor's sources under `src/shell/spotlight/` and is compiled into the compositor with the `CUTEFISH_SPOTLIGHT` CMake option. The pre-built Debian 13 compositor includes it. On source builds, select `spotlight` together with `desktop`, or add it later with `./install.sh --features spotlight`, which rebuilds only `cutefish-compositor`. Clipboard history is built into the shell and needs no `cliphist`, `wl-copy` or `wl-paste`.
+Spotlight lives in the compositor's sources under `src/shell/spotlight/` and is compiled into the compositor with the `CUTEFISH_SPOTLIGHT` CMake option. The pre-built Debian 13 compositor includes it. On source builds, select `spotlight` together with `desktop`, or add it later with `--features spotlight`, which rebuilds only `cutefish-compositor`. Clipboard history is built into the shell and needs no `cliphist`, `wl-copy` or `wl-paste`.
 
 ### Cursor themes
 
@@ -166,7 +169,7 @@ Spotlight lives in the compositor's sources under `src/shell/spotlight/` and is 
 ### Apps
 
 - **Aeri** - source at [6erk/cutefish-aeri](https://github.com/6erk/cutefish-aeri), a fork of ytm-rs. On Debian 13 the feature (`aeri`) installs the pre-built package. On other systems it uses a local checkout (`../cutefish-aeri` or `$CUTEFISH_AERI_SRC`) or clones the repository, builds with `cargo build --release` and installs `/usr/local/bin/cutefish-aeri` with its menu entry and icon.
-- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `./install.sh --features drop`, or on its own with `bash features/drop/install.sh`. On Debian 13 and Cutefish the feature installs the pre-built `cutefish-drop` package. On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the native C++20/Skia app with CMake, Ninja and Cargo (Cutefish Toolkit needed), and installs `/usr/bin/cutefish-drop`, `/usr/share/cutefish-drop`, the menu entry, the icons and the D-Bus service.
+- **Drop** - source at [6erk/cutefish-drop](https://github.com/6erk/cutefish-drop), a fork of LocalSend with the Cutefish look, the name Drop and a round orbit-ring logo. Install it with `--features drop`, or in a source checkout on its own with `bash features/drop/install.sh`. On Debian 13 and Cutefish the feature installs the pre-built `cutefish-drop` package. On other systems it clones the repository (or uses `../cutefish-drop` / `$CUTEFISH_DROP_SRC`), builds the native C++20/Skia app with CMake, Ninja and Cargo (Cutefish Toolkit needed), and installs `/usr/bin/cutefish-drop`, `/usr/share/cutefish-drop`, the menu entry, the icons and the D-Bus service.
 
 ### Keyboard shortcuts
 

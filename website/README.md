@@ -68,11 +68,16 @@ sprite at the top of `index.html`.
 
 ## Install section
 
-The install copy describes the pre-built Debian 13 packages (the installer
-downloads and installs `.deb` packages with `apt` instead of building from
-source) and the from-source path for other distributions.
+The install copy describes the standalone one-script install (fetched with
+`curl`, no clone): the installer downloads only the files of the picked
+features, installs the pre-built Debian 13 `.deb` packages with `apt` instead
+of building from source, and uses the from-source path on other distributions.
+The workflow copies `install.sh` to `website/install.sh`, so the site also
+serves the installer at `/install.sh`.
 
 ## Publishing
 
 Upload the `website/` folder to any static host (GitHub Pages, Netlify,
-Cloudflare Pages, nginx). No server-side code or configuration is needed.
+Cloudflare Pages, nginx). Copy `install.sh` into `website/` first (the Pages
+workflow does this), so `/install.sh` serves the installer. No server-side code
+or configuration is needed.
