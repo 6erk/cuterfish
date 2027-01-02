@@ -197,6 +197,7 @@ init_root
 mkdir -p "$WORKDIR" || die "Cannot create the work directory: $WORKDIR"
 WORKDIR=$(cd "$WORKDIR" && pwd -P)
 [[ $WORKDIR != / ]] || die "Refusing to use / as the work directory."
+work_tmpdir "$WORKDIR"
 LOG="$WORKDIR/install.log"
 exec > >(tee "$LOG") 2>&1
 if (( ! INSTALL_DEPS )); then
@@ -632,6 +633,7 @@ build_project() {
     local src="$WORKDIR/$repo"
     local bld="$WORKDIR/build/$repo"
 
+    work_tmpdir "$WORKDIR"
     [[ -f "$src/CMakeLists.txt" ]] || die "Missing source file: $src/CMakeLists.txt"
     info "Building $repo with $parallel job(s)"
     local flags=(-DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF)
@@ -657,9 +659,12 @@ build_project() {
         chmod +x "$skia_ninja"
         flags+=(-DSKIA_NINJA="$skia_ninja")
     fi
-    cmake -S "$src" -B "$bld" -G Ninja "${flags[@]}" "$@"
-    run_low_priority cmake --build "$bld" --parallel "$parallel"
-    as_root cmake --install "$bld"
+    # Build steps are in a subshell that is part of an || list, where set -e
+    # does not stop on failure. Return after each step so a failed build never
+    # runs the install step and hides the compiler error.
+    cmake -S "$src" -B "$bld" -G Ninja "${flags[@]}" "$@" || return 1
+    run_low_priority cmake --build "$bld" --parallel "$parallel" || return 1
+    as_root cmake --install "$bld" || return 1
 }
 
 # Builds the given projects in parallel (at most JOBS projects at the same
@@ -683,7 +688,7 @@ build_level() {
             info "Building cutefish-toolkit (Skia) with $toolkit_jobs job(s)"
             ( build_project cutefish-toolkit "$toolkit_jobs" ) > "$WORKDIR/build-cutefish-toolkit.log" 2>&1 || {
                 info "Last lines of cutefish-toolkit:"
-                tail -n 12 "$WORKDIR/build-cutefish-toolkit.log"
+                tail -n 20 "$WORKDIR/build-cutefish-toolkit.log"
                 die "Building cutefish-toolkit failed. The full output is in $WORKDIR/build-cutefish-toolkit.log."
             }
             repos=("${without_toolkit[@]}")
@@ -749,7 +754,7 @@ build_level() {
     done
     if (( failed )); then
         for repo in "${repos[@]}"; do
-            [[ -s $WORKDIR/build-$repo.log ]] && { info "Last lines of $repo:"; tail -n 12 "$WORKDIR/build-$repo.log"; }
+            [[ -s $WORKDIR/build-$repo.log ]] && { info "Last lines of $repo:"; tail -n 20 "$WORKDIR/build-$repo.log"; }
         done
         die "A build in this step failed. The full output of each project is in $WORKDIR/build-<repo>.log."
     fi

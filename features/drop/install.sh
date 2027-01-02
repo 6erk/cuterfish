@@ -54,6 +54,7 @@ fi
 DROP_URL=${CUTEFISH_DROP_URL:-https://github.com/6erk/cutefish-drop.git}
 INSTALL_DEPS=1
 (( CUTERFISH_SKIP_DEPS )) && INSTALL_DEPS=0
+work_tmpdir
 
 # --- source -----------------------------------------------------------------
 src=${CUTEFISH_DROP_SRC:-}

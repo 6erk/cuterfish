@@ -47,6 +47,7 @@ AERI_URL=${CUTEFISH_AERI_URL:-https://github.com/6erk/cutefish-aeri.git}
 INSTALL_DEPS=1
 (( CUTERFISH_SKIP_DEPS )) && INSTALL_DEPS=0
 init_root
+work_tmpdir
 
 # Aeri links GTK 3, WebKitGTK, libxdo, D-Bus and ALSA on Linux. Install the
 # development packages when a pkg-config module is missing.

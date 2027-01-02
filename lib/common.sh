@@ -67,16 +67,30 @@ retry() {
 
 # Temporary files and staging trees live in the work directory, on the same
 # disk as the sources, not in /tmp (which is often a small tmpfs).
-work_temp_dir() {
-    local parent=${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}/tmp
+work_temp_root() {
+    local parent=${1:-${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}}/tmp
     mkdir -p "$parent" || die "Cannot create temporary directory under $parent."
+    printf '%s\n' "$parent"
+}
+
+work_temp_dir() {
+    local parent
+    parent=$(work_temp_root) || exit 1
     mktemp -d "$parent/${1:-tmp}.XXXXXX"
 }
 
 work_temp_file() {
-    local parent=${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}/tmp
-    mkdir -p "$parent" || die "Cannot create temporary directory under $parent."
+    local parent
+    parent=$(work_temp_root) || exit 1
     mktemp "$parent/${1:-tmp}.XXXXXX"
+}
+
+# Compilers, linkers and build tools keep scratch files in TMPDIR. Point it
+# at the work directory too: /tmp is often a small tmpfs, and a full /tmp
+# stops every compile ("error closing /tmp/...: No space left on device").
+work_tmpdir() {
+    TMPDIR=$(work_temp_root "${1:-}") || exit 1
+    export TMPDIR
 }
 
 # Default parallel compile jobs. Source builds can use 1-2 GiB per job, so

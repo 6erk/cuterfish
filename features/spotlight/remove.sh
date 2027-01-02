@@ -25,6 +25,7 @@ fi
 grep -q 'CUTEFISH_SPOTLIGHT' "$src/CMakeLists.txt" || \
     die "The compositor source in $src is too old to switch Spotlight off. Re-run the desktop feature."
 
+work_tmpdir "$WORKDIR"
 JOBS=$(default_jobs)
 info "Switching Spotlight off in the compositor build ($bld) with $JOBS job(s)"
 cmake -S "$src" -B "$bld" -DCUTEFISH_SPOTLIGHT=OFF >/dev/null || die "CMake configure failed for the compositor."
