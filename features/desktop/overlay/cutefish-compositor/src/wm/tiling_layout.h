@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -19,18 +18,6 @@ namespace cutefish::wm {
 // The space kept around the tiled area and between two tiles, in logical px.
 // It matches the side margin of Cutefish's floating menu bar.
 inline constexpr int kTilingGap = 8;
-
-// The layout presets the user can switch between while tiling is on.
-enum class TilingMode {
-    Grid,
-    Columns,
-    Rows,
-    MainStack,
-};
-inline constexpr size_t kTilingModeCount = 4;
-
-const char* tilingModeKey(TilingMode mode);
-bool tilingModeFromKey(const std::string& key, TilingMode* mode);
 
 struct TilingCell {
     uint64_t windowId = 0;
@@ -72,10 +59,6 @@ public:
     // 12 -> 4 x 3 ...), so every tile has the same size. An odd count uses
     // the near-square grid with the last row spanning the full width.
     static TilingLayout defaultFor(const std::vector<uint64_t>& order);
-    // A layout preset: a grid, one row of equal columns, one stack of equal
-    // rows, or the first window at half width with the others stacked on the
-    // right.
-    static TilingLayout forMode(TilingMode mode, const std::vector<uint64_t>& order);
 
     // A snap shape: `pinned` takes half of the area (left or right) and
     // `others` are stacked in equal shares in the other half. With no others

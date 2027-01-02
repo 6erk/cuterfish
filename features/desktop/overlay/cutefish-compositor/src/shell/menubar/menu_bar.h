@@ -22,7 +22,6 @@
 #include "shell/menubar/power_actions.h"
 #include "shell/menubar/status_notifier_watcher.h"
 #include "shell/menubar/system_tray_model.h"
-#include "wm/tiling_layout.h"
 
 namespace cutefish::powerprofiles {
 class PowerProfiles;
@@ -149,12 +148,6 @@ public:
     base::Signal<> lookChanged;
     base::Signal<> tilesChanged;
 
-    // Tiling/Mode in shell.conf: the tiling layout preset (grid, columns,
-    // rows or main-stack). The window manager applies the loaded value.
-    wm::TilingMode tilingMode() const { return m_tilingMode; }
-    void setTilingMode(wm::TilingMode mode);
-    base::Signal<> tilingModeChanged;
-
     // MenuBar/Order in shell.conf: the left-to-right order of the bar's own
     // icons (volume, bluetooth, network, battery, control, caffeine,
     // screenshot, clock), as the bar lays them out.
@@ -211,8 +204,6 @@ private:
     bool m_screenshotTileShown = true;
     bool m_caffeineTileSet = false;
     bool m_screenshotTileSet = false;
-    wm::TilingMode m_tilingMode = wm::TilingMode::Grid;
-    bool m_tilingModeSet = false;
     bool m_twentyFourTime = false;
     std::string m_timeLocale;
     std::string m_timeFormat;

@@ -133,7 +133,6 @@ private:
     void toggleCaffeine();
     void updateTiling();
     void toggleTiling();
-    void selectTilingMode(wm::TilingMode mode);
     void takeScreenshot();
     void updateMagnification();
     void pointerMoved(double windowX);
