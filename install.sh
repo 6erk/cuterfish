@@ -253,7 +253,7 @@ Unattended use (for scripts, no walkthrough):
   cuterfish --all --exclude desktop
 
 Build and install:
-  -d, --dir PATH        Work directory for sources and builds (default ~/cuterfish-build).
+  -d, --dir PATH        Work directory for sources and builds (default ~/cuterfish).
   -j, --jobs N          Parallel compile jobs (default: CPU count, limited by RAM).
   --repo-base URL       Git base URL of the Cutefish 1.0 repositories
                         (default https://github.com/cutefishos).
@@ -862,6 +862,7 @@ printf '\n'
 # ---------------------------------------------------------------------------
 
 command -v systemctl >/dev/null 2>&1 || warn "systemctl is not installed. Cutefish needs systemd."
+migrate_legacy_workdirs "$CUTERFISH_WORKDIR"
 mkdir -p "$CUTERFISH_WORKDIR" "$CUTERFISH_STATE_DIR" || die "Cannot create the work directory: $CUTERFISH_WORKDIR"
 CUTERFISH_WORKDIR=$(cd "$CUTERFISH_WORKDIR" && pwd -P)
 export CUTERFISH_WORKDIR
@@ -872,10 +873,14 @@ LIBRARY_LOG="$CUTERFISH_WORKDIR/library.log"
 
 DONE=()
 FAILED=
+FEATURE_TOTAL=${#SELECTED_ORDER[@]}
+FEATURE_INDEX=0
 for id in "${SELECTED_ORDER[@]}"; do
+    FEATURE_INDEX=$(( FEATURE_INDEX + 1 ))
     dir="$(feature_dir "$id")"
     [[ -f $dir/install.sh ]] || die "Feature $id has no install.sh."
     step "[$id] ${TITLE[$id]}"
+    progress_line "Feature $id (${FEATURE_INDEX}/${FEATURE_TOTAL})" "$(( FEATURE_INDEX - 1 ))" "$FEATURE_TOTAL"
     if CUTERFISH_FEATURE=$id bash "$dir/install.sh" 2>&1 | tee -a "$LIBRARY_LOG"; then
         :
     else
@@ -885,6 +890,9 @@ for id in "${SELECTED_ORDER[@]}"; do
     feature_mark_installed "$id"
     DONE+=("$id")
 done
+if [[ -z $FAILED ]]; then
+    progress_line "All selected features finished" "$FEATURE_TOTAL" "$FEATURE_TOTAL"
+fi
 
 if [[ -n $FAILED ]]; then
     printf '\n' >&2

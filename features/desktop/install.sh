@@ -194,6 +194,7 @@ fi
 info "Cuterfish desktop engine $CUTERFISH_VERSION on $DISTRO_NAME ($PKG)"
 info "Mode: $MODE | MacShell greeter: $INSTALL_GREETER | work directory: $WORKDIR"
 init_root
+migrate_legacy_workdirs "$WORKDIR"
 mkdir -p "$WORKDIR" || die "Cannot create the work directory: $WORKDIR"
 WORKDIR=$(cd "$WORKDIR" && pwd -P)
 [[ $WORKDIR != / ]] || die "Refusing to use / as the work directory."
@@ -205,7 +206,7 @@ if (( ! INSTALL_DEPS )); then
 fi
 
 ARCH_BUILD_PKGS=(
-    base-devel git cmake ninja clang pkgconf python gettext curl minisign
+    gcc make git cmake ninja clang pkgconf python gettext curl minisign
     wayland wayland-protocols libglvnd libxkbcommon systemd-libs systemd mesa
     fontconfig freetype2 harfbuzz icu libpng libjpeg-turbo expat
     libwebp libtiff libheif libjxl lcms2 openjpeg2 highway abseil-cpp
@@ -296,22 +297,35 @@ if (( BUILD_DESKTOP )); then
     fi
 fi
 install_deps() {
-    local -a pkgs
+    local -a pkgs missing
+    local pkg
     case $PKG in
         pacman)
             pkgs=("${ARCH_BUILD_PKGS[@]}" "${ARCH_RUNTIME_PKGS[@]}")
-            info "Installing packages with pacman (a full system upgrade is included)."
-            as_root pacman -Syu --needed --noconfirm "${pkgs[@]}"
+            if pacman -T "${pkgs[@]}" >/dev/null 2>&1; then
+                info "All required packages are already installed; skipping package installation."
+                return 0
+            fi
+            info "Installing only the missing packages with pacman (no system upgrade, no kernel update)."
+            as_root pacman -S --needed --noconfirm "${pkgs[@]}"
             ;;
         apt-get)
             pkgs=("${APT_BUILD_PKGS[@]}" "${APT_RUNTIME_PKGS[@]}")
-            info "Installing packages with apt-get."
+            missing=()
+            for pkg in "${pkgs[@]}"; do
+                pkg_installed "$pkg" || missing+=("$pkg")
+            done
+            if (( ${#missing[@]} == 0 )); then
+                info "All required packages are already installed; skipping package installation."
+                return 0
+            fi
+            info "Installing ${#missing[@]} missing package(s) with apt-get."
             as_root env DEBIAN_FRONTEND=noninteractive apt-get update
             # Package names differ a little between Debian and Ubuntu; install one
             # by one if the whole set cannot be resolved.
-            if ! as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${pkgs[@]}"; then
+            if ! as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"; then
                 warn "Installing the whole package set failed; trying each package alone."
-                for pkg in "${pkgs[@]}"; do
+                for pkg in "${missing[@]}"; do
                     as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$pkg" || \
                         warn "Package not available on this system: $pkg"
                 done
@@ -319,11 +333,19 @@ install_deps() {
             ;;
         dnf)
             pkgs=("${DNF_BUILD_PKGS[@]}" "${DNF_RUNTIME_PKGS[@]}")
+            if pkgs_installed "${pkgs[@]}"; then
+                info "All required packages are already installed; skipping package installation."
+                return 0
+            fi
             info "Installing packages with dnf."
             as_root dnf install -y "${pkgs[@]}"
             ;;
         zypper)
             pkgs=("${ZYPPER_BUILD_PKGS[@]}" "${ZYPPER_RUNTIME_PKGS[@]}")
+            if pkgs_installed "${pkgs[@]}"; then
+                info "All required packages are already installed; skipping package installation."
+                return 0
+            fi
             info "Installing packages with zypper."
             as_root zypper --non-interactive install --no-recommends "${pkgs[@]}"
             ;;
@@ -342,10 +364,10 @@ install_package_set() {
                 die "Old AUR Cutefish packages are installed (listed above). They conflict with Cutefish 1.0. Remove them first: sudo pacman -Rns <packages>"
             fi
             if pacman -Qq pulseaudio >/dev/null 2>&1 && ! pacman -Qq pipewire-pulse >/dev/null 2>&1; then
-                die "pulseaudio conflicts with pipewire-pulse, which Cutefish needs. Replace it first: sudo pacman -Syu pipewire-pulse"
+                die "pulseaudio conflicts with pipewire-pulse, which Cutefish needs. Replace it first: sudo pacman -S pipewire-pulse"
             fi
             if pacman -Qq pipewire-media-session >/dev/null 2>&1 && ! pacman -Qq wireplumber >/dev/null 2>&1; then
-                die "pipewire-media-session conflicts with wireplumber, which Cutefish needs. Replace it first: sudo pacman -Syu wireplumber"
+                die "pipewire-media-session conflicts with wireplumber, which Cutefish needs. Replace it first: sudo pacman -S wireplumber"
             fi
         fi
         info "Package set: $DISTRO_NAME, mode $MODE"
@@ -399,6 +421,10 @@ elif (( BUILD_DESKTOP && UPD_DESKTOP )); then
         fi
     fi
     info "All required build packages and pkg-config modules are present."
+fi
+if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
+    ensure_surface_initramfs
+    progress_bar "Preparing the build" 5
 fi
 
 # ---------------------------------------------------------------------------
@@ -685,15 +711,17 @@ build_level() {
         if (( ${#without_toolkit[@]} != ${#repos[@]} )); then
             toolkit_jobs=$JOBS
             (( toolkit_jobs > cpus )) && toolkit_jobs=$cpus
-            info "Building cutefish-toolkit (Skia) with $toolkit_jobs job(s)"
+            progress_label "Building cutefish-toolkit (Skia) with $toolkit_jobs job(s)"
             ( build_project cutefish-toolkit "$toolkit_jobs" ) > "$WORKDIR/build-cutefish-toolkit.log" 2>&1 || {
                 info "Last lines of cutefish-toolkit:"
                 tail -n 20 "$WORKDIR/build-cutefish-toolkit.log"
                 die "Building cutefish-toolkit failed. The full output is in $WORKDIR/build-cutefish-toolkit.log."
             }
             repos=("${without_toolkit[@]}")
+            (( ${#repos[@]} == 0 )) && return 0
         fi
     fi
+    progress_label "Building ${repos[*]}"
     local count=${#repos[@]}
     # Share the compile jobs across the projects without exceeding JOBS in
     # total, capped by the CPU count so one project cannot flood the machine.
@@ -768,6 +796,7 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         # ---- full install / rebuild: fetch everything, apply every overlay, build all ----
         # Clone and update the repositories at the same time; each one is a
         # network-bound shallow fetch, so doing them one after another only waits.
+        progress_bar "Fetching Cutefish repositories" 8
         info "Fetching the Cutefish repositories in parallel"
         clone_pids=()
         clone_failed=0
@@ -789,6 +818,7 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         done
 
         # Skia and PDFium are independent downloads: fetch both at once.
+        progress_bar "Fetching Skia and PDFium sources" 14
         info "Fetching pinned Skia and PDFium sources in parallel"
         retry bash "$WORKDIR/cutefish-toolkit/scripts/fetch-skia.sh" > "$WORKDIR/fetch-skia.log" 2>&1 &
         fetch_skia_pid=$!
@@ -800,6 +830,7 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         (( fetch_failed )) && die "Fetching Skia or PDFium failed. See $WORKDIR/fetch-*.log"
 
         # libghostty-vt and LZFSE do not depend on each other or on Cutefish.
+        progress_bar "Building libghostty-vt and LZFSE" 20
         install_ghostty_vt > "$WORKDIR/ghostty-vt-build.log" 2>&1 &
         ghostty_pid=$!
         install_lzfse > "$WORKDIR/lzfse-build.log" 2>&1 &
@@ -825,6 +856,7 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         info "Building levels: 0 = toolkit, icons, wallpapers | 1 = framework | 2 = core, settings, apps and compositor"
     else
         # ---- update: only the projects whose sources changed (or that were never built) ----
+        progress_bar "Preparing Cutefish update (${UPD_REPOS[*]})" 10
         info "Update: building only the changed Cutefish projects: ${UPD_REPOS[*]}"
         if [[ ${ST_REPO_BASE:-$REPO_BASE} != "$REPO_BASE" ]]; then
             # --repo-base changed since the last install: the clones must come
@@ -885,14 +917,25 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         info "Rebuilding in parallel: ${UPD_REPOS[*]}"
     fi
 
+    if (( DO_FULL )); then
+        p0=24; p1=55; p2=72; p3=96
+    else
+        p0=30; p1=55; p2=70; p3=95
+    fi
     if (( ${#level0[@]} > 0 )); then
+        progress_bar "Building level 0: toolkit, icons, wallpapers" "$p0"
         build_level "${level0[@]}"
+        progress_bar "Level 0 finished" "$p1"
     fi
     if (( ${#level1[@]} > 0 )); then
+        progress_bar "Building level 1: framework" "$p1"
         build_level "${level1[@]}"
+        progress_bar "Level 1 finished" "$p2"
     fi
     if (( ${#level2[@]} > 0 )); then
+        progress_bar "Building level 2: apps, settings and compositor" "$p2"
         build_level "${level2[@]}"
+        progress_bar "Level 2 finished" "$p3"
     fi
 
     for file in \
@@ -931,6 +974,7 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         done
         set_new_fp repos
     fi
+    progress_bar "Cutefish desktop installed" 100
 fi
 # ---------------------------------------------------------------------------
 # Ready

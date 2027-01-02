@@ -14,7 +14,7 @@ fi
 export CUTERFISH_LIB CUTERFISH_ROOT
 
 # Defaults for the settings the library manager passes to every feature.
-: "${CUTERFISH_WORKDIR:=$HOME/cuterfish-build}"
+: "${CUTERFISH_WORKDIR:=$HOME/cuterfish}"
 : "${CUTERFISH_JOBS:=}"
 : "${CUTERFISH_REPO_BASE:=https://github.com/cutefishos}"
 : "${CUTERFISH_YES:=0}"
@@ -48,10 +48,125 @@ ensure_payload_exec() {
         -name 'cutefish-greeter*' -o -name 'apply-*' \) -exec chmod +x {} + 2>/dev/null || true
 }
 
-info()  { printf '==> %s\n' "$*"; }
-step()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-warn()  { printf 'warning: %s\n' "$*" >&2; }
-die()   { printf 'error: %s\n' "$*" >&2; exit 1; }
+# Pacman-like progress line for long installs. The bar goes to the terminal
+# directly, so it stays visible while a feature redirects stdout to a log.
+# Without a terminal it prints a plain line on stderr for logs and CI.
+CUTERFISH_PROGRESS_ACTIVE=0
+CUTERFISH_PROGRESS_SHOWN=0
+CUTERFISH_PROGRESS_FD=
+CUTERFISH_PROGRESS_PERCENT=0
+CUTERFISH_PROGRESS_LABEL=
+
+progress_terminal() {
+    # A background subshell writes to its own log file; it must not draw on
+    # the terminal of the parent installer.
+    [[ ${BASHPID:-$$} == "$$" ]] || return 1
+    if [[ -n ${CUTERFISH_PROGRESS_FD:-} ]]; then
+        return 0
+    fi
+    if [[ -t 2 ]]; then
+        CUTERFISH_PROGRESS_FD=2
+    elif [[ -t 1 ]]; then
+        CUTERFISH_PROGRESS_FD=1
+    elif { exec {CUTERFISH_PROGRESS_FD}>/dev/tty; } 2>/dev/null; then
+        :
+    else
+        CUTERFISH_PROGRESS_FD=
+        return 1
+    fi
+}
+
+progress_clear() {
+    if [[ ${BASHPID:-$$} != "$$" ]]; then
+        CUTERFISH_PROGRESS_ACTIVE=0
+        return 0
+    fi
+    if (( ${CUTERFISH_PROGRESS_ACTIVE:-0} )) && [[ -n ${CUTERFISH_PROGRESS_FD:-} ]]; then
+        printf '\r\033[K' >&"$CUTERFISH_PROGRESS_FD"
+    fi
+    CUTERFISH_PROGRESS_ACTIVE=0
+}
+
+progress_bar() {
+    local label=$1 percent=${2:-0}
+    (( percent < 0 )) && percent=0
+    (( percent > 100 )) && percent=100
+    CUTERFISH_PROGRESS_PERCENT=$percent
+    CUTERFISH_PROGRESS_LABEL=$label
+    if (( percent >= 100 )); then CUTERFISH_PROGRESS_SHOWN=0; else CUTERFISH_PROGRESS_SHOWN=1; fi
+    local width=24 filled pad bar
+    filled=$(( percent * width / 100 ))
+    printf -v bar '%*s' "$filled" ''
+    bar=${bar// /#}
+    printf -v pad '%*s' "$(( width - filled ))" ''
+    bar+=$pad
+    if progress_terminal; then
+        printf '\r\033[K\033[1m==>\033[0m %s [%s] %3d%%' "$label" "$bar" "$percent" >&"$CUTERFISH_PROGRESS_FD"
+        CUTERFISH_PROGRESS_ACTIVE=1
+        if (( percent >= 100 )); then
+            printf '\n' >&"$CUTERFISH_PROGRESS_FD"
+            CUTERFISH_PROGRESS_ACTIVE=0
+        fi
+    else
+        printf '==> %s [%s] %3d%%\n' "$label" "$bar" "$percent" >&2
+    fi
+}
+
+# Keeps the current percentage and changes only the label.
+progress_label() {
+    progress_bar "$1" "${CUTERFISH_PROGRESS_PERCENT:-0}"
+}
+
+# Redraws the bar below a message that replaced it.
+progress_resume() {
+    (( ${CUTERFISH_PROGRESS_SHOWN:-0} )) || return 0
+    [[ -n ${CUTERFISH_PROGRESS_LABEL:-} ]] || return 0
+    progress_terminal || return 0
+    progress_bar "$CUTERFISH_PROGRESS_LABEL" "$CUTERFISH_PROGRESS_PERCENT"
+}
+
+# One finished progress line for the top-level feature list.
+progress_line() {
+    local label=$1 current=${2:-0} total=${3:-1} percent width=24 filled pad bar
+    (( total < 1 )) && total=1
+    percent=$(( current * 100 / total ))
+    (( percent < 0 )) && percent=0
+    (( percent > 100 )) && percent=100
+    filled=$(( percent * width / 100 ))
+    printf -v bar '%*s' "$filled" ''
+    bar=${bar// /#}
+    printf -v pad '%*s' "$(( width - filled ))" ''
+    bar+=$pad
+    if progress_terminal; then
+        progress_clear
+        printf '\033[1m==>\033[0m %s [%s] %3d%% (%d/%d)\n' "$label" "$bar" "$percent" "$current" "$total" >&"$CUTERFISH_PROGRESS_FD"
+    else
+        printf '==> %s [%s] %3d%% (%d/%d)\n' "$label" "$bar" "$percent" "$current" "$total" >&2
+    fi
+}
+
+info()  {
+    local resume=0
+    if (( CUTERFISH_PROGRESS_SHOWN )) && progress_terminal; then resume=1; fi
+    progress_clear
+    printf '==> %s\n' "$*"
+    if (( resume )); then progress_resume; fi
+}
+step()  {
+    local resume=0
+    if (( CUTERFISH_PROGRESS_SHOWN )) && progress_terminal; then resume=1; fi
+    progress_clear
+    printf '\n\033[1m==> %s\033[0m\n' "$*"
+    if (( resume )); then progress_resume; fi
+}
+warn()  {
+    local resume=0
+    if (( CUTERFISH_PROGRESS_SHOWN )) && progress_terminal; then resume=1; fi
+    progress_clear
+    printf 'warning: %s\n' "$*" >&2
+    if (( resume )); then progress_resume; fi
+}
+die()   { progress_clear; printf 'error: %s\n' "$*" >&2; exit 1; }
 
 retry() {
     local attempt=1
@@ -68,7 +183,7 @@ retry() {
 # Temporary files and staging trees live in the work directory, on the same
 # disk as the sources, not in /tmp (which is often a small tmpfs).
 work_temp_root() {
-    local parent=${1:-${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}}/tmp
+    local parent=${1:-${CUTERFISH_WORKDIR:-$HOME/cuterfish}}/tmp
     mkdir -p "$parent" || die "Cannot create temporary directory under $parent."
     printf '%s\n' "$parent"
 }
@@ -91,6 +206,174 @@ work_temp_file() {
 work_tmpdir() {
     TMPDIR=$(work_temp_root "${1:-}") || exit 1
     export TMPDIR
+}
+
+# Moves old visible work and helper folders from the home folder into the one
+# work directory (~/cuterfish), so /home keeps a single Cuterfish folder.
+migrate_legacy_workdirs() {
+    local dest=$1 old entry name
+    [[ -n ${HOME:-} && $dest == "$HOME/cuterfish" ]] || return 0
+    if [[ -d $HOME/cuterfish-build ]]; then
+        if [[ ! -e $dest ]]; then
+            if mv "$HOME/cuterfish-build" "$dest"; then
+                info "Moved ~/cuterfish-build to ~/cuterfish."
+            else
+                warn "Could not move ~/cuterfish-build to ~/cuterfish."
+                return 0
+            fi
+        elif [[ -d $dest && -z $(ls -A "$dest" 2>/dev/null) ]]; then
+            if rmdir "$dest" 2>/dev/null && mv "$HOME/cuterfish-build" "$dest"; then
+                info "Moved ~/cuterfish-build to ~/cuterfish."
+            else
+                warn "Could not replace the empty ~/cuterfish with ~/cuterfish-build."
+                return 0
+            fi
+        else
+            mkdir -p "$dest" || { warn "Could not create ~/cuterfish."; return 0; }
+            for entry in "$HOME/cuterfish-build"/* "$HOME/cuterfish-build"/.[!.]* "$HOME/cuterfish-build"/..?*; do
+                [[ -e $entry || -L $entry ]] || continue
+                name=$(basename "$entry")
+                if [[ ! -e $dest/$name ]]; then
+                    mv "$entry" "$dest/$name" || warn "Could not move $entry to $dest/$name."
+                fi
+            done
+            if [[ -d $HOME/cuterfish-build ]]; then
+                if rmdir "$HOME/cuterfish-build" 2>/dev/null; then
+                    info "Merged ~/cuterfish-build into ~/cuterfish."
+                elif [[ -e $dest/legacy/cuterfish-build ]]; then
+                    warn "Some old files in ~/cuterfish-build conflict with ~/cuterfish; move them by hand."
+                elif mkdir -p "$dest/legacy" && mv "$HOME/cuterfish-build" "$dest/legacy/cuterfish-build"; then
+                    info "Moved the remaining ~/cuterfish-build files into ~/cuterfish/legacy."
+                else
+                    warn "Could not move the remaining files from ~/cuterfish-build."
+                fi
+            fi
+        fi
+    fi
+    mkdir -p "$dest" || return 0
+    if [[ -d $HOME/cutefish-drop-cxx && ! -e $dest/cutefish-drop ]]; then
+        if mv "$HOME/cutefish-drop-cxx" "$dest/cutefish-drop"; then
+            info "Moved ~/cutefish-drop-cxx to ~/cuterfish/cutefish-drop."
+        else
+            warn "Could not move ~/cutefish-drop-cxx to ~/cuterfish/cutefish-drop."
+        fi
+    fi
+    for old in cutefish-drop-cxx cutefish-drop-build cuterfish-update; do
+        [[ -e $HOME/$old || -L $HOME/$old ]] || continue
+        mkdir -p "$dest/legacy" || return 0
+        if [[ -e $dest/legacy/$old || -L $dest/legacy/$old ]]; then
+            warn "Could not move ~/$old: ~/cuterfish/legacy/$old already exists."
+        elif mv "$HOME/$old" "$dest/legacy/$old"; then
+            info "Moved ~/$old into ~/cuterfish/legacy."
+        else
+            warn "Could not move ~/$old into ~/cuterfish/legacy."
+        fi
+    done
+    return 0
+}
+
+# Microsoft Surface laptops need the Surface Aggregator and keyboard modules in
+# the initramfs, or the built-in keyboard and trackpad are dead after boot.
+surface_device() {
+    local vendor= product=
+    [[ -r /sys/class/dmi/id/sys_vendor ]] && IFS= read -r vendor < /sys/class/dmi/id/sys_vendor || true
+    [[ -r /sys/class/dmi/id/product_name ]] && IFS= read -r product < /sys/class/dmi/id/product_name || true
+    [[ $vendor == *Microsoft* && $product == *Surface* ]]
+}
+
+surface_modules_render() {
+    local conf=$1
+    local add="intel_lpss intel_lpss_pci surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core 8250_dw surface_kbd"
+    awk -v add="$add" '
+        function emit(body, tail,   n, i, arr, w, suffix) {
+            sub(/^[[:space:]]+/, "", body)
+            sub(/[[:space:]]+$/, "", body)
+            n = split(add, arr, " ")
+            for (i = 1; i <= n; i++) {
+                w = arr[i]
+                if (index(" " body " ", " " w " ") == 0)
+                    body = (body == "" ? w : body " " w)
+            }
+            suffix = substr(tail, 2)
+            print "MODULES=(" body ")" suffix
+        }
+        BEGIN { collecting = 0; found = 0; body = "" }
+        {
+            if (collecting) {
+                if (index($0, ")") > 0) {
+                    split($0, parts, ")")
+                    body = body " " parts[1]
+                    tail = substr($0, index($0, ")"))
+                    emit(body, tail)
+                    collecting = 0
+                } else {
+                    body = body " " $0
+                }
+                next
+            }
+            if ($0 ~ /^[[:space:]]*MODULES=\(/) {
+                found = 1
+                line = $0
+                sub(/^[[:space:]]*MODULES=\(/, "", line)
+                if (index(line, ")") > 0) {
+                    body = substr(line, 1, index(line, ")") - 1)
+                    tail = substr(line, index(line, ")"))
+                    emit(body, tail)
+                } else {
+                    body = line
+                    collecting = 1
+                }
+                next
+            }
+            print
+        }
+        END {
+            if (collecting)
+                emit(body, ")")
+            if (!found) {
+                print ""
+                print "MODULES=(" add ")"
+            }
+        }
+    ' "$conf"
+}
+
+# Adds the Surface modules to /etc/mkinitcpio.conf when they are missing and
+# rebuilds the initramfs. A missing module only warns; the installer continues.
+ensure_surface_initramfs() {
+    surface_device || return 0
+    if ! command -v mkinitcpio >/dev/null 2>&1; then
+        warn "Microsoft Surface detected, but mkinitcpio is not installed; the keyboard modules were not added."
+        return 0
+    fi
+    local conf=/etc/mkinitcpio.conf
+    [[ -f $conf ]] || { warn "Microsoft Surface detected, but $conf is missing."; return 0; }
+    local tmp
+    tmp=$(work_temp_file mkinitcpio.conf) || { warn "Cannot create a temporary file for mkinitcpio.conf."; return 0; }
+    if ! surface_modules_render "$conf" > "$tmp"; then
+        rm -f "$tmp"
+        warn "Could not prepare the Surface modules for $conf."
+        return 0
+    fi
+    if cmp -s "$conf" "$tmp"; then
+        rm -f "$tmp"
+        info "Surface keyboard modules are already in /etc/mkinitcpio.conf."
+        return 0
+    fi
+    info "Adding Microsoft Surface keyboard and aggregator modules to /etc/mkinitcpio.conf"
+    backup_path "$conf" "$(make_backup_dir desktop)" || true
+    if ! as_root install -m 644 "$tmp" "$conf"; then
+        rm -f "$tmp"
+        warn "Could not update $conf with the Surface keyboard modules."
+        return 0
+    fi
+    rm -f "$tmp"
+    info "Rebuilding the initramfs with mkinitcpio -P"
+    if ! as_root mkinitcpio -P; then
+        warn "mkinitcpio -P failed. The old initramfs images are unchanged. Run 'sudo mkinitcpio -P' and fix any module it reports missing."
+        return 0
+    fi
+    info "Initramfs rebuilt with the Surface keyboard modules."
 }
 
 # Default parallel compile jobs. Source builds can use 1-2 GiB per job, so
@@ -147,6 +430,15 @@ pkg_installed() {
     esac
 }
 
+pkgs_installed() {
+    local pkg
+    (( $# > 0 )) || return 0
+    for pkg in "$@"; do
+        pkg_installed "$pkg" || return 1
+    done
+    return 0
+}
+
 pkg_install() {
     (( $# > 0 )) || return 0
     case $(pkg_manager || true) in
@@ -156,6 +448,26 @@ pkg_install() {
         zypper)  as_root zypper --non-interactive install --no-recommends "$@" ;;
         *)       warn "No supported package manager found; install by hand: $*"; return 1 ;;
     esac
+}
+
+# Keeps package installs short on every package manager: nothing to do when
+# every requested package is already installed.
+pkg_install_missing() {
+    (( $# > 0 )) || return 0
+    local pkg
+    local -a missing=()
+    case $(pkg_manager || true) in
+        pacman)
+            pacman -T "$@" >/dev/null 2>&1 && return 0
+            pkg_install "$@"
+            return $?
+            ;;
+    esac
+    for pkg in "$@"; do
+        pkg_installed "$pkg" || missing+=("$pkg")
+    done
+    (( ${#missing[@]} == 0 )) && return 0
+    pkg_install "${missing[@]}"
 }
 
 # Root commands. Normal runs must be a regular user; stdin of a feature script

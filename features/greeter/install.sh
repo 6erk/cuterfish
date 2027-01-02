@@ -56,7 +56,7 @@ install_preview_deps() {
         esac
     done
     case $PKG in
-        pacman|apt-get|dnf|zypper) pkg_install "${pkgs[@]}" || \
+        pacman|apt-get|dnf|zypper) pkg_install_missing "${pkgs[@]}" || \
             warn "Install sway, grim and xrdb for the live preview and the system cursor on the login screen." ;;
         *) warn "Install sway, grim and xrdb for the live preview and the system cursor on the login screen." ;;
     esac
@@ -66,13 +66,13 @@ install_theme_deps() {
     (( INSTALL_DEPS )) || return 0
     info "Installing the Qt Quick Effects module for the login screen theme"
     case $PKG in
-        pacman) pkg_install qt6-declarative || \
+        pacman) pkg_install_missing qt6-declarative || \
             warn "Install qt6-declarative: the Cutefish login theme needs QtQuick.Effects." ;;
-        apt-get) pkg_install qml6-module-qtquick-effects || \
+        apt-get) pkg_install_missing qml6-module-qtquick-effects || \
             warn "Install qml6-module-qtquick-effects: the Cutefish login theme needs QtQuick.Effects." ;;
-        dnf) pkg_install qt6-qtdeclarative || \
+        dnf) pkg_install_missing qt6-qtdeclarative || \
             warn "Install qt6-qtdeclarative: the Cutefish login theme needs QtQuick.Effects." ;;
-        zypper) pkg_install qt6-declarative-imports || \
+        zypper) pkg_install_missing qt6-declarative-imports || \
             warn "Install qt6-declarative-imports: the Cutefish login theme needs QtQuick.Effects." ;;
         *) warn "Install the Qt 6 QtQuick.Effects QML module: the Cutefish login theme needs it." ;;
     esac

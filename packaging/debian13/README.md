@@ -34,7 +34,7 @@ Debian 13 repositories. Other distributions, and Debian 13 with
 Cases:
 
 - A standalone run downloads the selected `.deb` files into
-  `~/cuterfish-build/prebuilt/debian13/` and reuses them on later runs. The
+  `~/cuterfish/prebuilt/debian13/` and reuses them on later runs. The
   package index is refreshed on every run, so rebuilt packages are picked up.
 - In a git checkout, `prebuilt/debian13/` is already there and used directly.
 - `--prebuilt-dir PATH` installs from a local folder (offline use, testing).

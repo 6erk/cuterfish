@@ -9,7 +9,7 @@
 # already build it in, so this script then only verifies and installs.
 #
 # Works on its own:  bash features/spotlight/install.sh
-# Needs the desktop feature's work directory (default ~/cuterfish-build).
+# Needs the desktop feature's work directory (default ~/cuterfish).
 
 set -Eeuo pipefail
 FEATURE_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)

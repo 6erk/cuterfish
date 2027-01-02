@@ -17,13 +17,13 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 # Temporary files and staging trees live in the work directory, not in /tmp.
 cuterfish_temp_dir() {
-    local parent=${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}/tmp
+    local parent=${CUTERFISH_WORKDIR:-$HOME/cuterfish}/tmp
     mkdir -p "$parent" || die "Cannot create temporary directory under $parent."
     mktemp -d "$parent/${1:-tmp}.XXXXXX"
 }
 
 cuterfish_temp_file() {
-    local parent=${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}/tmp
+    local parent=${CUTERFISH_WORKDIR:-$HOME/cuterfish}/tmp
     mkdir -p "$parent" || die "Cannot create temporary directory under $parent."
     mktemp "$parent/${1:-tmp}.XXXXXX"
 }

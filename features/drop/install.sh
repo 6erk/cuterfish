@@ -62,11 +62,11 @@ if [[ -z $src && -f $CUTERFISH_ROOT/../cutefish-drop/CMakeLists.txt ]]; then
     src=$(cd "$CUTERFISH_ROOT/../cutefish-drop" && pwd -P)
 fi
 if [[ -z $src ]]; then
-    src="${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}/cutefish-drop"
+    src="${CUTERFISH_WORKDIR:-$HOME/cuterfish}/cutefish-drop"
     if [[ ! -f $src/CMakeLists.txt ]]; then
         command -v git >/dev/null 2>&1 || die "git is missing and no local cutefish-drop source was found."
         info "Cloning $DROP_URL"
-        mkdir -p "${CUTERFISH_WORKDIR:-$HOME/cuterfish-build}"
+        mkdir -p "${CUTERFISH_WORKDIR:-$HOME/cuterfish}"
         retry git clone --depth 1 "$DROP_URL" "$src" || die "Could not clone $DROP_URL"
     fi
 fi
@@ -119,7 +119,7 @@ if (( INSTALL_DEPS )); then
         info "Installing Drop build dependencies"
         case $(pkg_manager || true) in
             pacman)
-                drop_deps=(base-devel cmake ninja pkgconf git curl)
+                drop_deps=(gcc make cmake ninja pkgconf git curl)
                 if (( need_toolkit )); then
                     drop_deps+=(clang python gettext wayland wayland-protocols
                         libglvnd libxkbcommon systemd-libs mesa fontconfig
@@ -165,10 +165,10 @@ if (( INSTALL_DEPS )); then
             *) drop_deps=() ;;
         esac
         if (( ${#drop_deps[@]} > 0 )); then
-            pkg_install "${drop_deps[@]}" || {
+            pkg_install_missing "${drop_deps[@]}" || {
                 warn "Installing the whole Drop package set failed; trying each package alone."
                 for dep in "${drop_deps[@]}"; do
-                    pkg_install "$dep" >/dev/null 2>&1 || true
+                    pkg_install_missing "$dep" >/dev/null 2>&1 || true
                 done
             }
         fi
@@ -242,7 +242,7 @@ if (( need_toolkit )); then
 fi
 
 # --- build ------------------------------------------------------------------
-build=${CUTEFISH_DROP_BUILD_DIR:-$src/build-linux}
+build=${CUTEFISH_DROP_BUILD_DIR:-$CUTERFISH_WORKDIR/build/cutefish-drop}
 generator=()
 command -v ninja >/dev/null 2>&1 && generator=(-G Ninja)
 if ! cmake -S "$src" -B "$build" "${generator[@]}" \

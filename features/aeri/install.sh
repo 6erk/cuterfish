@@ -65,7 +65,7 @@ if (( INSTALL_DEPS )); then
         info "Installing Aeri build dependencies"
         case $(pkg_manager || true) in
             pacman)
-                aeri_deps=(base-devel git curl pkgconf perl gtk3 webkit2gtk-4.1\
+                aeri_deps=(gcc make git curl pkgconf perl gtk3 webkit2gtk-4.1\
                     xdotool dbus alsa-lib)
                 ;;
             apt-get)
@@ -85,10 +85,10 @@ if (( INSTALL_DEPS )); then
                 ;;
         esac
         if (( ${#aeri_deps[@]} > 0 )); then
-            pkg_install "${aeri_deps[@]}" || {
+            pkg_install_missing "${aeri_deps[@]}" || {
                 warn "Installing the whole Aeri package set failed; trying each package alone."
                 for dep in "${aeri_deps[@]}"; do
-                    pkg_install "$dep" >/dev/null 2>&1 || true
+                    pkg_install_missing "$dep" >/dev/null 2>&1 || true
                 done
             }
         fi
