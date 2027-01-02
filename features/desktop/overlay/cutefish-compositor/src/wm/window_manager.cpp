@@ -932,84 +932,6 @@ base::Size WindowManager::tilingRequestedContentSize(const Window *window) const
     return asked != m_tilingRequestedSizes.end() ? asked->second : base::Size();
 }
 
-WindowManager::TilingDropTarget WindowManager::tilingDropTargetAt(const base::PointF &location,
-                                                                  uint64_t draggedId) const
-{
-    TilingDropTarget result;
-    if (!m_tilingEnabled)
-        return result;
-    for (const auto &[window, cell] : m_tilingCells) {
-        if (!window || window->id() == draggedId || !window->isVisible() || cell.isEmpty())
-            continue;
-        if (location.x() < cell.x() || location.x() >= cell.right() || location.y() < cell.y()
-            || location.y() >= cell.bottom())
-            continue;
-        const double left = (location.x() - cell.x()) / cell.width();
-        const double right = 1.0 - left;
-        const double top = (location.y() - cell.y()) / cell.height();
-        const double bottom = 1.0 - top;
-        constexpr double kEdge = 0.25;
-        double nearest = kEdge;
-        result.windowId = window->id();
-        result.zone = TilingDropTarget::Zone::Center;
-        if (left < nearest) {
-            nearest = left;
-            result.zone = TilingDropTarget::Zone::Left;
-        }
-        if (right < nearest) {
-            nearest = right;
-            result.zone = TilingDropTarget::Zone::Right;
-        }
-        if (top < nearest) {
-            nearest = top;
-            result.zone = TilingDropTarget::Zone::Top;
-        }
-        if (bottom < nearest) {
-            nearest = bottom;
-            result.zone = TilingDropTarget::Zone::Bottom;
-        }
-        return result;
-    }
-    return result;
-}
-
-bool WindowManager::dropTiledWindow(Window *dragged, const TilingDropTarget &target)
-{
-    if (!m_tilingEnabled || !dragged || target.zone == TilingDropTarget::Zone::None
-        || target.windowId == dragged->id())
-        return false;
-    for (OutputTiling &tiling : m_tilingLayouts) {
-        if (!tiling.layout.contains(dragged->id()) || !tiling.layout.contains(target.windowId))
-            continue;
-        bool ok = false;
-        switch (target.zone) {
-        case TilingDropTarget::Zone::Center:
-            ok = tiling.layout.swap(dragged->id(), target.windowId);
-            break;
-        case TilingDropTarget::Zone::Left:
-            ok = tiling.layout.moveBeside(dragged->id(), target.windowId, TilingLayout::Side::Left);
-            break;
-        case TilingDropTarget::Zone::Right:
-            ok = tiling.layout.moveBeside(dragged->id(), target.windowId, TilingLayout::Side::Right);
-            break;
-        case TilingDropTarget::Zone::Top:
-            ok = tiling.layout.moveBeside(dragged->id(), target.windowId, TilingLayout::Side::Top);
-            break;
-        case TilingDropTarget::Zone::Bottom:
-            ok = tiling.layout.moveBeside(dragged->id(), target.windowId, TilingLayout::Side::Bottom);
-            break;
-        case TilingDropTarget::Zone::None:
-            break;
-        }
-        if (!ok)
-            return false;
-        tiling.custom = true;
-        scheduleTiling();
-        return true;
-    }
-    return false;
-}
-
 bool WindowManager::beginTilingDrag(Window *window, const base::PointF &start)
 {
     if (!m_tilingEnabled || !window || !isTiledWindow(window) || m_tilingDrag.active)
@@ -1036,6 +958,7 @@ base::Rect WindowManager::updateTilingDragPreview(Window *window, const base::Po
             m_tilingLayouts = m_tilingDrag.original;
             m_tilingDrag.applied = false;
             m_tilingDrag.edge.reset();
+            m_tilingDrag.target = {};
             m_tilingDrag.preview = base::Rect();
             updateTiling();
         }
@@ -1051,102 +974,166 @@ base::Rect WindowManager::updateTilingDragPreview(Window *window, const base::Po
         return {};
     }
 
-    // Reaching an edge of the screen reshapes the whole layout: the dragged
-    // window pins to that edge and the other tiles fill the rest. The layout
-    // comes from the drag-start tree, so moving from edge to edge always
-    // rebuilds a clean shape with the other windows in their old order. A
-    // small deadband keeps a click near a window border from reshaping at once.
-    const std::optional<TilingLayout::Side> edge = tilingDragEdgeAt(output, workArea, location);
-    if (edge && (location - m_tilingDrag.start).length() >= kTilingDragDeadband) {
-        if (m_tilingDrag.applied && m_tilingDrag.edge == edge && !m_tilingDrag.preview.isEmpty())
-            return m_tilingDrag.preview;
-        const auto original = std::find_if(m_tilingDrag.original.begin(), m_tilingDrag.original.end(),
-                                           [&output](const OutputTiling &tiling) {
-                                               return tiling.output == output;
-                                           });
-        const auto current = std::find_if(m_tilingLayouts.begin(), m_tilingLayouts.end(),
-                                          [&output](const OutputTiling &tiling) {
-                                              return tiling.output == output;
-                                          });
-        if (original != m_tilingDrag.original.end() && current != m_tilingLayouts.end()) {
-            std::vector<uint64_t> others;
-            for (uint64_t id : original->layout.ids()) {
-                if (id != window->id())
-                    others.push_back(id);
-            }
-            current->layout = TilingLayout::pinnedTo(*edge, window->id(), others);
-            current->custom = true;
-            m_tilingDrag.applied = true;
-            m_tilingDrag.edge = edge;
-            m_tilingDrag.preview = base::Rect();
-            updateTiling();
-            return m_tilingDrag.preview;
-        }
-    }
-    m_tilingDrag.edge.reset();
-
-    // The outer gap, the menu bar and the dock count as the corner tile.
-    const base::Point point(std::clamp(int(std::floor(location.x())), area.x(), area.right() - 1),
-                            std::clamp(int(std::floor(location.y())), area.y(), area.bottom() - 1));
-    if (m_tilingDrag.applied && !m_tilingDrag.preview.isEmpty()
-        && m_tilingDrag.preview.adjusted(-kTilingGap, -kTilingGap, kTilingGap, kTilingGap).contains(point))
-        return m_tilingDrag.preview;
-    if (!m_tilingDrag.applied) {
-        const auto own = m_tilingCells.find(window);
-        if (own != m_tilingCells.end() && own->second.contains(point))
-            return {};
-    }
-
-    const Window *target = nullptr;
-    double best = 1e30;
-    for (const auto &[other, cell] : m_tilingCells) {
-        if (!other || other == window || !other->isVisible() || cell.isEmpty())
-            continue;
-        const double dx = point.x() < cell.x() ? cell.x() - point.x()
-                : (point.x() >= cell.right() ? point.x() - cell.right() + 1 : 0);
-        const double dy = point.y() < cell.y() ? cell.y() - point.y()
-                : (point.y() >= cell.bottom() ? point.y() - cell.bottom() + 1 : 0);
-        const double distance = dx * dx + dy * dy;
-        if (distance < best) {
-            best = distance;
-            target = other;
-        }
-    }
-    if (!target) {
+    const auto original = std::find_if(m_tilingDrag.original.begin(), m_tilingDrag.original.end(),
+                                       [&output](const OutputTiling &tiling) {
+                                           return tiling.output == output;
+                                       });
+    const auto current = std::find_if(m_tilingLayouts.begin(), m_tilingLayouts.end(),
+                                      [&output](const OutputTiling &tiling) {
+                                          return tiling.output == output;
+                                      });
+    if (original == m_tilingDrag.original.end() || current == m_tilingLayouts.end()) {
         restoreOriginal();
         return {};
     }
 
-    // Reorder the layout that is on screen now: the dragged window takes the
-    // target's leaf and the windows between them move one slot along, exactly
-    // like dragging a tile in the Control Center. Going back reorders again,
-    // so the preview always matches the pointer.
-    for (OutputTiling &tiling : m_tilingLayouts) {
-        if (tiling.output != output)
-            continue;
-        const std::vector<uint64_t> order = tiling.layout.ids();
-        const auto from = std::find(order.begin(), order.end(), window->id());
-        if (from == order.end() || !tiling.layout.contains(target->id()))
-            break;
-        const size_t fromIndex = size_t(from - order.begin());
-        const size_t targetIndex = size_t(std::find(order.begin(), order.end(), target->id()) - order.begin());
-        std::vector<uint64_t> next = order;
-        next.erase(next.begin() + fromIndex);
-        const size_t targetAfter = size_t(std::find(next.begin(), next.end(), target->id()) - next.begin());
-        const size_t insertAt = fromIndex < targetIndex ? targetAfter + 1 : targetAfter;
-        next.insert(next.begin() + insertAt, window->id());
-        if (next == order)
-            break;
-        if (!tiling.layout.reorder(next))
-            break;
-        tiling.custom = true;
-        m_tilingDrag.applied = true;
-        m_tilingDrag.preview = base::Rect();
-        updateTiling();
+    // Every shape comes from the drag-start tree, so moving from edge to edge
+    // or tile to tile always rebuilds a clean layout from the same windows.
+    // A small deadband keeps a click near a window border from reshaping at
+    // once. Reaching an edge pins the dragged window there and tiles all the
+    // other windows in the space that is left: a full-height column on the
+    // left or right, or a full-width row on the top or bottom.
+    const base::Point point(std::clamp(int(std::floor(location.x())), area.x(), area.right() - 1),
+                            std::clamp(int(std::floor(location.y())), area.y(), area.bottom() - 1));
+    std::optional<TilingLayout::Side> edge;
+    if ((location - m_tilingDrag.start).length() >= kTilingDragDeadband)
+        edge = tilingDragEdgeAt(output, workArea, location);
+
+    if (m_tilingDrag.applied && edge && m_tilingDrag.edge == edge && !m_tilingDrag.preview.isEmpty())
         return m_tilingDrag.preview;
+    // The pointer still rests on the landing cell of the shape that is shown,
+    // so keep that shape instead of reading the tile under it from the
+    // drag-start layout.
+    if (!edge && m_tilingDrag.applied && !m_tilingDrag.preview.isEmpty()
+        && m_tilingDrag.preview.adjusted(-kTilingGap, -kTilingGap, kTilingGap, kTilingGap).contains(point))
+        return m_tilingDrag.preview;
+
+    const auto visible = [this](uint64_t id) {
+        const Window *member = windowById(id);
+        return member && tilingShown(member);
+    };
+    const std::vector<TilingCell> cells = original->layout.cells(area, kTilingGap, visible);
+
+    TilingDropTarget target;
+    if (!edge) {
+        bool own = false;
+        double best = 1e30;
+        for (const TilingCell &cell : cells) {
+            if (cell.windowId == window->id()) {
+                own = cell.rect.contains(point);
+                continue;
+            }
+            const double dx = point.x() < cell.rect.x() ? cell.rect.x() - point.x()
+                    : (point.x() >= cell.rect.right() ? point.x() - cell.rect.right() + 1 : 0);
+            const double dy = point.y() < cell.rect.y() ? cell.rect.y() - point.y()
+                    : (point.y() >= cell.rect.bottom() ? point.y() - cell.rect.bottom() + 1 : 0);
+            const double distance = dx * dx + dy * dy;
+            if (distance >= best)
+                continue;
+            best = distance;
+            target.windowId = cell.windowId;
+            target.zone = TilingDropTarget::Zone::Center;
+            if (cell.rect.contains(point) && cell.rect.width() > 0 && cell.rect.height() > 0) {
+                const double left = double(point.x() - cell.rect.x()) / cell.rect.width();
+                const double right = 1.0 - left;
+                const double top = double(point.y() - cell.rect.y()) / cell.rect.height();
+                const double bottom = 1.0 - top;
+                double nearest = 0.25;
+                if (left < nearest) {
+                    nearest = left;
+                    target.zone = TilingDropTarget::Zone::Left;
+                }
+                if (right < nearest) {
+                    nearest = right;
+                    target.zone = TilingDropTarget::Zone::Right;
+                }
+                if (top < nearest) {
+                    nearest = top;
+                    target.zone = TilingDropTarget::Zone::Top;
+                }
+                if (bottom < nearest) {
+                    nearest = bottom;
+                    target.zone = TilingDropTarget::Zone::Bottom;
+                }
+            }
+        }
+        if (own)
+            target = {};
     }
-    restoreOriginal();
-    return {};
+
+    if (!edge && target.zone == TilingDropTarget::Zone::None) {
+        restoreOriginal();
+        return {};
+    }
+    if (!edge && m_tilingDrag.applied && !m_tilingDrag.edge
+        && m_tilingDrag.target.windowId == target.windowId
+        && m_tilingDrag.target.zone == target.zone && !m_tilingDrag.preview.isEmpty())
+        return m_tilingDrag.preview;
+
+    TilingLayout next = original->layout;
+    if (edge) {
+        std::vector<uint64_t> others;
+        for (uint64_t id : original->layout.ids()) {
+            if (id != window->id())
+                others.push_back(id);
+        }
+        next = TilingLayout::pinnedTo(*edge, window->id(), others);
+    } else if (target.zone == TilingDropTarget::Zone::Center) {
+        // The dragged window takes the target's leaf and the windows between
+        // them move one slot along, like dragging a tile in the Control Center.
+        const std::vector<uint64_t> order = original->layout.ids();
+        const auto from = std::find(order.begin(), order.end(), window->id());
+        const auto to = std::find(order.begin(), order.end(), target.windowId);
+        if (from == order.end() || to == order.end()) {
+            restoreOriginal();
+            return {};
+        }
+        const size_t fromIndex = size_t(from - order.begin());
+        const size_t targetIndex = size_t(to - order.begin());
+        std::vector<uint64_t> reordered = order;
+        reordered.erase(reordered.begin() + fromIndex);
+        const size_t targetAfter =
+                size_t(std::find(reordered.begin(), reordered.end(), target.windowId) - reordered.begin());
+        const size_t insertAt = fromIndex < targetIndex ? targetAfter + 1 : targetAfter;
+        reordered.insert(reordered.begin() + insertAt, window->id());
+        if (!next.reorder(reordered)) {
+            restoreOriginal();
+            return {};
+        }
+    } else {
+        TilingLayout::Side side = TilingLayout::Side::Left;
+        switch (target.zone) {
+        case TilingDropTarget::Zone::Left:
+            side = TilingLayout::Side::Left;
+            break;
+        case TilingDropTarget::Zone::Right:
+            side = TilingLayout::Side::Right;
+            break;
+        case TilingDropTarget::Zone::Top:
+            side = TilingLayout::Side::Top;
+            break;
+        case TilingDropTarget::Zone::Bottom:
+            side = TilingLayout::Side::Bottom;
+            break;
+        default:
+            break;
+        }
+        // An outer edge of another tile splits that tile and puts the dragged
+        // window on that side, so any tree of tiles can be built by dragging.
+        if (!next.moveBeside(window->id(), target.windowId, side)) {
+            restoreOriginal();
+            return {};
+        }
+    }
+
+    current->layout = std::move(next);
+    current->custom = true;
+    m_tilingDrag.applied = true;
+    m_tilingDrag.edge = edge;
+    m_tilingDrag.target = edge ? TilingDropTarget {} : target;
+    m_tilingDrag.preview = base::Rect();
+    updateTiling();
+    return m_tilingDrag.preview;
 }
 
 bool WindowManager::tilingDragHasPreview(const Window *window) const

@@ -38,6 +38,8 @@ readonly ZIG_KEY="RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U"
 readonly GHOSTTY_KEY="RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV"
 readonly LZFSE_VERSION="1.0"
 readonly LZFSE_SHA256="cf85f373f09e9177c0b21dbfbb427efaedc02d035d2aade65eb58a3cbf9ad267"
+readonly SQUASHFS_VERSION="1.3.2"
+readonly SQUASHFS_SHA256="ef619b49efb9f792d80c777fdd2d639ed2839da98bffe8b4754c8e5ce61592fb"
 
 MODE=$CUTERFISH_MODE
 ENABLE_XWAYLAND=$CUTERFISH_XWAYLAND
@@ -213,6 +215,7 @@ ARCH_BUILD_PKGS=(
     pipewire libdrm libva ffmpeg libinput seatd pam
     libarchive fuse3 libmtp smbclient libssh libzip
     libxcursor libxcrypt pcre2 gtk-update-icon-cache
+    zlib xz zstd lz4
 )
 ARCH_RUNTIME_PKGS=(
     seatd accountsservice polkit gsettings-desktop-schemas dconf glib2
@@ -234,6 +237,7 @@ APT_BUILD_PKGS=(
     libinput-dev libseat-dev libpam0g-dev
     libarchive-dev libfuse3-dev libmtp-dev libsmbclient-dev libssh-dev libzip-dev libcurl4-openssl-dev
     libxcursor-dev libcrypt-dev libpcre2-dev gtk-update-icon-cache
+    libsquashfs-dev zlib1g-dev liblzma-dev liblz4-dev libzstd-dev
 )
 DNF_BUILD_PKGS=(
     gcc-c++ git cmake ninja-build clang pkgconf-pkg-config python3 gettext curl minisign
@@ -244,6 +248,7 @@ DNF_BUILD_PKGS=(
     pipewire-devel libdrm-devel libva-devel ffmpeg-free-devel libinput-devel libseat-devel pam-devel
     libarchive-devel fuse3-devel libmtp-devel libsmbclient-devel libssh-devel libzip-devel libcurl-devel
     libXcursor-devel libxcrypt-devel pcre2-devel gtk-update-icon-cache
+    squashfs-tools-ng-devel zlib-devel xz-devel lz4-devel libzstd-devel
 )
 DNF_RUNTIME_PKGS=(
     seatd accountsservice polkit gsettings-desktop-schemas dconf glib2
@@ -264,6 +269,7 @@ ZYPPER_BUILD_PKGS=(
     pipewire-devel libdrm-devel libva-devel libinput-devel seatd-devel pam-devel
     libarchive-devel fuse3-devel libmtp-devel samba-devel libssh-devel libzip-devel libcurl-devel
     libXcursor-devel libxcrypt-devel pcre2-devel gtk2-tools
+    squashfs-tools-ng-devel zlib-devel xz-devel liblz4-devel libzstd-devel
     'pkgconfig(libavcodec)' 'pkgconfig(libavformat)' 'pkgconfig(libavutil)' 'pkgconfig(libswscale)' 'pkgconfig(libswresample)'
 )
 ZYPPER_RUNTIME_PKGS=(
@@ -302,12 +308,13 @@ install_deps() {
     case $PKG in
         pacman)
             pkgs=("${ARCH_BUILD_PKGS[@]}" "${ARCH_RUNTIME_PKGS[@]}")
-            if pacman -T "${pkgs[@]}" >/dev/null 2>&1; then
+            mapfile -t missing < <(pacman -T "${pkgs[@]}" 2>/dev/null || true)
+            if (( ${#missing[@]} == 0 )); then
                 info "All required packages are already installed; skipping package installation."
                 return 0
             fi
             info "Installing only the missing packages with pacman (no system upgrade, no kernel update)."
-            as_root pacman -S --needed --noconfirm "${pkgs[@]}"
+            as_root pacman -S --needed --noconfirm "${missing[@]}"
             ;;
         apt-get)
             pkgs=("${APT_BUILD_PKGS[@]}" "${APT_RUNTIME_PKGS[@]}")
@@ -652,6 +659,55 @@ install_lzfse() {
     info "LZFSE $LZFSE_VERSION installed."
 }
 
+# The toolkit's CMakeLists requires the libsquashfs1 pkg-config module and the
+# sqfs headers (for AppImage metadata), even when the Cuterfish overlay does not
+# compile src/base/appimage.cpp. Arch and CachyOS have no official
+# squashfs-tools-ng package, so build the small library from source there.
+install_squashfs_ng() {
+    if pkg-config --exists libsquashfs1 && [[ -f /usr/include/sqfs/super.h ]]; then
+        info "libsquashfs1 is already installed; skipping its build."
+        return 0
+    fi
+
+    local dir="$WORKDIR/squashfs-tools-ng"
+    local tarball="squashfs-tools-ng-$SQUASHFS_VERSION.tar.gz"
+    local source="squashfs-tools-ng-$SQUASHFS_VERSION"
+    local libdir="--libdir=/usr/lib"
+    local multiarch="/usr/lib/$(uname -m)-linux-gnu"
+    if [[ -f $multiarch/libc.so.6 ]]; then
+        libdir="--libdir=$multiarch"
+    fi
+
+    info "Building squashfs-tools-ng $SQUASHFS_VERSION (libsquashfs1, needed by the toolkit)"
+    mkdir -p "$dir" || die "Cannot create $dir."
+    if ! (
+        cd "$dir" || exit 1
+        if [[ ! -f "$tarball" ]]; then
+            retry curl -fL --retry 3 --retry-delay 3 --connect-timeout 20 -o "$tarball.part" \
+                "https://infraroot.at/pub/squashfs/$tarball" || exit 1
+            mv -f "$tarball.part" "$tarball" || exit 1
+        fi
+        printf '%s  %s\n' "$SQUASHFS_SHA256" "$tarball" | sha256sum -c - >/dev/null || {
+            rm -f "$tarball"
+            echo "Checksum mismatch for $tarball. Run the installer again to download it." >&2
+            exit 1
+        }
+        rm -rf "$source"
+        tar --no-same-owner -xzf "$tarball" || exit 1
+        cd "$source" || exit 1
+        run_low_priority ./configure --prefix=/usr "$libdir" --disable-static || exit 1
+        run_low_priority make -j"$JOBS" || exit 1
+        as_root make install || exit 1
+    ); then
+        die "Building squashfs-tools-ng failed (see the message above or $WORKDIR/squashfs-tools-ng-build.log). Install libsquashfs-dev or squashfs-tools-ng-devel yourself and rerun."
+    fi
+
+    if ! pkg-config --exists libsquashfs1; then
+        die "libsquashfs1 is still not found after building squashfs-tools-ng."
+    fi
+    info "squashfs-tools-ng $SQUASHFS_VERSION installed."
+}
+
 build_project() {
     local repo=$1
     local parallel=$2
@@ -829,16 +885,20 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
         wait "$fetch_pdfium_pid" || { fetch_failed=1; tail -n 10 "$WORKDIR/fetch-pdfium.log"; }
         (( fetch_failed )) && die "Fetching Skia or PDFium failed. See $WORKDIR/fetch-*.log"
 
-        # libghostty-vt and LZFSE do not depend on each other or on Cutefish.
-        progress_bar "Building libghostty-vt and LZFSE" 20
+        # libghostty-vt, LZFSE and libsquashfs1 do not depend on each other or
+        # on Cutefish.
+        progress_bar "Building libghostty-vt, LZFSE and libsquashfs1" 20
         install_ghostty_vt > "$WORKDIR/ghostty-vt-build.log" 2>&1 &
         ghostty_pid=$!
         install_lzfse > "$WORKDIR/lzfse-build.log" 2>&1 &
         lzfse_pid=$!
+        install_squashfs_ng > "$WORKDIR/squashfs-tools-ng-build.log" 2>&1 &
+        squashfs_pid=$!
         helper_failed=0
         wait "$ghostty_pid" || { helper_failed=1; tail -n 10 "$WORKDIR/ghostty-vt-build.log"; }
         wait "$lzfse_pid" || { helper_failed=1; tail -n 10 "$WORKDIR/lzfse-build.log"; }
-        (( helper_failed )) && die "Building libghostty-vt or LZFSE failed. See the logs in $WORKDIR."
+        wait "$squashfs_pid" || { helper_failed=1; tail -n 10 "$WORKDIR/squashfs-tools-ng-build.log"; }
+        (( helper_failed )) && die "Building libghostty-vt, LZFSE or squashfs-tools-ng failed. See the logs in $WORKDIR."
 
         # Build the repositories in dependency levels. Everything inside a level
         # only needs the levels before it, so the projects compile at the same
@@ -905,6 +965,12 @@ if (( BUILD_DESKTOP )) && { (( DO_FULL )) || (( UPD_DESKTOP )); }; then
             install_lzfse >> "$WORKDIR/lzfse-build.log" 2>&1 || {
                 tail -n 10 "$WORKDIR/lzfse-build.log"
                 die "Building LZFSE failed. See $WORKDIR/lzfse-build.log"
+            }
+        fi
+        if [[ " ${UPD_REPOS[*]} " == *" cutefish-toolkit "* ]]; then
+            install_squashfs_ng >> "$WORKDIR/squashfs-tools-ng-build.log" 2>&1 || {
+                tail -n 10 "$WORKDIR/squashfs-tools-ng-build.log"
+                die "Building squashfs-tools-ng failed. See $WORKDIR/squashfs-tools-ng-build.log"
             }
         fi
         for repo in "${UPD_REPOS[@]}"; do

@@ -287,23 +287,23 @@ public:
     base::Size tilingRequestedContentSize(const Window *window) const;
 
     // Where a dragged tiled window would land: the centre of another tile
-    // swaps the two windows, an edge splits that tile and puts the dragged
-    // window on that side.
+    // moves the dragged window into that tile's place, an edge splits that
+    // tile and puts the dragged window on that side.
     struct TilingDropTarget {
         enum class Zone { None, Center, Left, Right, Top, Bottom };
         uint64_t windowId = 0;
         Zone zone = Zone::None;
     };
-    TilingDropTarget tilingDropTargetAt(const base::PointF &location, uint64_t draggedId) const;
-    bool dropTiledWindow(Window *dragged, const TilingDropTarget &target);
 
     // Live drag of a tiled window, like dragging tiles in the Control Center:
     // the window over the pointer takes the dragged window's place, the other
     // windows reflow at once, and the preview shows the landing cell. Near an
-    // edge of the output the layout reshapes itself: left or right puts the
-    // dragged window in a full-height column, top or bottom gives it a
-    // full-width row and tiles the others on the other side. The new layout is
-    // saved on drop; a cancel restores the layout from drag start.
+    // edge of another tile the dragged window splits that tile and goes on
+    // that side. Near an edge of the output the whole layout reshapes: left
+    // or right puts the dragged window in a full-height column, top or bottom
+    // gives it a full-width row, and all the other windows tile the other
+    // side, however many there are. The new layout is saved on drop; a cancel
+    // restores the layout from drag start.
     bool beginTilingDrag(Window *window, const base::PointF &start);
     base::Rect updateTilingDragPreview(Window *window, const base::PointF &location);
     bool tilingDragHasPreview(const Window *window) const;
@@ -519,6 +519,9 @@ private:
         bool applied = false;
         // The edge the live layout is pinned to, when it came from an edge.
         std::optional<TilingLayout::Side> edge;
+        // The tile the live layout reorders with or splits beside, when it
+        // came from a tile hover.
+        TilingDropTarget target;
         base::Rect preview;
         float opacity = 1;
     };

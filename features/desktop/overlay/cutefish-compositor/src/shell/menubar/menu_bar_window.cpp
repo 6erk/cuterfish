@@ -379,8 +379,7 @@ MenuBarWindow::MenuBarWindow(Shell *shell, std::unique_ptr<MenuBar> menuBar)
         takeScreenshot();
     };
     m_screenshot->onPreferredWidthChanged = [this] { layoutRow(); };
-    // Tiling switches the window manager's tiling mode, like the Control
-    // Center's tile.
+    // Tiling switches tiling on or off, like the Control Center's tile.
     m_tiling = m_root->addChild<StatusIcon>(this);
     m_tiling->setName("tiling");
     m_tiling->setIconName("tiling");
