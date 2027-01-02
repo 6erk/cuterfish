@@ -37,6 +37,7 @@ static const char *const kShowCaffeineTileKey = "MenuBar/ShowCaffeineTile";
 static const char *const kShowScreenshotTileKey = "MenuBar/ShowScreenshotTile";
 static const char *const kOrderKey = "MenuBar/Order";
 static const char *const kAvatarKey = "MenuBar/Avatar";
+static const char *const kTilingModeKey = "Tiling/Mode";
 
 namespace {
 
@@ -53,6 +54,7 @@ struct LoadedSettings
     bool showScreenshotTile = true;
     std::vector<std::string> barOrder;
     MenuBar::Avatar avatar = MenuBar::Avatar::Profile;
+    wm::TilingMode tilingMode = wm::TilingMode::Grid;
 };
 
 std::vector<std::string> normalizeBarOrder(const std::vector<std::string> &order)
@@ -130,6 +132,9 @@ MenuBar::MenuBar(dbus::Connection *sessionBus, dbus::Connection *systemBus, Task
                 loaded.barOrder = settings.stringListValue(kOrderKey);
                 loaded.avatar = MenuBar::avatarFromName(settings.stringValue(kAvatarKey, "profile"))
                                         .value_or(MenuBar::Avatar::Profile);
+                wm::TilingMode tilingMode = wm::TilingMode::Grid;
+                if (wm::tilingModeFromKey(settings.stringValue(kTilingModeKey, "grid"), &tilingMode))
+                    loaded.tilingMode = tilingMode;
                 return loaded;
             },
             [this](LoadedSettings loaded) {
@@ -190,6 +195,10 @@ MenuBar::MenuBar(dbus::Connection *sessionBus, dbus::Connection *systemBus, Task
                 if (!m_avatarSet && loaded.avatar != m_avatar) {
                     m_avatar = loaded.avatar;
                     avatarChanged();
+                }
+                if (!m_tilingModeSet && loaded.tilingMode != m_tilingMode) {
+                    m_tilingMode = loaded.tilingMode;
+                    tilingModeChanged();
                 }
             });
 }
@@ -443,6 +452,18 @@ void MenuBar::setAvatar(Avatar avatar)
         settings.setValue(kAvatarKey, avatarName(avatar));
     });
     avatarChanged();
+}
+
+void MenuBar::setTilingMode(wm::TilingMode mode)
+{
+    m_tilingModeSet = true;
+    if (mode == m_tilingMode)
+        return;
+    m_tilingMode = mode;
+    writeSettings(m_settingsPath, [mode](base::Settings &settings) {
+        settings.setValue(kTilingModeKey, wm::tilingModeKey(mode));
+    });
+    tilingModeChanged();
 }
 
 void MenuBar::refreshCaffeine()

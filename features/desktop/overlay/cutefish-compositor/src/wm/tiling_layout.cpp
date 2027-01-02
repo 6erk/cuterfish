@@ -124,12 +124,59 @@ double TilingLayout::equalRatio(const Node& node, int extent, int gap)
     return std::clamp(firstExtent / double(usable), 0.01, 0.99);
 }
 
-TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
+const char* tilingModeKey(TilingMode mode)
+{
+    switch (mode) {
+    case TilingMode::Grid:
+        return "grid";
+    case TilingMode::Columns:
+        return "columns";
+    case TilingMode::Rows:
+        return "rows";
+    case TilingMode::MainStack:
+        return "main-stack";
+    }
+    return "grid";
+}
+
+bool tilingModeFromKey(const std::string& key, TilingMode* mode)
+{
+    if (key == "grid")
+        *mode = TilingMode::Grid;
+    else if (key == "columns")
+        *mode = TilingMode::Columns;
+    else if (key == "rows")
+        *mode = TilingMode::Rows;
+    else if (key == "main-stack")
+        *mode = TilingMode::MainStack;
+    else
+        return false;
+    return true;
+}
+
+TilingLayout TilingLayout::forMode(TilingMode mode, const std::vector<uint64_t>& order)
 {
     TilingLayout layout;
     const size_t count = order.size();
     if (count == 0)
         return layout;
+
+    if (mode == TilingMode::Columns) {
+        layout.m_root = makeEqualSplit(order, 0, count, true, layout.m_nextSplitId);
+        return layout;
+    }
+    if (mode == TilingMode::Rows) {
+        layout.m_root = makeEqualSplit(order, 0, count, false, layout.m_nextSplitId);
+        return layout;
+    }
+    if (mode == TilingMode::MainStack) {
+        if (count == 1) {
+            layout.m_root = makeLeaf(order[0]);
+            return layout;
+        }
+        const std::vector<uint64_t> others(order.begin() + 1, order.end());
+        return sideBySide(order[0], others, true);
+    }
 
     size_t cols = count <= 1 ? 1 : (count <= 4 ? 2 : (count <= 9 ? 3 : 4));
     // An even count that divides into a near-square grid (2, 4, 6, 8, 12 ...)
@@ -179,6 +226,11 @@ TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
     };
     layout.m_root = buildRows(0, rowNodes.size());
     return layout;
+}
+
+TilingLayout TilingLayout::defaultFor(const std::vector<uint64_t>& order)
+{
+    return forMode(TilingMode::Grid, order);
 }
 
 TilingLayout TilingLayout::sideBySide(uint64_t pinned, const std::vector<uint64_t>& others,

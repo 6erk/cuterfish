@@ -138,7 +138,9 @@ bash features/macos-cursors/install.sh
 
 ### Install options
 
-Desktop options: `--full` (default, all apps), `--minimal` (core desktop), `--no-xwayland`, `-d PATH` work directory for source builds (default `~/cuterfish-build`), `-j N` jobs, `--repo-base URL`, `--skip-deps`. Source builds pick a safe job count from the RAM (about one job per 2 GiB, leaving 1 GiB for the desktop) and run compilers at low priority, so the computer stays responsive; `-j N` overrides the job count.
+Desktop options: `--full` (default, all apps), `--minimal` (core desktop), `--no-xwayland`, `-d PATH` work directory for source builds (default `~/cuterfish`, which also holds old work folders moved from the home folder), `-j N` jobs, `--repo-base URL`, `--skip-deps`. Source builds pick a safe job count from the RAM (about one job per 2 GiB, leaving 1 GiB for the desktop) and run compilers at low priority, so the computer stays responsive; `-j N` overrides the job count. The installer never runs a full system upgrade: it installs only missing packages with `pacman -S --needed` (or the system's package manager), skips the package step when everything is present, and shows a progress bar with the current build stage. On Microsoft Surface laptops it also adds the Surface Aggregator and keyboard modules to `/etc/mkinitcpio.conf` and rebuilds the initramfs with `mkinitcpio -P`.
+
+Tiling: click the tiling icon in the menu bar to turn tiling on or off. Right-click it to pick the layout: **Grid**, **Columns**, **Rows** or **Main + Stack**. The choice is saved in `shell.conf` (`Tiling/Mode`). The Control Center Tiling card shows the current layout; its detail button cycles to the next layout. Drag and resize still adjust one tile by hand until a layout is picked again.
 
 State lives in `~/.config/cuterfish/features.state` (one line per installed feature: id, date). Backups go to `~/.local/share/cutefish-enhancements/backups/<stamp>/<feature>/`. A standalone install keeps the files of the features you picked in `~/.local/share/cuterfish`. The library log of a run is `$WORKDIR/library.log`; the desktop build log is `$WORKDIR/install.log`.
 

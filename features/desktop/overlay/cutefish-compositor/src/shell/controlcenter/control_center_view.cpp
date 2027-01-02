@@ -50,6 +50,21 @@ static std::string settingsPath()
     return path.empty() ? base::paths::cutefishConfig("shell") : path;
 }
 
+static std::string tilingModeLabel(wm::TilingMode mode)
+{
+    switch (mode) {
+    case wm::TilingMode::Grid:
+        return tr("Grid");
+    case wm::TilingMode::Columns:
+        return tr("Columns");
+    case wm::TilingMode::Rows:
+        return tr("Rows");
+    case wm::TilingMode::MainStack:
+        return tr("Main + Stack");
+    }
+    return tr("Grid");
+}
+
 static bool containsPoint(const ui::RectF &rect, const ui::PointF &point)
 {
     return point.x >= rect.x && point.y >= rect.y && point.x < rect.x + rect.width
@@ -429,7 +444,9 @@ ControlCenterView::ControlCenterView(ControlCenterServices &services)
     m_tiling = addChild<CardItem>();
     m_tiling->setArtwork("tiling");
     m_tiling->setTitle(tr("Tiling"));
+    m_tiling->setHasDetail(true);
     m_tiling->onClicked = [this] { m_services.setTilingEnabled(!m_services.tilingEnabled()); };
+    m_tiling->onDetail = [this] { m_services.cycleTilingMode(); };
 
     m_caffeine = addChild<CardItem>();
     m_caffeine->setArtwork("caffeine");
@@ -628,7 +645,7 @@ void ControlCenterView::refresh()
     m_microphone->setChecked(m_services.microphoneEnabled());
     m_microphone->setStatus(m_microphone->isChecked() ? tr("On") : tr("Off"));
     m_tiling->setChecked(m_services.tilingEnabled());
-    m_tiling->setStatus(m_tiling->isChecked() ? tr("On") : tr("Off"));
+    m_tiling->setStatus(m_tiling->isChecked() ? tilingModeLabel(m_services.tilingMode()) : tr("Off"));
     m_caffeine->setChecked(m_services.caffeineEnabled());
     m_caffeine->setStatus(m_caffeine->isChecked() ? tr("On") : tr("Off"));
     m_screenshot->setStatus({});

@@ -628,6 +628,30 @@ void WindowManager::setTilingEnabled(bool enabled)
     scheduleTiling();
 }
 
+void WindowManager::setTilingMode(TilingMode mode)
+{
+    if (mode == m_tilingMode)
+        return;
+    if (m_tilingDrag.active) {
+        if (hasWindow(m_tilingDrag.window))
+            m_tilingDrag.window->setOpacity(m_tilingDrag.opacity);
+        m_tilingLayouts = std::move(m_tilingDrag.original);
+        m_tilingDrag = {};
+    }
+    m_tilingResize = {};
+    m_tilingMode = mode;
+    for (OutputTiling &tiling : m_tilingLayouts)
+        tiling.custom = false;
+    tilingModeChanged();
+    scheduleTiling();
+}
+
+void WindowManager::cycleTilingMode()
+{
+    const int next = (int(m_tilingMode) + 1) % int(kTilingModeCount);
+    setTilingMode(TilingMode(next));
+}
+
 void WindowManager::scheduleTiling()
 {
     if (m_tilingScheduled)
@@ -754,7 +778,7 @@ void WindowManager::updateTiling()
             }
         }
         if (!tiling.custom) {
-            tiling.layout = TilingLayout::defaultFor(members);
+            tiling.layout = TilingLayout::forMode(m_tilingMode, members);
         } else {
             // A custom layout keeps its shape: closed windows leave their leaf,
             // new windows join beside the largest tile.
@@ -769,7 +793,7 @@ void WindowManager::updateTiling()
             }
             if (tiling.layout.empty()) {
                 tiling.custom = false;
-                tiling.layout = TilingLayout::defaultFor(members);
+                tiling.layout = TilingLayout::forMode(m_tilingMode, members);
             }
         }
         if (tiling.layout.empty())

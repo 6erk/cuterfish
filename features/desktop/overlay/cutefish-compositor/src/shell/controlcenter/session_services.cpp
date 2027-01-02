@@ -115,8 +115,10 @@ public:
         m_subscriptions.push_back(m_menuBar.powerProfiles().activeProfileChanged.connect(notify));
         m_subscriptions.push_back(m_menuBar.lookChanged.connect(notify));
         m_subscriptions.push_back(m_menuBar.tilesChanged.connect(notify));
-        if (cutefish::wm::WindowManager *wm = m_shell->windowManager())
+        if (cutefish::wm::WindowManager *wm = m_shell->windowManager()) {
             m_subscriptions.push_back(wm->tilingEnabledChanged.connect(notify));
+            m_subscriptions.push_back(wm->tilingModeChanged.connect(notify));
+        }
 
         m_matches.push_back(m_privacy.onSignal("cameraEnabledChanged", [this](const dbus::Message &message) {
             bool enabled = true;
@@ -353,6 +355,25 @@ public:
     {
         if (cutefish::wm::WindowManager *wm = m_shell->windowManager())
             wm->setTilingEnabled(enabled);
+    }
+
+    wm::TilingMode tilingMode() const override
+    {
+        cutefish::wm::WindowManager *wm = m_shell->windowManager();
+        return wm ? wm->tilingMode() : wm::TilingMode::Grid;
+    }
+
+    void cycleTilingMode() override
+    {
+        cutefish::wm::WindowManager *wm = m_shell->windowManager();
+        if (!wm)
+            return;
+        const wm::TilingMode next = wm::TilingMode((int(wm->tilingMode()) + 1) % int(wm::kTilingModeCount));
+        wm->setTilingMode(next);
+        if (!wm->tilingEnabled())
+            wm->setTilingEnabled(true);
+        // Save the choice in shell.conf and keep the menu bar in step.
+        m_menuBar.setTilingMode(next);
     }
 
     bool caffeineEnabled() const override { return m_shell->caffeineEnabled(); }

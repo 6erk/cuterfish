@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "base/signal.h"
+#include "wm/tiling_layout.h"
 
 namespace cutefish::shell {
 
@@ -135,6 +136,8 @@ public:
     // Auto-tiling of normal windows.
     virtual bool tilingEnabled() const = 0;
     virtual void setTilingEnabled(bool enabled) = 0;
+    virtual wm::TilingMode tilingMode() const { return wm::TilingMode::Grid; }
+    virtual void cycleTilingMode() {}
     // Caffeine holds off idle dimming, blanking and sleep.
     virtual bool caffeineEnabled() const { return false; }
     virtual void setCaffeine(bool enabled) { (void)enabled; }

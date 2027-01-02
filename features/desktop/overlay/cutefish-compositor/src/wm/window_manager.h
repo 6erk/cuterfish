@@ -267,6 +267,11 @@ public:
     // Off only while switched off from the Control Center.
     bool tilingEnabled() const { return m_tilingEnabled; }
     void setTilingEnabled(bool enabled);
+    // The selected tiling preset; applies to every output. Changing it resets
+    // custom drag and resize shapes to the preset.
+    TilingMode tilingMode() const { return m_tilingMode; }
+    void setTilingMode(TilingMode mode);
+    void cycleTilingMode();
     bool isTiledWindow(const Window *window) const { return m_tiledWindows.contains(window); }
 
     // A tiled window dragged to an edge snaps the layout itself: left or right
@@ -416,6 +421,7 @@ public:
     base::Signal<> exclusiveZonesChanged;
     base::Signal<> dockVisibilityPolicyChanged;
     base::Signal<> tilingEnabledChanged;
+    base::Signal<> tilingModeChanged;
     base::Signal<> popupGrabsChanged;
     // The reach into the window, then the slide duration in milliseconds.
     base::Signal<Window *, int, int> fullscreenRevealChanged;
@@ -497,6 +503,7 @@ private:
     ExclusiveZones m_exclusiveZones;
     DockVisibilityPolicy m_dockVisibilityPolicy = DockVisibilityPolicy::Unset;
     bool m_tilingEnabled = true;
+    TilingMode m_tilingMode = TilingMode::Grid;
     bool m_tilingScheduled = false;
     std::set<const Window *> m_tiledWindows;
     // Ids of the windows in the tiling grid, in the order they entered it. The

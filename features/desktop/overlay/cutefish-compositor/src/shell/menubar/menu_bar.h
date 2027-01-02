@@ -22,6 +22,7 @@
 #include "shell/menubar/power_actions.h"
 #include "shell/menubar/status_notifier_watcher.h"
 #include "shell/menubar/system_tray_model.h"
+#include "wm/tiling_layout.h"
 
 namespace cutefish::powerprofiles {
 class PowerProfiles;
@@ -148,6 +149,12 @@ public:
     base::Signal<> lookChanged;
     base::Signal<> tilesChanged;
 
+    // Tiling/Mode in shell.conf: the tiling layout preset (grid, columns,
+    // rows or main-stack). The window manager applies the loaded value.
+    wm::TilingMode tilingMode() const { return m_tilingMode; }
+    void setTilingMode(wm::TilingMode mode);
+    base::Signal<> tilingModeChanged;
+
     // MenuBar/Order in shell.conf: the left-to-right order of the bar's own
     // icons (volume, bluetooth, network, battery, control, caffeine,
     // screenshot, clock), as the bar lays them out.
@@ -162,7 +169,7 @@ public:
     base::Signal<> avatarChanged;
 
 private:
-    static constexpr int kControlCount = 6;
+    static constexpr int kControlCount = 7;
 
     void reloadLanguage();
     void updateTimeFormat();
@@ -182,7 +189,7 @@ private:
     base::dbus::Match m_languageChanged;
     base::Job m_language;
     base::Job m_controlsLoad;
-    std::array<bool, kControlCount> m_controlShown {true, true, true, false, true, true};
+    std::array<bool, kControlCount> m_controlShown {true, true, true, false, true, true, true};
     std::array<bool, kControlCount> m_controlSet {};
     bool m_backgroundShown = false;
     bool m_backgroundSet = false;
@@ -204,6 +211,8 @@ private:
     bool m_screenshotTileShown = true;
     bool m_caffeineTileSet = false;
     bool m_screenshotTileSet = false;
+    wm::TilingMode m_tilingMode = wm::TilingMode::Grid;
+    bool m_tilingModeSet = false;
     bool m_twentyFourTime = false;
     std::string m_timeLocale;
     std::string m_timeFormat;

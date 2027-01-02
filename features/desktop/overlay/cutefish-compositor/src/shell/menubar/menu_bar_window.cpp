@@ -456,8 +456,18 @@ MenuBarWindow::MenuBarWindow(Shell *shell, std::unique_ptr<MenuBar> menuBar)
     m_subscriptions.push_back(battery.changed.connect([this] { updateBattery(); }));
     m_subscriptions.push_back(battery.showPercentageChanged.connect([this] { updateBattery(); }));
     m_subscriptions.push_back(m_menuBar->powerProfiles().activeProfileChanged.connect([this] { updateBattery(); }));
-    if (wm::WindowManager *wm = m_shell->windowManager())
+    if (wm::WindowManager *wm = m_shell->windowManager()) {
         m_subscriptions.push_back(wm->tilingEnabledChanged.connect([this] { updateTiling(); }));
+        m_subscriptions.push_back(wm->tilingModeChanged.connect([this] { updateTiling(); }));
+        // Apply a layout that the settings file loaded before this connection.
+        if (wm->tilingMode() != m_menuBar->tilingMode())
+            wm->setTilingMode(m_menuBar->tilingMode());
+    }
+    m_subscriptions.push_back(m_menuBar->tilingModeChanged.connect([this] {
+        if (wm::WindowManager *wm = m_shell->windowManager(); wm && wm->tilingMode() != m_menuBar->tilingMode())
+            wm->setTilingMode(m_menuBar->tilingMode());
+        updateTiling();
+    }));
     m_subscriptions.push_back(m_menuBar->controlsChanged.connect([this] {
         updateBattery();
         updateIndicators();
@@ -1070,6 +1080,25 @@ void MenuBarWindow::toggleControlMenu(StatusIcon *icon, MenuBar::Control control
         menu.setItemChecked(percentage, battery.showPercentage());
         menu.addSeparator();
     }
+    if (control == MenuBar::Control::Tiling) {
+        const wm::WindowManager *wm = m_shell->windowManager();
+        const wm::TilingMode current = wm ? wm->tilingMode() : wm::TilingMode::Grid;
+        menu.setItemEnabled(menu.addItem(tr("Layout"), {}), false);
+        const struct {
+            wm::TilingMode mode;
+            const char *label;
+        } layouts[] = {
+            {wm::TilingMode::Grid, "Grid"},
+            {wm::TilingMode::Columns, "Columns"},
+            {wm::TilingMode::Rows, "Rows"},
+            {wm::TilingMode::MainStack, "Main + Stack"},
+        };
+        for (const auto &layout : layouts) {
+            const size_t item = menu.addItem(tr(layout.label), [this, mode = layout.mode] { selectTilingMode(mode); });
+            menu.setItemChecked(item, current == layout.mode);
+        }
+        menu.addSeparator();
+    }
     menu.addItem(tr("Remove"), [menuBar = m_menuBar.get(), control] { menuBar->setControlShown(control, false); });
     menu.onClosed = [this] {
         if (StatusIcon *icon = std::exchange(m_controlMenuIcon, nullptr))
@@ -1541,6 +1570,18 @@ void MenuBarWindow::toggleTiling()
 {
     if (wm::WindowManager *wm = m_shell->windowManager())
         wm->setTilingEnabled(!wm->tilingEnabled());
+    updateTiling();
+}
+
+void MenuBarWindow::selectTilingMode(wm::TilingMode mode)
+{
+    m_menuBar->setTilingMode(mode);
+    if (wm::WindowManager *wm = m_shell->windowManager()) {
+        if (wm->tilingMode() != mode)
+            wm->setTilingMode(mode);
+        if (!wm->tilingEnabled())
+            wm->setTilingEnabled(true);
+    }
     updateTiling();
 }
 
